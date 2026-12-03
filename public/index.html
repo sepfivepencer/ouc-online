@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+  <title>海大西海岸 · 像素校园</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect width='16' height='16' fill='%230b4f8a'/><rect x='3' y='9' width='10' height='3' fill='%2370c7f0'/><rect x='5' y='4' width='6' height='5' fill='%23fff'/></svg>">
+  <link rel="stylesheet" href="/app.css">
+</head>
+<body>
+  <canvas id="map"></canvas>
+
+  <!-- 顶栏 -->
+  <header class="hud hud-top">
+    <div class="brand">
+      <span class="logo"></span>
+      <div>
+        <b>海大西海岸 · 像素校园</b>
+        <small>中国海洋大学西海岸校区学生社区 · 公开测试版</small>
+      </div>
+    </div>
+    <nav class="top-actions">
+      <a class="btn" href="#/community">💬 社区</a>
+      <a class="btn" href="#/events">📅 校园活动</a>
+      <a class="btn" href="#/game">🐚 小游戏</a>
+      <a class="btn icon" href="#/settings" title="设置">⚙️</a>
+    </nav>
+  </header>
+
+  <!-- 地点提示 -->
+  <div id="prompt" class="hud prompt hidden"></div>
+
+  <!-- 底栏 -->
+  <footer class="hud hud-bottom">
+    <a class="tab" href="#/me">👤 <span>个人</span></a>
+    <a class="tab" href="#/community">💬 <span>社区</span></a>
+    <a class="tab" href="#/events">📅 <span>活动</span></a>
+    <span class="tab online" id="online">🟢 在线 0</span>
+  </footer>
+
+  <div class="hud help" id="help">WASD / 方向键 移动 · 点击地图行走 · 走近建筑按 <kbd>E</kbd> 进入</div>
+
+  <!-- 面板 -->
+  <div id="panel-wrap" class="hidden">
+    <div class="panel-backdrop" data-close></div>
+    <section class="panel">
+      <header class="panel-head">
+        <button class="back" id="panel-back" title="返回">←</button>
+        <h2 id="panel-title"></h2>
+        <button class="close" data-close title="关闭">✕</button>
+      </header>
+      <div class="panel-body" id="panel-body"></div>
+    </section>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <script src="/map.js"></script>
+  <script src="/app.js"></script>
+</body>
+</html>

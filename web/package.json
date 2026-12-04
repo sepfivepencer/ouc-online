@@ -1,0 +1,5 @@
+{
+  "//": "让 Node 把 web/ 下的 .js 当 ES 模块（server.js 会直接导入 src/data/campusData.js）",
+  "type": "module",
+  "private": true
+}

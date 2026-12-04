@@ -1,4 +1,5 @@
-// 海大西海岸 · 像素校园 —— 零依赖后端（Node 22+，内置 node:sqlite）
+// 海大西海岸 · 3D 数字校园 —— 零依赖后端（Node 22+，内置 node:sqlite）
+// 前端在 web/，`npm run build` 打包到 dist/，由本服务托管。
 'use strict';
 const http = require('node:http');
 const fs = require('node:fs');
@@ -8,7 +9,11 @@ const { DatabaseSync } = require('node:sqlite');
 
 const PORT = Number(process.env.PORT || 3000);
 const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
-const PUBLIC_DIR = path.join(__dirname, 'public');
+const PUBLIC_DIR = path.join(__dirname, 'dist');
+if (!fs.existsSync(path.join(PUBLIC_DIR, 'index.html'))) {
+  console.error('找不到 dist/index.html：请先运行 `npm install && npm run build`。');
+  process.exit(1);
+}
 fs.mkdirSync(DATA_DIR, { recursive: true });
 
 const db = new DatabaseSync(path.join(DATA_DIR, 'ouc.db'));
@@ -84,7 +89,14 @@ const BOARDS = [
   { id: 'help', name: '求助问答', icon: '🙋' },
 ];
 const BOARD_IDS = new Set(BOARDS.map(b => b.id));
-const PLACE_IDS = new Set(['gate', 'admin', 'library', 'teach1', 'teach2', 'lab', 'canteen', 'dorm', 'gym', 'field', 'beach', 'lake']);
+// 地点 = 3D 校园里的建筑 id，和前端共用 web/src/data/campusData.js，启动时加载
+const PLACE_IDS = new Set();
+// 旧版像素地图的地点 id -> 3D 建筑 id（启动时迁移数据库里的旧数据）
+const LEGACY_PLACES = {
+  gate: 'east-gate', admin: 'learning-complex', library: 'learning-complex', teach1: 'public-teaching',
+  teach2: 'humanities-bldg', lab: 'comprehensive-lab', canteen: 'wanghai-canteen', dorm: 'wanghai-dorm',
+  gym: 'sports-center', field: 'stadium', beach: 'research-pier', lake: 'haohai-plaza',
+};
 
 // ---------- 工具函数 ----------
 const now = () => Date.now();
@@ -354,7 +366,11 @@ route('POST', '/api/presence', async (req, u) => {
 });
 
 // ---------- HTTP 服务 ----------
-const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.json': 'application/json' };
+const MIME = {
+  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
+  '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.ico': 'image/x-icon',
+  '.json': 'application/json', '.woff2': 'font/woff2',
+};
 
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
@@ -379,8 +395,18 @@ const server = http.createServer(async (req, res) => {
   let file = path.normalize(path.join(PUBLIC_DIR, decodeURIComponent(url.pathname)));
   if (!file.startsWith(PUBLIC_DIR)) { res.writeHead(403); return res.end(); }
   if (!fs.existsSync(file) || fs.statSync(file).isDirectory()) file = path.join(PUBLIC_DIR, 'index.html');
-  res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream' });
+  // dist/assets/ 下是带哈希的打包文件，可以长期缓存；其余（index.html、图片）每次校验
+  const cache = url.pathname.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : 'no-cache';
+  res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream', 'Cache-Control': cache });
   fs.createReadStream(file).pipe(res);
 });
 
-server.listen(PORT, () => console.log(`海大西海岸 · 像素校园 已启动： http://localhost:${PORT}`));
+(async function start() {
+  const { BUILDINGS } = await import('./web/src/data/campusData.js');
+  BUILDINGS.forEach((b) => PLACE_IDS.add(b.id));
+  for (const [oldId, newId] of Object.entries(LEGACY_PLACES)) {
+    db.prepare('UPDATE posts SET place = ? WHERE place = ?').run(newId, oldId);
+    db.prepare('UPDATE events SET place = ? WHERE place = ?').run(newId, oldId);
+  }
+  server.listen(PORT, () => console.log(`海大西海岸 · 3D 数字校园 已启动： http://localhost:${PORT}`));
+})();

@@ -3,6 +3,7 @@ import { $, el } from './ui.js';
 import { searchSchools } from '../data/nominatim.js';
 import { BUILTIN_SCHOOLS } from '../data/builtinSchools.js';
 import { getRecent } from '../data/cache.js';
+import { createHomeSky } from './homeSky.js';
 
 /**
  * @param {{onOpen:(school:object)=>void}} handlers
@@ -46,8 +47,11 @@ export function setupHome({ onOpen }) {
   }
   refreshRecent();
 
+  const sky = createHomeSky($('home'));
+  sky.start();
+
   return {
-    show() { $('home').classList.remove('hidden'); refreshRecent(); },
-    hide() { $('home').classList.add('hidden'); }
+    show() { $('home').classList.remove('hidden'); sky.start(); refreshRecent(); },
+    hide() { $('home').classList.add('hidden'); sky.stop(); }
   };
 }

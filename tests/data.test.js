@@ -176,20 +176,55 @@ describe('online import robustness', () => {
     const seen = [];
     const fetchImpl = async (url) => {
       seen.push(new URL(url).host);
-      if (seen.length === 1) return new Response('busy', { status: 504 });
-      if (seen.length === 2) return new Response('<html>runtime error</html>', { status: 200 });
+      if (seen.length === 1) return new Response('# 502 Gateway Timeout This Overpass API server is currently at capacity.', { status: 502 });
+      if (seen.length === 2) return new Response('<p><strong style="color:#FF0000">Error</strong>: runtime error: open64: 2 No such file</p>', { status: 200 });
+      if (seen.length === 3) throw new TypeError('Failed to fetch');
       return new Response(JSON.stringify({ elements: [{ type: 'node', id: 1 }] }), { status: 200 });
     };
     const retries = [];
     const raw = await fetchOverpass('[out:json];', { fetchImpl, onRetry: (m) => retries.push(m) });
     expect(raw.elements).toHaveLength(1);
     expect(seen).toEqual(OVERPASS_ENDPOINTS.map((u) => new URL(u).host));
-    expect(retries).toHaveLength(2);
-  });
+    expect(retries).toHaveLength(3);
+    expect(retries[0]).toMatch(/满载/);
+    expect(retries[1]).toMatch(/runtime error/);
+    expect(retries[2]).toMatch(/连不上/);
+  }, 15000);
+
+  it('waits and retries another round when every server is busy', async () => {
+    let calls = 0;
+    const fetchImpl = async () => (++calls <= 2 ? new Response('at capacity', { status: 502 }) : new Response('{"elements":[]}'));
+    const slept = [];
+    const retries = [];
+    const raw = await fetchOverpass('x', {
+      fetchImpl, endpoints: ['https://a.example/api', 'https://b.example/api'], delaysS: [3],
+      sleep: async (ms) => { slept.push(ms); }, onRetry: (m) => retries.push(m)
+    });
+    expect(raw.elements).toEqual([]);
+    expect(calls).toBe(3);
+    expect(slept).toEqual([1000, 1000, 1000]);
+    expect(retries).toContain('地图服务器都很忙，3 秒后第 2 次尝试…');
+  }, 15000);
+
+  it('times out a hanging server and moves on', async () => {
+    const fetchImpl = (url, { signal }) => (url.includes('a.example')
+      ? new Promise((_, reject) => signal.addEventListener('abort', () => reject(new DOMException('x', 'AbortError'))))
+      : Promise.resolve(new Response('{"elements":[]}')));
+    const retries = [];
+    await fetchOverpass('x', { fetchImpl, endpoints: ['https://a.example/api', 'https://b.example/api'], timeoutMs: 20, onRetry: (m) => retries.push(m) });
+    expect(retries[0]).toMatch(/没有响应/);
+  }, 15000);
+
+  it('does not retry a broken query (HTTP 400)', async () => {
+    let calls = 0;
+    const fetchImpl = async () => { calls++; return new Response('<strong>Error</strong>: line 1: parse error', { status: 400 }); };
+    await expect(fetchOverpass('x', { fetchImpl, endpoints: ['https://a.example/api', 'https://b.example/api'] })).rejects.toThrow(/查询有误.*parse error/);
+    expect(calls).toBe(1);
+  }, 15000);
 
   it('reports every server when all fail', async () => {
     const fetchImpl = async () => { throw new Error('network down'); };
-    await expect(fetchOverpass('x', { fetchImpl, endpoints: ['https://a.example/api', 'https://b.example/api'] }))
-      .rejects.toThrow(/a\.example.*\n.*b\.example/);
-  });
+    await expect(fetchOverpass('x', { fetchImpl, rounds: 1, endpoints: ['https://a.example/api', 'https://b.example/api'] }))
+      .rejects.toThrow(/暂时都不可用[\s\S]*a\.example：network down\n.*b\.example/);
+  }, 15000);
 });

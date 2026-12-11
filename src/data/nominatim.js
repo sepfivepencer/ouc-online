@@ -35,8 +35,15 @@ export async function searchSchools(query, { fetchImpl = fetch, language = 'zh-C
   if (q.length < 2) return [];
   const run = async (params) => {
     const url = `${ENDPOINT}?${new URLSearchParams({ format: 'jsonv2', addressdetails: '1', limit: '10', 'accept-language': language, ...params })}`;
-    const res = await limit(() => fetchImpl(url, { headers: defaultHeaders() }));
-    if (!res.ok) throw new Error(`Nominatim 请求失败：HTTP ${res.status}`);
+    let res;
+    try {
+      res = await limit(() => fetchImpl(url, { headers: defaultHeaders(), signal: timeoutSignal(20_000) }));
+    } catch (e) {
+      if (e?.name === 'TimeoutError' || e?.name === 'AbortError') throw new Error('搜索服务（Nominatim）20 秒内没有响应，请稍后再试');
+      throw new Error('连不上搜索服务（Nominatim），请检查网络后再试');
+    }
+    if (res.status === 429) throw new Error('搜索太频繁了，请等几秒再试');
+    if (!res.ok) throw new Error(`搜索服务（Nominatim）出错：HTTP ${res.status}`);
     return res.json();
   };
   const raw = await run({ q });
@@ -47,6 +54,11 @@ export async function searchSchools(query, { fetchImpl = fetch, language = 'zh-C
     if (city && !good()) raw.push(...(await run({ q: `${q} ${city}` })));
   }
   return rankCandidates(parseCandidates(raw), q);
+}
+
+/** 超时信号；老浏览器没有 AbortSignal.timeout 时就不设超时 */
+function timeoutSignal(ms) {
+  return typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(ms) : undefined;
 }
 
 const TRANSIT = new Set(['bus_stop', 'station', 'stop', 'platform', 'stop_position', 'halt', 'subway_entrance', 'tram_stop']);

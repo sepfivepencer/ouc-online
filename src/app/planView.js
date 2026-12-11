@@ -1,4 +1,4 @@
-// 校园平面图（2D canvas）。任务 2 用来预览导入结果，之后作为小地图。
+// 校园平面图（2D canvas），小地图的底图。
 const AREA_COLORS = {
   grass: '#7fb069', forest: '#4f8a46', garden: '#9cc97a', water: '#5a9bd4', pitch: '#62a85a',
   track: '#c0624a', plaza: '#d8cfbd', parking: '#a8a49c', sand: '#e3d19a'
@@ -16,8 +16,8 @@ const ROAD_COLORS = { major: '#6b6b6b', minor: '#8a8580', service: '#9b958c', pa
  * @returns {{toCanvas:(x:number,z:number)=>[number,number], scale:number}}
  */
 export function drawPlan(canvas, campus, opts = {}) {
-  const dpr = window.devicePixelRatio || 1;
-  const w = canvas.clientWidth, h = canvas.clientHeight;
+  const dpr = opts.width ? 1 : window.devicePixelRatio || 1;
+  const w = opts.width ?? canvas.clientWidth, h = opts.height ?? canvas.clientHeight;
   canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
   const ctx = canvas.getContext('2d');
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);

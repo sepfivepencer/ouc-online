@@ -101,3 +101,63 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); 
 .dev-panel dd { margin: 0; }
 .dev-panel textarea { width: 100%; margin-top: 8px; font: inherit; background: #0b0e13; color: #d1fae5; border: 1px solid #374151; }
 .dev-panel .btn { font-size: 12px; padding: 5px 10px; }
+
+/* 游览界面 */
+.topbar .campus-search-wrap { position: relative; margin-left: auto; }
+.campus-search {
+  font: inherit; font-size: 14px; width: min(240px, 40vw); padding: 7px 10px; border: 2px solid #2b2620; border-radius: 4px;
+  background: var(--panel); box-shadow: var(--shadow);
+}
+.search-results {
+  position: absolute; right: 0; top: calc(100% + 6px); list-style: none; margin: 0; padding: 4px; width: 260px; max-height: 50vh; overflow: auto;
+  background: var(--panel); border: 2px solid #2b2620; border-radius: 4px; box-shadow: var(--shadow); z-index: 25;
+}
+.search-results button { width: 100%; text-align: left; font: inherit; font-size: 13px; padding: 6px 8px; border: 0; background: none; cursor: pointer; border-radius: 3px; }
+.search-results button:hover { background: #e6dfcf; }
+.search-results .empty { padding: 6px 8px; color: var(--muted); font-size: 13px; }
+
+.tour-hud { position: fixed; inset: 0; pointer-events: none; z-index: 5; }
+.tour-hud > * { pointer-events: auto; }
+.tour-hud .tool-row { position: absolute; right: 12px; bottom: 30px; display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; max-width: 60vw; }
+.tour-hud .tool-row .btn { font-size: 13px; padding: 6px 10px; }
+.tour-hud .tool-row .btn.active { background: #dfe9d0; }
+.tour-hud .help {
+  position: absolute; left: 50%; top: 62px; transform: translateX(-50%); font-size: 12px; color: #fff;
+  background: rgba(0,0,0,.4); padding: 5px 10px; border-radius: 4px; white-space: nowrap; pointer-events: none;
+}
+.minimap {
+  position: absolute; left: 12px; bottom: 30px; width: 180px; height: 180px; border: 3px solid #2b2620; border-radius: 6px;
+  box-shadow: var(--shadow); image-rendering: auto; cursor: pointer; background: #c8d6a8;
+}
+.labels { position: absolute; inset: 0; pointer-events: none !important; overflow: hidden; }
+.label {
+  position: absolute; left: 0; top: 0; white-space: nowrap; font-size: 12px; font-weight: 600; color: #2b2620;
+  background: rgba(244,239,228,.92); border: 2px solid #2b2620; border-radius: 3px; padding: 2px 6px;
+}
+@media (max-width: 760px) {
+  .tour-hud .help { display: none; }
+  .minimap { width: 120px; height: 120px; }
+}
+
+/* 弹窗 / 皮肤 */
+.modal-backdrop { position: fixed; inset: 0; z-index: 40; background: rgba(10,14,20,.55); display: grid; place-items: center; padding: 16px; }
+.modal { width: min(720px, 100%); max-height: 90vh; overflow: auto; background: var(--panel); border: 3px solid #2b2620; border-radius: 6px; box-shadow: 0 8px 0 rgba(0,0,0,.25); }
+.modal-head { display: flex; justify-content: space-between; align-items: center; padding: 12px 16px; border-bottom: 2px solid var(--line); }
+.modal-head h2 { margin: 0; font-size: 17px; }
+.modal-body { padding: 16px; }
+.skin-body { display: flex; gap: 16px; flex-wrap: wrap; }
+.skin-preview { width: 200px; height: 260px; background: linear-gradient(#bcd7ef, #e8efe0); border: 2px solid var(--line); border-radius: 4px; flex: none; }
+.skin-side { flex: 1; min-width: 240px; display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
+.skin-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; width: 100%; }
+.skin-list li { position: relative; }
+.skin-pick { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 4px; font: inherit; font-size: 12px; background: #fff; border: 2px solid var(--line); border-radius: 4px; cursor: pointer; }
+.skin-pick small { color: var(--muted); font-size: 11px; }
+.skin-list li.active .skin-pick { border-color: var(--accent); background: #eef5e6; }
+.skin-thumb { width: 32px; height: 64px; image-rendering: pixelated; }
+.skin-del { position: absolute; top: 2px; right: 2px; border: 0; background: none; cursor: pointer; color: var(--muted); }
+.skin-pending { background: #fff; border: 2px dashed var(--accent); border-radius: 4px; padding: 10px; width: 100%; display: grid; gap: 8px; font-size: 13px; }
+.skin-pending p { margin: 0; }
+.skin-pending input[type=text] { font: inherit; padding: 4px 6px; }
+.skin-pending .row { display: flex; gap: 8px; }
+.hint, .hint-inline { color: var(--muted); font-size: 12px; margin: 0; }
+.hint-inline { margin-left: 8px; }

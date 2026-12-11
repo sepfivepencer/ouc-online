@@ -3,7 +3,6 @@ import { createRateLimiter } from './rateLimit.js';
 import { defaultHeaders } from './http.js';
 import { distanceMeters } from './projection.js';
 
-const ENDPOINT = 'https://overpass-api.de/api/interpreter';
 const limit = createRateLimiter(1000);
 
 /** 默认区域上限：边长超过这个值就以中心裁剪 */
@@ -70,32 +69,112 @@ ${head}(
 out geom;`;
 }
 
-/** 执行查询，返回 Overpass 原始 JSON */
-export async function fetchOverpass(query, { fetchImpl = fetch, signal } = {}) {
-  const res = await limit(() => fetchImpl(ENDPOINT, {
-    method: 'POST',
-    headers: { ...defaultHeaders(), 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: `data=${encodeURIComponent(query)}`,
-    signal
-  }));
-  if (res.status === 429) throw new Error('Overpass 请求过于频繁，请稍后再试');
-  if (!res.ok) throw new Error(`Overpass 请求失败：HTTP ${res.status}`);
-  return res.json();
+/** 公共 Overpass 服务：主服务器忙或连不上时依次换镜像 */
+export const OVERPASS_ENDPOINTS = [
+  'https://overpass-api.de/api/interpreter',
+  'https://overpass.kumi.systems/api/interpreter',
+  'https://overpass.private.coffee/api/interpreter'
+];
+
+/**
+ * 执行查询，返回 Overpass 原始 JSON。网络错误、429、5xx、返回的不是 JSON 或服务器报运行错误时换下一个服务器。
+ * @param {string} query
+ * @param {{fetchImpl?:typeof fetch, signal?:AbortSignal, endpoints?:string[], onRetry?:(msg:string)=>void}} [opts]
+ */
+export async function fetchOverpass(query, { fetchImpl = fetch, signal, endpoints = OVERPASS_ENDPOINTS, onRetry } = {}) {
+  const errors = [];
+  for (const url of endpoints) {
+    const host = new URL(url).host;
+    try {
+      const res = await limit(() => fetchImpl(url, {
+        method: 'POST',
+        headers: { ...defaultHeaders(), 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: `data=${encodeURIComponent(query)}`,
+        signal
+      }));
+      if (res.status === 429) throw new Error('请求过于频繁');
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const text = await res.text();
+      let json;
+      try { json = JSON.parse(text); } catch { throw new Error('返回的不是 JSON（服务器可能出错）'); }
+      if (/runtime error|timed out|out of memory/i.test(json.remark || '')) throw new Error(json.remark);
+      return json;
+    } catch (e) {
+      if (signal?.aborted) throw e;
+      errors.push(`${host}：${e.message}`);
+      if (url !== endpoints[endpoints.length - 1]) onRetry?.(`${host} 不可用，换下一个服务器…`);
+    }
+  }
+  throw new Error(`Overpass 请求失败：\n${errors.join('\n')}`);
+}
+
+/** 只是一个点（或很小的范围）时，在附近找名字对得上的校园边界 */
+function needsCampusLookup(school) {
+  if (school.osm?.type === 'node') return true;
+  const { south, north, west, east } = school.bbox || {};
+  return !(north - south > 0.0015 && east - west > 0.0015); // 约 150 m
+}
+
+/** 名称的主干：去掉括号里的校区名和「站」「公交站」之类的后缀 */
+export function baseName(name) {
+  return String(name || '').replace(/[（(].*?[)）]/g, '').replace(/(公交站|地铁站|站|校区|东门|西门|南门|北门|正门)$/u, '').trim();
 }
 
 /**
- * 先按学校边界（area）查询；没有建筑时退回 bbox 查询。
+ * 从 Overpass 的 `out tags bb` 结果里挑校园边界：名字包含学校名的优先，其次离得最近的。
+ * @returns {{osm:{type:string,id:number}, name:string, bbox:{south:number,north:number,west:number,east:number}, lat:number, lon:number}|null}
  */
-export async function fetchCampusRaw(school, { maxExtent, fetchImpl, signal } = {}) {
+export function pickCampusBoundary(elements, school) {
+  const want = baseName(school.name);
+  const cand = (elements || []).filter((e) => e.bounds && (e.type === 'way' || e.type === 'relation')).map((e) => {
+    const b = e.bounds;
+    const lat = (b.minlat + b.maxlat) / 2, lon = (b.minlon + b.maxlon) / 2;
+    const name = e.tags?.name || '';
+    return {
+      osm: { type: e.type, id: e.id }, name, lat, lon,
+      bbox: { south: b.minlat, north: b.maxlat, west: b.minlon, east: b.maxlon },
+      match: want && name.includes(want) ? 1 : 0,
+      inside: school.lat >= b.minlat && school.lat <= b.maxlat && school.lon >= b.minlon && school.lon <= b.maxlon ? 1 : 0,
+      dist: distanceMeters(school, { lat, lon })
+    };
+  });
+  if (!cand.length) return null;
+  cand.sort((a, b) => b.match - a.match || b.inside - a.inside || a.dist - b.dist);
+  const best = cand[0];
+  return best.match || best.inside ? best : null;
+}
+
+/** 选中的是公交站之类的点时，换成附近的校园边界；找不到就原样返回 */
+export async function resolveCampus(school, { fetchImpl, signal, onRetry } = {}) {
+  if (!needsCampusLookup(school)) return school;
+  const q = `[out:json][timeout:25];
+wr["amenity"~"^(university|college)$"](around:2000,${school.lat},${school.lon});
+out tags bb;`;
+  try {
+    const raw = await fetchOverpass(q, { fetchImpl, signal, onRetry });
+    const hit = pickCampusBoundary(raw.elements, school);
+    if (!hit) return school;
+    return { ...school, osm: hit.osm, bbox: hit.bbox, lat: hit.lat, lon: hit.lon, boundaryName: hit.name };
+  } catch (e) {
+    if (signal?.aborted) throw e;
+    return school;
+  }
+}
+
+/**
+ * 先确定校园边界（选中的是点时就近找），再按边界（area）查询；没有建筑时退回 bbox 查询。
+ */
+export async function fetchCampusRaw(input, { maxExtent, fetchImpl, signal, onProgress } = {}) {
+  const school = await resolveCampus(input, { fetchImpl, signal, onRetry: onProgress });
   const bounds = resolveBounds(school, maxExtent);
   const areaId = bounds.clamped ? null : areaIdFor(school.osm);
   let raw = null;
   let usedArea = false;
   if (areaId) {
-    raw = await fetchOverpass(buildQuery({ areaId, bbox: bounds.bbox }), { fetchImpl, signal });
+    raw = await fetchOverpass(buildQuery({ areaId, bbox: bounds.bbox }), { fetchImpl, signal, onRetry: onProgress });
     usedArea = raw.elements?.some((e) => e.tags?.building) ?? false;
     if (!usedArea) raw = null;
   }
-  if (!raw) raw = await fetchOverpass(buildQuery({ bbox: bounds.bbox }), { fetchImpl, signal });
-  return { raw, bounds, usedArea };
+  if (!raw) raw = await fetchOverpass(buildQuery({ bbox: bounds.bbox }), { fetchImpl, signal, onRetry: onProgress });
+  return { raw, bounds, usedArea, school };
 }

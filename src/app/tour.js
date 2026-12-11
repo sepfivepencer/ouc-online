@@ -1,4 +1,4 @@
-// 游览：第三人称角色 + 鸟瞰切换 + 名称标签 + 小地图 + 校内搜索 + 截图 + 昼夜。
+// 游览：第三 / 第一人称角色 + 鸟瞰切换 + 名称标签 + 小地图 + 校内搜索 + 截图 + 昼夜。
 import * as THREE from 'three';
 import { el, toast } from './ui.js';
 import { createPlayer } from './player.js';
@@ -39,7 +39,18 @@ export async function startTour(view, root) {
   const hud = el('div', { class: 'tour-hud' });
   root.append(hud);
   const labels = createLabels(hud, camera);
-  const minimap = createMinimap(hud);
+  const minimap = createMinimap(hud, {
+    // 大地图双击传送（坐标单位：米）
+    onTeleport: (mx, mz) => {
+      const vs = view.config.voxelSize;
+      const spot = findSpawn(world, mx / vs, mz / vs, 40);
+      if (mode !== 'walk') setMode('walk');
+      player.teleport(spot.x, spot.z);
+      toast('已传送', 1500);
+    },
+    // 大地图打开时角色不动
+    onOpenChange: (open) => { player.setEnabled(!open && mode === 'walk'); tpc.setEnabled(!open && mode === 'walk'); }
+  });
   minimap.setCampus(campus, view.config.voxelSize);
 
   // 标签和搜索用的建筑列表（方块坐标）
@@ -68,6 +79,7 @@ export async function startTour(view, root) {
     tpc.setEnabled(walk);
     player.setEnabled(walk);
     btnMode.textContent = walk ? '🦅 鸟瞰' : '🚶 漫步';
+    player.object.visible = !(walk && tpc.firstPerson);
     if (!walk) {
       const p = player.position;
       controls.target.set(p.x, p.y, p.z);
@@ -89,7 +101,15 @@ export async function startTour(view, root) {
   }
 
   const btn = (label, title, onclick) => el('button', { class: 'btn', type: 'button', title, onclick }, label);
-  const btnMode = btn('🦅 鸟瞰', '切换第三人称 / 鸟瞰（V）', () => setMode(mode === 'walk' ? 'bird' : 'walk'));
+  const btnMode = btn('🦅 鸟瞰', '切换漫步 / 鸟瞰（B）', () => setMode(mode === 'walk' ? 'bird' : 'walk'));
+  const btnView = btn('👁 第一人称', '切换第一 / 第三人称（V）', () => setFirstPerson(!tpc.firstPerson));
+  function setFirstPerson(v) {
+    tpc.setFirstPerson(v);
+    if (mode !== 'walk') setMode('walk');
+    player.object.visible = !v;
+    btnView.textContent = v ? '🧍 第三人称' : '👁 第一人称';
+  }
+  const btnMap = btn('🗺 地图', '打开大地图（M）', () => minimap.toggleBig());
   const btnDay = btn('🌙 夜晚', '切换白天 / 夜晚（N）', () => {
     view.env.setTime(view.env.night > 0.5 ? 10 : 21);
     btnDay.textContent = view.env.night > 0.5 ? '☀️ 白天' : '🌙 夜晚';
@@ -108,13 +128,16 @@ export async function startTour(view, root) {
   const btnSkin = btn('👕 皮肤', '方块角色皮肤', () => openSkinManager({ onChange: (s) => player.setSkin(s) }));
   const btnShot = btn('📷 截图', '保存截图（P）', () => takeScreenshot(view, campus.name));
   hud.append(
-    el('div', { class: 'tool-row' }, btnMode, btnDay, btnCycle, btnBloom, btnLabels, btnSkin, btnShot),
-    el('div', { class: 'help' }, 'WASD 移动 · Shift 跑 · 空格 跳 · 拖动鼠标 转视角 · 滚轮 远近 · V 鸟瞰 · F3 开发者模式')
+    el('div', { class: 'tool-row' }, btnView, btnMode, btnMap, btnDay, btnCycle, btnBloom, btnLabels, btnSkin, btnShot),
+    el('div', { class: 'help' }, 'WASD 移动 · Shift 跑 · 空格 跳 · 拖动鼠标 转视角 · 滚轮 远近 · V 第一人称 · B 鸟瞰 · M 地图 · F3 开发者模式')
   );
 
   const onKey = (e) => {
     if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
-    if (e.code === 'KeyV') btnMode.click();
+    if (e.code === 'KeyM') { minimap.toggleBig(); return; }
+    if (minimap.open) return;
+    if (e.code === 'KeyV') btnView.click();
+    else if (e.code === 'KeyB') btnMode.click();
     else if (e.code === 'KeyN') btnDay.click();
     else if (e.code === 'KeyT') btnCycle.click();
     else if (e.code === 'KeyP') btnShot.click();
@@ -137,7 +160,7 @@ export async function startTour(view, root) {
   });
 
   return {
-    player, goTo, setMode,
+    player, goTo, setMode, setFirstPerson, minimap,
     get mode() { return mode; },
     dispose() {
       off();

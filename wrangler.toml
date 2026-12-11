@@ -1,0 +1,4 @@
+# Cloudflare Pages：静态站点，构建输出在 dist/
+name = "ouc-online"
+pages_build_output_dir = "dist"
+compatibility_date = "2026-12-01"

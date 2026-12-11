@@ -1,0 +1,54 @@
+// 按需加载地标：只有选中某所学校时才下载它的 manifest 和 .vox 文件。
+// 任何一步失败都只在控制台警告，保留自动生成的建筑，不会中断加载。
+import { validateManifest } from './manifest.js';
+import { MAX_FILE_BYTES } from './manifest.js';
+
+const manifests = import.meta.glob('/data/landmarks/*/manifest.json', { import: 'default' });
+const voxFiles = import.meta.glob('/data/landmarks/*/*.vox', { query: '?url', import: 'default' });
+
+/** 找到这所学校的 manifest：目录名 = 学校 id，或 manifest.osm 和学校的 OSM 对象一致 */
+async function findManifest(campus) {
+  const direct = manifests[`/data/landmarks/${campus.id}/manifest.json`];
+  if (direct) return { dir: campus.id, manifest: await direct() };
+  const osmKey = campus.osm ? `${campus.osm.type}/${campus.osm.id}` : null;
+  if (!osmKey) return null;
+  for (const [path, load] of Object.entries(manifests)) {
+    const m = await load();
+    if (m.osm === osmKey) return { dir: path.split('/')[3], manifest: m };
+  }
+  return null;
+}
+
+/**
+ * @returns {Promise<{landmarks: Array<{entry:object, buffer:ArrayBuffer}>, warnings: string[]}>}
+ */
+export async function loadLandmarksFor(campus) {
+  const warnings = [];
+  let found;
+  try {
+    found = await findManifest(campus);
+  } catch (err) {
+    return { landmarks: [], warnings: [`[地标] manifest 读取失败：${err.message}`] };
+  }
+  if (!found) return { landmarks: [], warnings };
+  const errors = validateManifest(found.manifest);
+  if (errors.length) {
+    return { landmarks: [], warnings: [`[地标] data/landmarks/${found.dir}/manifest.json 不符合规范，已跳过：\n  ${errors.join('\n  ')}`] };
+  }
+  const landmarks = [];
+  for (const entry of found.manifest.landmarks) {
+    if (entry.enabled === false) continue;
+    const getUrl = voxFiles[`/data/landmarks/${found.dir}/${entry.file}`];
+    if (!getUrl) { warnings.push(`[地标 ${entry.id}] 找不到文件 data/landmarks/${found.dir}/${entry.file}`); continue; }
+    try {
+      const res = await fetch(await getUrl());
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const buffer = await res.arrayBuffer();
+      if (buffer.byteLength > MAX_FILE_BYTES) warnings.push(`[地标 ${entry.id}] 文件超过 1 MB`);
+      landmarks.push({ entry, buffer });
+    } catch (err) {
+      warnings.push(`[地标 ${entry.id}] 下载失败，保留自动生成的建筑：${err.message}`);
+    }
+  }
+  return { landmarks, warnings };
+}

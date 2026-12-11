@@ -1,6 +1,8 @@
 node_modules/
-data/
 dist/
 .DS_Store
 # 高清原始参考图只保存在本机，不进仓库（体积大，且含官方版权图片）
 reference/
+__pycache__/
+*.pyc
+data/schools/*/overpass.query

@@ -1,78 +1,114 @@
-// 校园 3D 视图（任务 3.5 版本：主线程生成世界 + 地标 + 开发者模式；任务 4 换成 Worker 和正式材质）
+// 校园 3D 视图：Worker 生成世界 -> 区块网格（近景/远景）-> 体素材质、阴影、天空、昼夜、后处理。
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { buildWorld } from '../engine/buildWorld.js';
-import { meshChunk } from '../engine/mesher.js';
 import { ChunkMeshes } from '../engine/chunkMeshes.js';
+import { createAtlasTexture } from '../engine/atlas.js';
+import { createVoxelMaterial } from '../engine/voxelMaterial.js';
+import { createEnvironment } from '../engine/environment.js';
+import { createPostFX } from '../engine/postfx.js';
+import { generateWorld } from '../engine/worldClient.js';
+import { makeConfig } from '../engine/config.js';
 import { createProjection } from '../data/projection.js';
 import { loadLandmarksFor } from '../landmarks/loader.js';
 import { createDevMode } from './devMode.js';
 
-export function createCampusView(container) {
-  const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+export function createCampusView(container, opts = {}) {
+  const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   renderer.setSize(container.clientWidth, container.clientHeight);
   container.replaceChildren(renderer.domElement);
 
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color('#a9cbe8');
-  scene.fog = new THREE.Fog('#a9cbe8', 300, 1400);
-  const camera = new THREE.PerspectiveCamera(55, container.clientWidth / container.clientHeight, 0.5, 4000);
+  const camera = new THREE.PerspectiveCamera(60, container.clientWidth / container.clientHeight, 0.3, 5000);
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.enableDamping = true;
   controls.maxPolarAngle = Math.PI * 0.48;
 
-  scene.add(new THREE.HemisphereLight('#dfeeff', '#5b6b4a', 1.1));
-  const sun = new THREE.DirectionalLight('#fff3dc', 1.8);
-  sun.position.set(-0.5, 1, 0.35);
-  scene.add(sun);
-
+  const env = createEnvironment(scene, renderer, { time: opts.time ?? 10 });
+  const atlas = createAtlasTexture();
   const materials = {
-    opaque: new THREE.MeshLambertMaterial({ vertexColors: true }),
-    transparent: new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: 0.7, depthWrite: false })
+    opaque: createVoxelMaterial(atlas, env.shared),
+    transparent: createVoxelMaterial(atlas, env.shared, { transparent: true, opacity: 0.72, roughness: 0.15 })
   };
-  const chunks = new ChunkMeshes(scene, materials, 32);
-  const dev = createDevMode({ scene, camera, dom: renderer.domElement, pickTargets: () => chunks.group.children });
+  const cfg = makeConfig(opts.config);
+  const chunks = new ChunkMeshes(scene, materials, { chunkSize: cfg.chunkSize, lodDistance: opts.lodDistance ?? 200 });
+  const post = createPostFX(renderer, scene, camera);
+  const dev = createDevMode({ scene, camera, dom: renderer.domElement, pickTargets: () => chunks.pickTargets() });
 
   const onResize = () => {
-    camera.aspect = container.clientWidth / container.clientHeight;
+    const w = container.clientWidth, h = container.clientHeight;
+    camera.aspect = w / h;
     camera.updateProjectionMatrix();
-    renderer.setSize(container.clientWidth, container.clientHeight);
+    renderer.setSize(w, h);
+    post.setSize(w, h);
   };
   window.addEventListener('resize', onResize);
-  renderer.setAnimationLoop(() => { controls.update(); renderer.render(scene, camera); });
 
-  return {
-    renderer, scene, camera, controls, dev,
-    /** 生成并显示一所学校（含地标） */
-    async load(campus) {
+  const clock = new THREE.Clock();
+  const frameHooks = new Set();
+  let job = null;
+  let fps = 60;
+  renderer.setAnimationLoop(() => {
+    const dt = Math.min(clock.getDelta(), 0.1);
+    fps = fps * 0.95 + (1 / Math.max(dt, 1e-3)) * 0.05;
+    for (const f of frameHooks) f(dt);
+    if (controls.enabled) controls.update();
+    env.update(dt, controls.target);
+    chunks.updateLod(camera.position);
+    post.render(env.night);
+  });
+
+  const view = {
+    renderer, scene, camera, controls, dev, env, post, chunks, config: cfg,
+    world: null, result: null, campus: null,
+    get fps() { return fps; },
+    onFrame(fn) { frameHooks.add(fn); return () => frameHooks.delete(fn); },
+    /** 生成并显示一所学校（含地标）。onProgress 接收进度文字 */
+    async load(campus, { onProgress } = {}) {
+      job?.cancel();
       chunks.clear();
       const t0 = performance.now();
+      onProgress?.('加载地标…');
       const { landmarks, warnings } = await loadLandmarksFor(campus);
-      const result = buildWorld(campus, { landmarks });
+      let first = true;
+      job = generateWorld({
+        campus, landmarks, config: cfg, onProgress,
+        onChunk: (m) => {
+          chunks.set(m.key, m.cx, m.cz, m.near, m.far);
+          if (first) { first = false; onProgress?.('生成网格…'); }
+        }
+      });
+      const result = await job.promise;
+      job = null;
       for (const w of [...warnings, ...result.warnings]) console.warn(w);
       for (const lm of result.landmarks) {
         console.info(`[地标] ${lm.name}：锚点 (${lm.anchor.x.toFixed(1)}, ${lm.anchor.z.toFixed(1)})，heading ${lm.heading}°，${lm.blockCount} 块`);
       }
-      if (result.cleared.length) console.info(`[地标] 清除了 ${result.cleared.length} 栋自动生成的建筑：`, result.cleared.map((c) => c.name || c.id).join('、'));
-      const { world, bounds } = result;
-      for (const c of world.chunks.values()) chunks.set(`${c.cx},${c.cz}`, c.cx, c.cz, meshChunk(world, c));
+      if (result.cleared.length) console.info(`[地标] 清除了 ${result.cleared.length} 栋自动生成的建筑：${result.cleared.map((c) => c.name || c.id).join('、')}`);
+      const { bounds } = result;
       const w = bounds.x1 - bounds.x0, d = bounds.z1 - bounds.z0;
       const cx = (bounds.x0 + bounds.x1) / 2, cz = (bounds.z0 + bounds.z1) / 2;
       controls.target.set(cx, 0, cz);
-      camera.position.set(cx - w * 0.15, Math.max(w, d) * 0.55, cz + d * 0.6);
-      sun.target.position.set(cx, 0, cz);
+      camera.position.set(cx - w * 0.15, Math.min(700, Math.max(w, d) * 0.5), cz + Math.min(800, d * 0.6));
+      view.world = result.world;
+      view.result = result;
+      view.campus = campus;
       dev.setContext({ campus, projection: createProjection(campus.origin), result });
-      console.info(`[voxel] ${world.chunks.size} 个区块，${chunks.triangleCount} 个三角形，${Math.round(performance.now() - t0)} ms`);
+      const st = chunks.stats();
+      console.info(`[voxel] ${result.stats.chunks} 个区块，${result.stats.faces} 个面（体素化 ${result.stats.voxelizeMs} ms，网格 ${result.stats.meshMs} ms，总计 ${Math.round(performance.now() - t0)} ms），当前可见 ${st.triangles} 个三角形`);
       return result;
     },
     dispose() {
+      job?.cancel();
       renderer.setAnimationLoop(null);
       window.removeEventListener('resize', onResize);
       dev.dispose();
       chunks.clear();
+      post.dispose();
+      atlas.dispose();
       renderer.dispose();
       container.replaceChildren();
     }
   };
+  return view;
 }

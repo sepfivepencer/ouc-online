@@ -7,6 +7,7 @@ import { createCampusView } from './app/campusView.js';
 
 const home = setupHome({ onOpen: open });
 let opening = false;
+let view = null;
 
 async function open(school) {
   if (opening) return;
@@ -14,7 +15,7 @@ async function open(school) {
   try {
     busy(`正在打开 ${school.name}…`);
     const campus = await openSchool(school, { onProgress: busy, onWarning: (m) => toast(m, 8000) });
-    showCampus(campus);
+    await showCampus(campus);
   } catch (err) {
     console.error(err);
     toast(`打开失败：${err.message}`, 8000);
@@ -24,18 +25,18 @@ async function open(school) {
   }
 }
 
-function showCampus(campus) {
+async function showCampus(campus) {
   home.hide();
   $('topbar').classList.remove('hidden');
   $('campus-name').textContent = campus.name;
-  $('campus-meta').textContent = ` ${campus.buildings.length} 栋建筑 · ${campus.roads.length} 条道路 · ${campus.trees.length} 棵树`;
+  $('campus-meta').textContent = ` ${campus.buildings.length} 栋建筑 · ${campus.roads.length} 条道路`;
   view?.dispose();
   view = createCampusView($('viewport'));
-  view.load(campus);
   if (import.meta.env.DEV) window.__view = view;
+  busy('正在生成体素世界…');
+  await view.load(campus, { onProgress: busy });
 }
-let view = null;
-if (import.meta.env.DEV) window.__showCampus = showCampus;
+if (import.meta.env.DEV) window.__showCampus = (c) => showCampus(c).finally(() => busy(null));
 
 $('btn-home').addEventListener('click', () => {
   $('topbar').classList.add('hidden');

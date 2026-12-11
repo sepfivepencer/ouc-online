@@ -166,3 +166,26 @@ describe('mesher', () => {
     expect(min / max).toBeLessThan(0.8);
   });
 });
+
+import { downsampleWorld } from '../src/engine/lod.js';
+import { buildAtlasPixels } from '../src/engine/atlas.js';
+import { TILE_NAMES } from '../src/engine/tiles.js';
+describe('lod and atlas', () => {
+  it('downsamples 2x with majority voting and keeps the ground', () => {
+    const w = new World();
+    for (let x = 0; x < 8; x++) for (let z = 0; z < 8; z++) w.set(x, 0, z, 2);
+    for (let y = 1; y <= 6; y++) for (let x = 2; x < 6; x++) w.set(x, y, 2, 82);
+    const d = downsampleWorld(w, 2);
+    expect(d.chunkSize).toBe(16);
+    expect(d.get(0, 0, 0)).toBe(2);
+    expect(d.get(1, 1, 1)).toBe(82);
+    const m = meshChunk(d, d.chunkAt(0, 0), { ao: false });
+    expect(m.faces).toBeGreaterThan(0);
+  });
+  it('generates one 16x16 tile per texture', () => {
+    const a = buildAtlasPixels();
+    expect(a.width).toBe(8 * 16);
+    expect(a.cols * a.rows).toBeGreaterThanOrEqual(TILE_NAMES.length);
+    expect(a.pixels.length).toBe(a.width * a.height * 4);
+  });
+});

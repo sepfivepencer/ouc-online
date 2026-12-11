@@ -3,7 +3,7 @@ import './styles/app.css';
 import { $, toast, busy } from './app/ui.js';
 import { setupHome } from './app/home.js';
 import { openSchool } from './app/schoolStore.js';
-import { drawPlan } from './app/planView.js';
+import { createCampusView } from './app/campusView.js';
 
 const home = setupHome({ onOpen: open });
 let opening = false;
@@ -29,14 +29,17 @@ function showCampus(campus) {
   $('topbar').classList.remove('hidden');
   $('campus-name').textContent = campus.name;
   $('campus-meta').textContent = ` ${campus.buildings.length} 栋建筑 · ${campus.roads.length} 条道路 · ${campus.trees.length} 棵树`;
-  const canvas = document.createElement('canvas');
-  canvas.className = 'plan';
-  $('viewport').replaceChildren(canvas);
-  drawPlan(canvas, campus);
+  view?.dispose();
+  view = createCampusView($('viewport'));
+  view.load(campus);
+  if (import.meta.env.DEV) window.__view = view;
 }
+let view = null;
+if (import.meta.env.DEV) window.__showCampus = showCampus;
 
 $('btn-home').addEventListener('click', () => {
   $('topbar').classList.add('hidden');
-  $('viewport').replaceChildren();
+  view?.dispose();
+  view = null;
   home.show();
 });

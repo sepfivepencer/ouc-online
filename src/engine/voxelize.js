@@ -1,0 +1,320 @@
+// campus.json -> 体素世界。纯函数，可在 Worker 和 Node 测试里运行。
+import { World } from './world.js';
+import { fillPolygon, strokePolyline, rasterMask } from './raster.js';
+import { idx, typeName } from './palette.js';
+import { hash3, hashString, mulberry32 } from './rng.js';
+import { makeConfig } from './config.js';
+import { polygonArea } from '../data/geometry.js';
+
+// ---------- 方块选择（全部来自共享调色板） ----------
+
+export const GROUND = {
+  default: idx('grass', 1), grass: idx('grass', 1), forest: idx('grass', 4), garden: idx('grass', 3),
+  pitchA: idx('grass', 5), pitchB: idx('grass', 3), track: idx('brick', 5), trackLine: idx('stone', 3),
+  plaza: idx('paving', 3), plazaB: idx('paving', 5), parking: idx('road', 7), sand: idx('trunk', 15),
+  water: idx('water', 1)
+};
+export const ROAD = {
+  major: idx('road', 1), minor: idx('road', 3), service: idx('road', 5), path: idx('paving', 1), steps: idx('paving', 7),
+  centerLine: idx('stone', 3)
+};
+
+/** 不同类型建筑的外墙、勒脚、屋顶 */
+export const BUILDING_STYLE = {
+  teaching:    { wall: [idx('wall', 1), idx('wall', 3)], trim: idx('stone', 0), base: idx('stone', 6), roof: idx('roof_tile', 2) },
+  dormitory:   { wall: [idx('brick', 1), idx('brick', 3)], trim: idx('stone', 2), base: idx('brick', 4), roof: idx('roof_tile', 4) },
+  library:     { wall: [idx('stone', 2), idx('stone', 4)], trim: idx('stone', 1), base: idx('stone', 8), roof: idx('roof_metal', 0) },
+  sports:      { wall: [idx('wall', 4), idx('wall', 6)], trim: idx('metal', 5), base: idx('wall', 12), roof: idx('roof_metal', 3) },
+  canteen:     { wall: [idx('brick', 7), idx('brick', 9)], trim: idx('stone', 0), base: idx('stone', 6), roof: idx('roof_tile', 0) },
+  office:      { wall: [idx('wall', 6), idx('wall', 8)], trim: idx('stone', 0), base: idx('wall', 12), roof: idx('roof_tile', 2) },
+  residential: { wall: [idx('wall', 2), idx('brick', 11)], trim: idx('stone', 0), base: idx('brick', 4), roof: idx('roof_tile', 6) },
+  other:       { wall: [idx('wall', 8), idx('wall', 10)], trim: idx('stone', 4), base: idx('wall', 12), roof: idx('roof_tile', 2) }
+};
+const FLAT_ROOF = [idx('wall', 10), idx('paving', 2)];
+const WINDOW = idx('glass', 8);
+const WINDOW_LIT = idx('window_lit', 2);
+const DOOR = idx('wood', 1);
+const TRUNK = [idx('trunk', 1), idx('trunk', 3)];
+const LEAVES = [idx('foliage', 1), idx('foliage', 3), idx('foliage', 5), idx('foliage', 0)];
+
+// ---------- 主流程 ----------
+
+/**
+ * @param {any} campus campus.json
+ * @param {{config?:object, skipBuildings?:Set<string>}} [opts]
+ * @returns {{world: World, buildings: Array<object>, bounds: {x0:number,z0:number,x1:number,z1:number}, config: object}}
+ */
+export function voxelizeCampus(campus, opts = {}) {
+  const cfg = makeConfig(opts.config);
+  const s = cfg.voxelSize;
+  const world = new World(cfg.chunkSize);
+  const seed = hashString(campus.id);
+  const b = campus.bounds;
+  const bounds = {
+    x0: Math.floor(b.minX / s), z0: Math.floor(b.minZ / s),
+    x1: Math.ceil(b.maxX / s) - 1, z1: Math.ceil(b.maxZ / s) - 1
+  };
+
+  // 1) 地面：默认草地
+  for (let z = bounds.z0; z <= bounds.z1; z++) {
+    for (let x = bounds.x0; x <= bounds.x1; x++) world.set(x, 0, z, GROUND.default);
+  }
+  const inBounds = (x, z) => x >= bounds.x0 && x <= bounds.x1 && z >= bounds.z0 && z <= bounds.z1;
+  const setGround = (x, z, v) => { if (inBounds(x, z)) world.set(x, 0, z, v); };
+
+  // 2) 面状要素，按优先级从低到高覆盖
+  const ORDER = ['grass', 'forest', 'garden', 'parking', 'plaza', 'pitch', 'track', 'sand', 'water'];
+  const areas = campus.areas.slice().sort((a, c) => ORDER.indexOf(a.kind) - ORDER.indexOf(c.kind));
+  for (const a of areas) {
+    const rings = [a.polygon, ...(a.holes || [])];
+    if (a.kind === 'track') paintTrack(rings, s, setGround);
+    else fillPolygon(rings, s, (x, z) => setGround(x, z, groundFor(a.kind, x, z)));
+  }
+
+  // 3) 水道和道路（路比草地、广场优先，但不压水面）
+  for (const w of campus.waterways) strokePolyline(w.points, w.width, s, (x, z) => setGround(x, z, GROUND.water));
+  const roadOrder = { path: 0, steps: 0, service: 1, minor: 2, major: 3 };
+  const roads = campus.roads.slice().sort((a, c) => roadOrder[a.kind] - roadOrder[c.kind]);
+  for (const r of roads) {
+    strokePolyline(r.points, r.width, s, (x, z) => {
+      if (!inBounds(x, z) || world.get(x, 0, z) === GROUND.water) return;
+      world.set(x, 0, z, ROAD[r.kind]);
+    });
+  }
+
+  // 4) 建筑
+  const placed = [];
+  for (const bd of campus.buildings) {
+    if (opts.skipBuildings?.has(bd.id)) continue;
+    const info = voxelizeBuilding(world, bd, cfg, seed);
+    if (info) placed.push(info);
+  }
+
+  // 5) 树：OSM 里的树 + 林地/花园/草地里程序生成的树
+  const rng = mulberry32(seed ^ 0x7ee5);
+  const canPlant = (x, z) => inBounds(x, z) && typeName(world.get(x, 0, z)) === 'grass' && !world.get(x, 1, z);
+  for (const [tx, tz] of campus.trees) {
+    const x = Math.floor(tx / s), z = Math.floor(tz / s);
+    if (canPlant(x, z)) placeTree(world, x, z, rng, s);
+  }
+  for (const a of campus.areas) {
+    const density = cfg.treeDensity[a.kind];
+    if (!density) continue;
+    const area = polygonArea(a.polygon);
+    const n = Math.min(4000, Math.floor(area * density));
+    const mask = rasterMask([a.polygon, ...(a.holes || [])], s);
+    if (!mask.count) continue;
+    for (let i = 0; i < n; i++) {
+      const mx = Math.floor(rng() * mask.w), mz = Math.floor(rng() * mask.h);
+      if (!mask.mask[mz * mask.w + mx]) continue;
+      const x = mask.x0 + mx, z = mask.z0 + mz;
+      if (canPlant(x, z) && clearAround(world, x, z, 2)) placeTree(world, x, z, rng, s);
+    }
+  }
+
+  return { world, buildings: placed, bounds, config: cfg };
+}
+
+function groundFor(kind, x, z) {
+  switch (kind) {
+    case 'pitch': return (Math.floor(x / 4) & 1) ? GROUND.pitchA : GROUND.pitchB; // 草坪条纹
+    case 'plaza': return ((x + z) & 3) === 0 ? GROUND.plazaB : GROUND.plaza;
+    default: return GROUND[kind] ?? GROUND.default;
+  }
+}
+
+/** 跑道：红色塑胶 + 每隔几格一条白线（沿最近的边） */
+function paintTrack(rings, s, setGround) {
+  const m = rasterMask(rings, s);
+  const dist = distanceTransform(m.mask, m.w, m.h);
+  for (let j = 0; j < m.h; j++) {
+    for (let i = 0; i < m.w; i++) {
+      const k = j * m.w + i;
+      if (!m.mask[k]) continue;
+      const d = dist[k];
+      // 外圈 8 格是跑道，再往里是草坪（足球场）
+      const v = d > 9 ? GROUND.pitchB : d % 2 === 0 && d > 1 && d < 9 ? GROUND.trackLine : GROUND.track;
+      setGround(m.x0 + i, m.z0 + j, v);
+    }
+  }
+}
+
+/** 4 邻域距离变换：每个格子到多边形外面的格数（边上 = 1） */
+export function distanceTransform(mask, w, h) {
+  const d = new Int32Array(w * h);
+  const INF = 1 << 29;
+  for (let i = 0; i < d.length; i++) d[i] = mask[i] ? INF : 0;
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+    const k = j * w + i;
+    if (!d[k]) continue;
+    const up = j > 0 ? d[k - w] : 0, left = i > 0 ? d[k - 1] : 0;
+    d[k] = Math.min(d[k], up + 1, left + 1);
+  }
+  for (let j = h - 1; j >= 0; j--) for (let i = w - 1; i >= 0; i--) {
+    const k = j * w + i;
+    if (!d[k]) continue;
+    const dn = j < h - 1 ? d[k + w] : 0, right = i < w - 1 ? d[k + 1] : 0;
+    d[k] = Math.min(d[k], dn + 1, right + 1);
+  }
+  return d;
+}
+
+function clearAround(world, x, z, r) {
+  for (let dz = -r; dz <= r; dz++) for (let dx = -r; dx <= r; dx++) {
+    if (world.get(x + dx, 1, z + dz) || world.get(x + dx, 2, z + dz)) return false;
+  }
+  return true;
+}
+
+// ---------- 建筑 ----------
+
+/** 默认屋顶：低矮小楼用坡顶，其余平顶 */
+export function chooseRoof(bd, area) {
+  if (bd.roofShape) return bd.roofShape;
+  if (bd.levels <= 2 && area < 400 && (bd.kind === 'residential' || bd.kind === 'other')) return 'hipped';
+  return 'flat';
+}
+
+/**
+ * 栅格化一栋建筑。返回放置信息（占地格子数、包围盒、高度），清场和开发者模式会用到。
+ */
+export function voxelizeBuilding(world, bd, cfg, seed = 0) {
+  const s = cfg.voxelSize;
+  const rings = [bd.footprint, ...(bd.holes || [])];
+  const m = rasterMask(rings, s);
+  if (!m.count) return null;
+  const { w, h, mask, x0, z0 } = m;
+  const at = (i, j) => (i >= 0 && j >= 0 && i < w && j < h ? mask[j * w + i] : 0);
+
+  const heightBlocks = Math.max(2, Math.round(bd.height / s));
+  const storey = Math.max(cfg.storeyMin, Math.min(cfg.storeyMax, Math.round(heightBlocks / bd.levels)));
+  const wallH = Math.max(storey, bd.levels * storey);
+  const baseY = 1 + Math.round((bd.minHeight || 0) / s);
+  const top = baseY + wallH - 1;
+  const style = BUILDING_STYLE[bd.kind] || BUILDING_STYLE.other;
+  const bseed = hashString(bd.id) ^ seed;
+  const wall = style.wall[bseed & 1];
+  const litRatio = 0.25 + ((bseed >>> 3) % 40) / 100;
+  const area = polygonArea(bd.footprint);
+  const roof = chooseRoof(bd, area);
+  const dist = distanceTransform(mask, w, h);
+
+  // 门：最南面（z 最大）那排外墙的中点；大楼在北面再开一个
+  const doors = new Set();
+  let southJ = -1;
+  for (let j = h - 1; j >= 0 && southJ < 0; j--) for (let i = 0; i < w; i++) if (mask[j * w + i] && !at(i, j + 1)) { southJ = j; break; }
+  if (southJ >= 0) {
+    const row = [];
+    for (let i = 0; i < w; i++) if (mask[southJ * w + i] && !at(i, southJ + 1)) row.push(i);
+    const mid = row[Math.floor(row.length / 2)];
+    doors.add(southJ * w + mid);
+    if (row.length >= 6) doors.add(southJ * w + row[Math.floor(row.length / 2) - 1]);
+  }
+
+  for (let j = 0; j < h; j++) {
+    for (let i = 0; i < w; i++) {
+      const k = j * w + i;
+      if (!mask[k]) continue;
+      const x = x0 + i, z = z0 + j;
+      const outX = !at(i - 1, j) || !at(i + 1, j);
+      const outZ = !at(i, j - 1) || !at(i, j + 1);
+      const edge = outX || outZ;
+      const corner = outX && outZ;
+      const along = outX ? z : x; // 立面方向上的坐标
+      // 底层到墙顶
+      for (let y = baseY; y <= top; y++) {
+        let v = wall;
+        if (edge) {
+          const ly = (y - baseY) % storey;
+          const level = Math.floor((y - baseY) / storey);
+          const windowRow = storey <= 3 ? ly === 1 : ly === 1 || ly === 2;
+          const windowCol = !corner && ((along % 3) + 3) % 3 !== 0;
+          if (y === baseY && baseY === 1) v = style.base;
+          else if (ly === 0 && level > 0) v = style.trim;
+          else if (windowRow && windowCol) v = hash3(x, y, z, bseed) < litRatio ? WINDOW_LIT : WINDOW;
+          if (doors.has(k) && baseY === 1 && y - baseY < storey - 1) v = DOOR;
+        }
+        world.set(x, y, z, v);
+      }
+      // 屋顶
+      buildRoof(world, { roof, x, z, i, j, k, top, edge, outX, dist, w, h, mask, style, cfg, wall, bd });
+    }
+  }
+
+  // 大平顶上加一个小机房
+  if (roof === 'flat' && m.count > 600) {
+    const ci = Math.floor(w / 2), cj = Math.floor(h / 2);
+    if (dist[cj * w + ci] > 4) {
+      for (let dj = -1; dj <= 1; dj++) for (let di = -2; di <= 2; di++) for (let y = top + 1; y <= top + 2; y++) {
+        world.set(x0 + ci + di, y, z0 + cj + dj, y === top + 2 ? FLAT_ROOF[1] : style.wall[1]);
+      }
+    }
+  }
+
+  return {
+    id: bd.id, name: bd.name, kind: bd.kind, cells: m.count,
+    box: { x0, z0, x1: x0 + w - 1, z1: z0 + h - 1 }, top, roof
+  };
+}
+
+function buildRoof(world, p) {
+  const { roof, x, z, i, j, k, top, edge, dist, w, h, mask, style, cfg, wall } = p;
+  if (roof === 'flat') {
+    world.set(x, top, z, edge ? style.trim : FLAT_ROOF[0]);
+    if (edge) world.set(x, top + 1, z, style.trim); // 女儿墙
+    return;
+  }
+  if (roof === 'dome' || roof === 'round') {
+    // 以包围盒中心为圆心的半球
+    const r = Math.min(w, h) / 2;
+    const dx = i + 0.5 - w / 2, dz = j + 0.5 - h / 2;
+    const hh = Math.floor(Math.sqrt(Math.max(0, r * r - dx * dx - dz * dz)));
+    for (let y = top + 1; y <= top + hh; y++) world.set(x, y, z, idx('roof_metal', 1));
+    return;
+  }
+  let rise;
+  if (roof === 'gabled') {
+    // 沿短边方向起坡：到长边的距离
+    const along = w >= h ? Math.min(j, h - 1 - j) : Math.min(i, w - 1 - i);
+    rise = along;
+  } else if (roof === 'skillion') {
+    rise = Math.floor(((w >= h ? j : i) / Math.max(w, h)) * 3);
+  } else {
+    rise = dist[k] - 1; // hipped / pyramidal：距离变换天然就是四坡
+  }
+  rise = Math.min(rise, cfg.maxRoofRise);
+  const gableEnd = roof === 'gabled' && (w >= h ? (i === 0 || !mask[k - 1] || i === w - 1 || !mask[k + 1]) : (j === 0 || !mask[k - w] || j === h - 1 || !mask[k + w]));
+  for (let y = top + 1; y <= top + 1 + rise; y++) {
+    world.set(x, y, z, gableEnd && y < top + 1 + rise ? wall : style.roof);
+  }
+}
+
+// ---------- 树 ----------
+
+export function placeTree(world, x, z, rng, s = 1) {
+  const conifer = rng() < 0.2;
+  const trunkH = Math.max(2, Math.round((3 + Math.floor(rng() * 3)) / s));
+  const trunk = TRUNK[rng() < 0.5 ? 0 : 1];
+  const leaf = LEAVES[Math.floor(rng() * LEAVES.length)];
+  for (let y = 1; y <= trunkH; y++) world.set(x, y, z, trunk);
+  if (conifer) {
+    const layers = 4 + Math.floor(rng() * 2);
+    for (let l = 0; l < layers; l++) {
+      const r = Math.max(0, Math.floor((layers - l) / 2));
+      const y = trunkH - 1 + l;
+      for (let dz = -r; dz <= r; dz++) for (let dx = -r; dx <= r; dx++) {
+        if (Math.abs(dx) + Math.abs(dz) <= r + (l % 2 ? 0 : 1) && !world.get(x + dx, y, z + dz)) world.set(x + dx, y, z + dz, leaf);
+      }
+    }
+    world.set(x, trunkH - 1 + layers, z, leaf);
+    return;
+  }
+  const r = 2 + (rng() < 0.35 ? 1 : 0);
+  const cy = trunkH + r - 1;
+  for (let dy = -r; dy <= r; dy++) for (let dz = -r; dz <= r; dz++) for (let dx = -r; dx <= r; dx++) {
+    const d = (dx * dx + dz * dz) / (r * r) + (dy * dy) / ((r - 0.5) * (r - 0.5));
+    if (d > 1.05) continue;
+    if (d > 0.7 && rng() < 0.3) continue; // 边缘随机缺口
+    if (!world.get(x + dx, cy + dy, z + dz)) world.set(x + dx, cy + dy, z + dz, leaf);
+  }
+}

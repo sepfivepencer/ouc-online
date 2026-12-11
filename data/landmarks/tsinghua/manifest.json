@@ -1,0 +1,20 @@
+{
+  "schoolId": "tsinghua",
+  "osm": "relation/7469216",
+  "landmarks": [
+    {
+      "id": "thu-auditorium",
+      "name": "清华大学大礼堂及草坪",
+      "file": "auditorium.vox",
+      "lat": 40.001775,
+      "lon": 116.3182701,
+      "heading": 0,
+      "offset": {
+        "east": 0,
+        "north": 0,
+        "up": 0
+      },
+      "osmId": "way/33457842"
+    }
+  ]
+}

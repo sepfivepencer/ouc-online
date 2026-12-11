@@ -82,3 +82,22 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); 
   background: rgba(244,239,228,.85); color: var(--ink);
 }
 .osm-credit a { color: inherit; }
+
+/* 开发者模式 */
+.dev-panel {
+  position: fixed; top: 64px; right: 12px; z-index: 15; width: min(360px, calc(100vw - 24px)); max-height: calc(100vh - 100px);
+  overflow: auto; background: rgba(20, 24, 32, .92); color: #e5e7eb; border: 2px solid #0e1116; border-radius: 4px;
+  padding: 12px 14px; font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+.dev-panel h3 { margin: 0 0 6px; font-size: 14px; }
+.dev-panel h3 small { color: #9ca3af; font-weight: normal; }
+.dev-panel h4 { margin: 12px 0 4px; font-size: 13px; color: #67e8f9; }
+.dev-panel ul { margin: 0; padding-left: 16px; }
+.dev-panel .dev-hint { color: #9ca3af; margin: 0; }
+.dev-panel .dev-cleared { color: #fca5a5; }
+.dev-panel .dev-warn pre { white-space: pre-wrap; color: #fde68a; }
+.dev-panel dl { display: grid; grid-template-columns: 4em 1fr; gap: 2px 8px; margin: 6px 0 10px; }
+.dev-panel dt { color: #9ca3af; }
+.dev-panel dd { margin: 0; }
+.dev-panel textarea { width: 100%; margin-top: 8px; font: inherit; background: #0b0e13; color: #d1fae5; border: 1px solid #374151; }
+.dev-panel .btn { font-size: 12px; padding: 5px 10px; }

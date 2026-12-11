@@ -123,3 +123,22 @@ describe('osmToCampus', () => {
     expect(validateCampus({ ...campus, buildings: [{ id: 'x' }] }).ok).toBe(false);
   });
 });
+
+import { minAreaRect } from '../src/data/geometry.js';
+describe('minAreaRect', () => {
+  it('finds axis-aligned rectangles', () => {
+    const r = minAreaRect([[0, 0], [40, 0], [40, 10], [0, 10]]);
+    expect(r.angle).toBeCloseTo(0);
+    expect(r.width).toBeCloseTo(40);
+    expect(r.depth).toBeCloseTo(10);
+    expect(r.center).toEqual([20, 5]);
+  });
+  it('measures rotation clockwise from north', () => {
+    const a = (30 * Math.PI) / 180;
+    // 东西向 40×10 的长方形，俯视顺时针转 30°
+    const pts = [[-20, -5], [20, -5], [20, 5], [-20, 5]].map(([x, z]) => [x * Math.cos(a) - z * Math.sin(a), x * Math.sin(a) + z * Math.cos(a)]);
+    const r = minAreaRect(pts);
+    expect(r.angle).toBeCloseTo(30);
+    expect(r.width).toBeCloseTo(40);
+  });
+});

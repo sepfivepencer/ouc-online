@@ -1,7 +1,8 @@
-// 游览：第三 / 第一人称角色 + 鸟瞰切换 + 名称标签 + 小地图 + 校内搜索 + 截图 + 昼夜。
+// 游览：第三 / 第一人称角色 + 鸟瞰切换（头顶红色箭头标出自己） + 名称标签 + 小地图 + 校内搜索 + 截图 + 昼夜。
 import * as THREE from 'three';
 import { el, toast } from './ui.js';
 import { createPlayer } from './player.js';
+import { createPlayerMarker } from './playerMarker.js';
 import { createThirdPersonCamera } from './thirdPersonCamera.js';
 import { createLabels } from './labels.js';
 import { createMinimap } from './minimap.js';
@@ -35,6 +36,8 @@ export async function startTour(view, root) {
   const skin = await loadSkin(await getActiveSkinId());
   const player = createPlayer(scene, skin);
   player.setWorld(world);
+  // 鸟瞰时标出自己的位置和朝向
+  const marker = createPlayerMarker(scene);
   const tpc = createThirdPersonCamera(camera, renderer.domElement);
   const hud = el('div', { class: 'tour-hud' });
   root.append(hud);
@@ -80,6 +83,7 @@ export async function startTour(view, root) {
     player.setEnabled(walk);
     btnMode.textContent = walk ? '🦅 鸟瞰' : '🚶 漫步';
     player.object.visible = !(walk && tpc.firstPerson);
+    marker.setVisible(!walk);
     if (!walk) {
       const p = player.position;
       controls.target.set(p.x, p.y, p.z);
@@ -156,6 +160,7 @@ export async function startTour(view, root) {
       player.update(dt, 0);
       labels.update(dt, controls.target, 220, 24);
     }
+    marker.update(dt, player.position, player.yaw, camera);
     minimap.update(mode === 'walk' ? player.position : controls.target, mode === 'walk' ? player.yaw : Math.atan2(controls.target.x - camera.position.x, controls.target.z - camera.position.z));
   });
 
@@ -165,7 +170,7 @@ export async function startTour(view, root) {
     dispose() {
       off();
       window.removeEventListener('keydown', onKey);
-      player.dispose(); tpc.dispose(); labels.dispose(); minimap.dispose(); search.dispose();
+      player.dispose(); marker.dispose(); tpc.dispose(); labels.dispose(); minimap.dispose(); search.dispose();
       hud.remove();
     }
   };

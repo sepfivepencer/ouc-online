@@ -1,6 +1,6 @@
 // 首页：搜索学校（只在提交时请求）、最近访问、内置示例
 import { $, el } from './ui.js';
-import { searchSchools } from '../data/nominatim.js';
+import { searchSchools, findAliasCandidates, parseOsmRef, SEARCH_HINT } from '../data/nominatim.js';
 import { BUILTIN_SCHOOLS } from '../data/builtinSchools.js';
 import { getRecent } from '../data/cache.js';
 
@@ -21,16 +21,19 @@ export function setupHome({ onOpen }) {
     e.preventDefault();
     if (searching) return;
     const q = $('search-input').value.trim();
-    if (q.length < 2) { status.textContent = '请输入至少 2 个字'; return; }
+    if (q.length < 2 && !parseOsmRef(q)) { status.textContent = '请输入至少 2 个字'; return; }
     searching = true;
-    status.textContent = '正在搜索…';
-    results.replaceChildren();
+    const show = (list) => results.replaceChildren(...list.map((s) => item(s, s.isSchool ? '' : ' · 非学校')));
+    // 内置别名（常见高校）不用等网络，先显示出来
+    const local = parseOsmRef(q) ? [] : findAliasCandidates(q);
+    show(local);
+    status.textContent = local.length ? '正在搜索更多结果…（可以直接选择下面的学校）' : '正在搜索…';
     try {
-      const list = await searchSchools(q);
-      status.textContent = list.length ? `找到 ${list.length} 个结果，请选择：` : '没有找到，换个名称试试（可以用英文或全称）';
-      results.replaceChildren(...list.map((s) => item(s, s.isSchool ? '' : ' · 非学校')));
+      const list = await searchSchools(q, { onStatus: (t) => { status.textContent = t; } });
+      status.textContent = list.length ? `找到 ${list.length} 个结果，请选择：` : `没有找到。${SEARCH_HINT}`;
+      show(list);
     } catch (err) {
-      status.textContent = `搜索失败：${err.message}`;
+      status.textContent = `搜索失败：${err.message}。${SEARCH_HINT}`;
     } finally {
       searching = false;
     }

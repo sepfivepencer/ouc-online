@@ -28,6 +28,8 @@ jobs:
       - run: npm run build
         env:
           BASE_PATH: /${{ github.event.repository.name }}/
+          # 共享缓存 Worker 的地址（仓库 Settings → Variables 里的 CACHE_URL）；没设就直接连 Overpass
+          VITE_CACHE_URL: ${{ vars.CACHE_URL }}
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

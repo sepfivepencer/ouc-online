@@ -1,0 +1,9 @@
+# 共享校园数据缓存：Cloudflare Worker + KV（免费额度，不需要绑卡）
+# 第一次部署见 worker/README.md
+name = "ouc-online-cache"
+main = "index.js"
+compatibility_date = "2026-12-01"
+
+[[kv_namespaces]]
+binding = "CAMPUS_CACHE"
+id = "REPLACE_WITH_KV_ID"

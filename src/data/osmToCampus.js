@@ -5,6 +5,8 @@ import { CAMPUS_SCHEMA_VERSION } from './campusSchema.js';
 
 export const OSM_ATTRIBUTION = '© OpenStreetMap contributors (ODbL)';
 export const DEFAULT_LEVEL_HEIGHT = 3.5;
+/** 转换规则的版本：改了这里的规则就加 1，本地缓存的学校会用存下的原始数据自动重算 */
+export const CONVERTER_VERSION = 2;
 
 const round1 = (v) => Math.round(v * 10) / 10;
 
@@ -180,6 +182,7 @@ export function osmToCampus(raw, school, bounds, opts = {}) {
     clamped: Boolean(bounds.clamped),
     attribution: OSM_ATTRIBUTION,
     fetchedAt: new Date().toISOString(),
+    converterVersion: CONVERTER_VERSION,
     buildings: [], roads: [], areas: [], waterways: [], trees: []
   };
 

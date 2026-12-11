@@ -39,6 +39,7 @@ export const campusSchema = {
     clamped: { type: 'boolean' },
     attribution: { type: 'string' },
     fetchedAt: { type: 'string' },
+    converterVersion: { type: 'integer', minimum: 1 },
     buildings: {
       type: 'array',
       items: {

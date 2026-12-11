@@ -107,7 +107,9 @@ node scripts/fetch-school.mjs <id> "<学校名称>"        # 例如：node scrip
 
 ## 部署
 
-纯静态站点，没有后端。
+站点本身是纯静态的。可以另外部署一个可选的共享缓存 Worker（Cloudflare 免费额度），让大家打开同一所学校时不必每次都排队等 Overpass，见 [worker/README.md](worker/README.md)；不部署时网站照常直连 Overpass。
+
+浏览器会把下载过的学校连同原始 OSM 数据一起存在本地（IndexedDB）。以后改了转换规则（`CONVERTER_VERSION` 加 1），再打开这些学校会在本地自动重算，不用重新下载。
 
 ### GitHub Pages
 

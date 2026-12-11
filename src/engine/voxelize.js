@@ -1,7 +1,7 @@
 // campus.json -> 体素世界。纯函数，可在 Worker 和 Node 测试里运行。
 import { World } from './world.js';
 import { fillPolygon, strokePolyline, rasterMask } from './raster.js';
-import { idx, typeName } from './palette.js';
+import { idx, typeName, nearestColour } from './palette.js';
 import { hash3, hashString, mulberry32 } from './rng.js';
 import { makeConfig } from './config.js';
 import { polygonArea } from '../data/geometry.js';
@@ -191,13 +191,22 @@ export function voxelizeBuilding(world, bd, cfg, seed = 0) {
   const wallH = Math.max(storey, bd.levels * storey);
   const baseY = 1 + Math.round((bd.minHeight || 0) / s);
   const top = baseY + wallH - 1;
-  const style = BUILDING_STYLE[bd.kind] || BUILDING_STYLE.other;
+  const baseStyle = BUILDING_STYLE[bd.kind] || BUILDING_STYLE.other;
+  // OSM 里写了 roof:colour / building:colour 就用调色板里最接近的颜色
+  const style = {
+    ...baseStyle,
+    roof: bd.roofColour ? nearestColour(bd.roofColour, ['roof_tile', 'roof_metal', 'brick', 'stone', 'wood', 'metal', 'decor']) : baseStyle.roof,
+    wall: bd.wallColour ? [0, 1].map(() => nearestColour(bd.wallColour, ['wall', 'brick', 'stone', 'paving', 'wood', 'decor'])) : baseStyle.wall,
+    roofColourSet: Boolean(bd.roofColour)
+  };
   const bseed = hashString(bd.id) ^ seed;
   const wall = style.wall[bseed & 1];
   const litRatio = 0.25 + ((bseed >>> 3) % 40) / 100;
   const area = polygonArea(bd.footprint);
   const roof = chooseRoof(bd, area);
   const dist = distanceTransform(mask, w, h);
+  const ridgeAlongX = ridgeAxis(bd, w, h);
+  const roofRise = bd.roofHeight ? Math.max(1, Math.round(bd.roofHeight / s)) : null;
 
   // 门：最南面（z 最大）那排外墙的中点；大楼在北面再开一个
   const doors = new Set();
@@ -237,9 +246,11 @@ export function voxelizeBuilding(world, bd, cfg, seed = 0) {
         world.set(x, y, z, v);
       }
       // 屋顶
-      buildRoof(world, { roof, x, z, i, j, k, top, edge, outX, dist, w, h, mask, style, cfg, wall, bd });
+      buildRoof(world, { roof, x, z, i, j, k, top, edge, outX, dist, w, h, mask, style, cfg, wall, bd, ridgeAlongX, roofRise });
     }
   }
+
+  if (roof === 'onion') buildOnion(world, { x0, z0, w, h, top, style, roofRise, s });
 
   // 大平顶上加一个小机房
   if (roof === 'flat' && m.count > 600) {
@@ -257,36 +268,104 @@ export function voxelizeBuilding(world, bd, cfg, seed = 0) {
   };
 }
 
+/**
+ * 屋脊沿哪个轴：默认沿长边；roof:direction 是坡面朝向，屋脊和它垂直；roof:orientation=across 反过来。
+ * 本地坐标 x 向东、z 向南。
+ */
+export function ridgeAxis(bd, w, h) {
+  let alongX = w >= h;
+  if (bd.roofDirection != null) {
+    const d = bd.roofDirection % 180;
+    alongX = d < 45 || d >= 135; // 坡朝南北 -> 屋脊东西向
+  } else if (bd.roofAcross) {
+    alongX = !alongX;
+  }
+  return alongX;
+}
+
 function buildRoof(world, p) {
-  const { roof, x, z, i, j, k, top, edge, dist, w, h, mask, style, cfg, wall } = p;
+  const { roof, x, z, i, j, k, top, edge, dist, w, h, mask, style, cfg, wall, ridgeAlongX, roofRise } = p;
   if (roof === 'flat') {
     world.set(x, top, z, edge ? style.trim : FLAT_ROOF[0]);
     if (edge) world.set(x, top + 1, z, style.trim); // 女儿墙
     return;
   }
-  if (roof === 'dome' || roof === 'round') {
-    // 以包围盒中心为圆心的半球
-    const r = Math.min(w, h) / 2;
-    const dx = i + 0.5 - w / 2, dz = j + 0.5 - h / 2;
-    const hh = Math.floor(Math.sqrt(Math.max(0, r * r - dx * dx - dz * dz)));
-    for (let y = top + 1; y <= top + hh; y++) world.set(x, y, z, idx('roof_metal', 1));
-    return;
-  }
+  if (roof === 'onion') return; // 单独做（会鼓出墙面）
+  const span = ridgeAlongX ? h : w;          // 垂直屋脊方向的宽度
+  const half = span / 2;
+  const across = ridgeAlongX ? Math.min(j, h - 1 - j) : Math.min(i, w - 1 - i); // 到檐口的距离
+  const cap = roofRise ?? cfg.maxRoofRise;
+  // 写了 roof:height 就按它定坡度，否则保持 45°
+  const slope = roofRise ? roofRise / Math.max(1, half - 0.5) : 1;
   let rise;
-  if (roof === 'gabled') {
-    // 沿短边方向起坡：到长边的距离
-    const along = w >= h ? Math.min(j, h - 1 - j) : Math.min(i, w - 1 - i);
-    rise = along;
-  } else if (roof === 'skillion') {
-    rise = Math.floor(((w >= h ? j : i) / Math.max(w, h)) * 3);
-  } else {
-    rise = dist[k] - 1; // hipped / pyramidal：距离变换天然就是四坡
+  switch (roof) {
+    case 'dome': {
+      const r = Math.min(w, h) / 2;
+      const dx = i + 0.5 - w / 2, dz = j + 0.5 - h / 2;
+      const hh = Math.sqrt(Math.max(0, r * r - dx * dx - dz * dz));
+      rise = Math.floor(roofRise ? (hh / r) * roofRise : hh);
+      for (let y = top + 1; y <= top + rise; y++) world.set(x, y, z, style.roofColourSet ? style.roof : idx('roof_metal', 1));
+      return;
+    }
+    case 'round': { // 筒拱：沿屋脊方向的半圆柱
+      const t = (across + 0.5) / half;               // 0 檐口 -> 1 屋脊
+      const hh = Math.sqrt(Math.max(0, 1 - (1 - t) * (1 - t)));
+      rise = Math.round(hh * (roofRise ?? Math.min(half, cfg.maxRoofRise + 2)));
+      break;
+    }
+    case 'cone': {
+      const r = Math.min(w, h) / 2;
+      const d = Math.hypot(i + 0.5 - w / 2, j + 0.5 - h / 2);
+      rise = Math.round(Math.max(0, r - d) * (roofRise ? roofRise / r : 1.2));
+      break;
+    }
+    case 'gabled':
+      rise = Math.floor(across * slope);
+      break;
+    case 'half_hipped': { // 双坡，两端山尖切成小四坡
+      const gable = Math.floor(across * slope);
+      const hip = Math.floor((dist[k] - 1) * slope) + Math.ceil(Math.min(cap, half * slope) * 0.6);
+      rise = Math.min(gable, hip);
+      break;
+    }
+    case 'gambrel': // 复折式：下段陡、上段缓
+    case 'mansard': {
+      const d = roof === 'gambrel' ? across : dist[k] - 1;
+      const knee = Math.max(1, Math.floor(half * 0.35));
+      rise = d <= knee ? d * 2 : knee * 2 + Math.floor((d - knee) * 0.5);
+      break;
+    }
+    case 'skillion': {
+      // 单坡：高边在坡面朝向的反方向
+      const dir = p.bd.roofDirection;
+      const pos = ridgeAlongX ? (dir != null && dir % 360 < 90 || dir >= 270 ? h - 1 - j : j) : (dir != null && dir < 180 ? w - 1 - i : i);
+      rise = Math.floor((pos / Math.max(1, span - 1)) * (roofRise ?? 3));
+      break;
+    }
+    default: // hipped / pyramidal：距离变换天然就是四坡
+      rise = Math.floor((dist[k] - 1) * slope);
   }
-  rise = Math.min(rise, cfg.maxRoofRise);
-  const gableEnd = roof === 'gabled' && (w >= h ? (i === 0 || !mask[k - 1] || i === w - 1 || !mask[k + 1]) : (j === 0 || !mask[k - w] || j === h - 1 || !mask[k + w]));
+  rise = Math.max(0, Math.min(rise, roof === 'gabled' || roof === 'round' ? Math.max(cap, roofRise ?? 0) : cap));
+  const gableEnd = (roof === 'gabled' || roof === 'round' || roof === 'gambrel') &&
+    (ridgeAlongX ? (i === 0 || !mask[k - 1] || i === w - 1 || !mask[k + 1]) : (j === 0 || !mask[k - w] || j === h - 1 || !mask[k + w]));
   for (let y = top + 1; y <= top + 1 + rise; y++) {
     world.set(x, y, z, gableEnd && y < top + 1 + rise ? wall : style.roof);
   }
+}
+
+/** 洋葱顶：先鼓出再收尖，顶上一根尖 */
+function buildOnion(world, { x0, z0, w, h, top, style, roofRise }) {
+  const R = Math.min(w, h) / 2;
+  const H = roofRise ?? Math.round(R * 2.2);
+  const cx = x0 + w / 2, cz = z0 + h / 2;
+  for (let n = 0; n <= H; n++) {
+    const t = n / H;
+    const r = R * (t < 0.35 ? 0.85 + t * 0.6 : 1.06 * Math.cos(((t - 0.35) / 0.65) * Math.PI / 2) ** 1.4);
+    for (let z = Math.floor(cz - r - 1); z <= cz + r + 1; z++) for (let x = Math.floor(x0 - 1); x <= x0 + w; x++) {
+      if (Math.hypot(x + 0.5 - cx, z + 0.5 - cz) <= r) world.set(x, top + 1 + n, z, style.roof);
+    }
+  }
+  for (let y = top + H + 2; y <= top + H + 4; y++) world.set(Math.floor(cx), y, Math.floor(cz), idx('metal', 5));
 }
 
 // ---------- 树 ----------

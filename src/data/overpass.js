@@ -56,6 +56,8 @@ export function buildQuery({ areaId, bbox }) {
 ${head}(
   way["building"]${f};
   relation["building"]${f};
+  way["building:part"]${f};
+  relation["building:part"]${f};
   way["highway"]${f};
   way["landuse"~"^(grass|meadow|forest|recreation_ground|village_green|flowerbed)$"]${f};
   way["leisure"~"^(park|garden|pitch|track|stadium|playground|sports_centre)$"]${f};

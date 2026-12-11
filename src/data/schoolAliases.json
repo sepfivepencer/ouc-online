@@ -1,0 +1,2123 @@
+[
+ {
+  "name": "北京大学",
+  "aliases": [
+   "北京大學",
+   "Peking University",
+   "PKU",
+   "Beijing University"
+  ],
+  "osm": {
+   "type": "way",
+   "id": 1330709889
+  },
+  "lat": 39.991662,
+  "lon": 116.303965,
+  "bbox": {
+   "south": 39.9851791,
+   "north": 39.9982402,
+   "west": 116.2983911,
+   "east": 116.3095894
+  },
+  "city": "海淀区"
+ },
+ {
+  "name": "清华大学",
+  "aliases": [
+   "清華大學",
+   "Tsinghua University"
+  ],
+  "osm": {
+   "type": "relation",
+   "id": 7469216
+  },
+  "lat": 40.002291,
+  "lon": 116.320963,
+  "bbox": {
+   "south": 39.9913343,
+   "north": 40.0119458,
+   "west": 116.309263,
+   "east": 116.3308165
+  },
+  "city": "海淀区"
+ },
+ {
+  "name": "北京航空航天大学",
+  "aliases": [
+   "北京航空航天大学(学院路校区)",
+   "北京航空航天大學",
+   "Beihang University",
+   "北航",
+   "BUAA",
+   "Beijing University of Aeronautics and Astronautics"
+  ],
+  "osm": {
+   "type": "relation",
+   "id": 18849853
+  },
+  "lat": 39.980943,
+  "lon": 116.340979,
+  "bbox": {
+   "south": 39.975744,
+   "north": 39.9851051,
+   "west": 116.3346955,
+   "east": 116.3473152
+  },
+  "city": "海淀区"
+ },
+ {
+  "name": "北京理工大学",
+  "aliases": [
+   "Beijing Institute of Technology (BIT)"
+  ],
+  "osm": {
+   "type": "way",
+   "id": 30748230
+  },
+  "lat": 39.957821,
+  "lon": 116.309824,
+  "bbox": {
+   "south": 39.9556583,
+   "north": 39.9600597,
+   "west": 116.3026816,
+   "east": 116.3167991
+  },
+  "city": "海淀区"
+ },
+ {
+  "name": "中国农业大学",
+  "aliases": [
+   "中國農業大學"
+  ],
+  "osm": {
+   "type": "way",
+   "id": 412323508
+  },
+  "lat": 40.00825,
+  "lon": 116.350489,
+  "bbox": {
+   "south": 40.006857,
+   "north": 40.0107313,
+   "west": 116.3480209,
+   "east": 116.3523521
+  },
+  "city": "海淀区"
+ },
+ {
+  "name": "北京师范大学",
+  "aliases": [
+   "Beijing Normal University (BNU)",
+   "Beijing Normal University"
+  ],
+  "osm": {
+   "type": "way",
+   "id": 30784020
+  },
+  "lat": 39.959763,
+  "lon": 116.359724,
+  "bbox": {
+   "south": 39.9568013,
+   "north": 39.963853,
+   "west": 116.3549964,
+   "east": 116.3645132
+  },
+  "city": "西城区"
+ },
+ {
+  "name": "中央民族大学",
+  "aliases": [
+   "Minzu University of China",
+   "MUC"
+  ],
+  "osm": {
+   "type": "way",
+   "id": 365025448
+  },
+  "lat": 39.949686,
+  "lon": 116.314844,
+  "bbox": {
+   "south": 39.9470155,
+   "north": 39.9522688,
+   "west": 116.3110897,
+   "east": 116.3179195
+  },
+  "city": "海淀区"
+ },
+ {
+  "name": "南开大学",
+  "aliases": [
+   "南开大学八里台校区",
+   "Nankai University Balitai Campus"
+  ],
+  "osm": {
+   "type": "way",
+   "id": 48165388
+  },
+  "lat": 39.10357,
+  "lon": 117.162231,
+  "bbox": {
+   "south": 39.0995339,
+   "north": 39.1071409,
+   "west": 117.1494557,
+   "east": 117.172567
+  },
+  "city": "南开区"
+ },
+ {
+  "name": "天津大学",
+  "aliases": [
+   "天津大学卫津路校区"
+  ],
+  "osm": {
+   "type": "way",
+   "id": 48165383
+  },
+  "lat": 39.108767,
+  "lon": 117.164728,
+  "bbox": {
+   "south": 39.1050476,
+   "north": 39.113201,
+   "west": 117.1565992,
+   "east": 117.1727353
+  },
+  "city": "南开区"
+ },
+ {
+  "name": "大连理工大学",
+  "aliases": [
+   "大连理工大学(凌水校区)",
+   "Dalian University of Technology"
+  ],
+  "osm": {
+   "type": "way",
+   "id": 443031231
+  },
+  "lat": 38.881256,
+  "lon": 121.52016,
+  "bbox": {
+   "south": 38.8736331,
+   "north": 38.8893641,
+   "west": 121.5088895,
+   "east": 121.5314832
+  },
+  "city": "沙河口区"
+ },
+ {
+  "name": "东北大学",
+  "aliases": [
+   "Northeastern University (China)",
+   "NEU"
+  ],
+  "osm": {
+   "type": "way",
+   "id": 53573481
+  },
+  "lat": 41.763463,
+  "lon": 123.411758,
+  "bbox": {
+   "south": 41.7589506,
+   "north": 41.7677881,
+   "west": 123.4054662,
+   "east": 123.4192662
+  },
+  "city": "和平区"
+ },
+ {
+  "name": "吉林大学",
+  "aliases": [
+   "吉林大学（和平校区）",
+   "吉林大學（和平校區）",
+   "Jilin University (Heping Campus)"
+  ],
+  "osm": {
+   "type": "relation",
+   "id": 20243433
+  },
+  "lat": 43.913821,
+  "lon": 125.261118,
+  "bbox": {
+   "south": 43.9002155,
+   "north": 43.9160138,
+   "west": 125.2544577,
+   "east": 125.2655018
+  },
+  "city": "绿园区"
+ },
+ {
+  "name": "哈尔滨工业大学",
+  "aliases": [
+   "哈爾濱工業大學",
+   "Harbin Institute of Technology"
+  ],
+  "osm": {
+   "type": "relation",
+   "id": 13053921
+  },
+  "lat": 45.741589,
+  "lon": 126.625563,
+  "bbox": {
+   "south": 45.7351401,
+   "north": 45.751178,
+   "west": 126.6203654,
+   "east": 126.6343336
+  },
+  "city": "哈尔滨市"
+ },
+ {
+  "name": "复旦大学",
+  "aliases": [
+   "復旦大學",
+   "Fudan University"
+  ],
+  "osm": {
+   "type": "relation",
+   "id": 3936746
+  },
+  "lat": 31.301175,
+  "lon": 121.49747,
+  "bbox": {
+   "south": 31.2913755,
+   "north": 31.3047479,
+   "west": 121.4895411,
+   "east": 121.5063079
+  },
+  "city": "杨浦区"
+ },
+ {
+  "name": "同济大学",
+  "aliases": [
+   "Tongji University"
+  ],
+  "osm": {
+   "type": "relation",
+   "id": 18788116
+  },
+  "lat": 31.284739,
+  "lon": 121.496949,
+  "bbox": {
+   "south": 31.2800429,
+   "north": 31.289292,
+   "west": 121.4916693,
+   "east": 121.5031916
+  },
+  "city": "杨浦区"
+ },
+ {
+  "name": "上海交通大学",
+  "aliases": [
+   "上海交通大学（徐汇校区）",
+   "Shanghai Jiao Tong University (Xuhui Campus)"
+  ],
+  "osm": {
+   "type": "way",
+   "id": 144183801
+  },
+  "lat": 31.200891,
+  "lon": 121.428395,
+  "bbox": {
+   "south": 31.1982856,
+   "north": 31.2034691,
+   "west": 121.42389,
+   "east": 121.4320796
+  },
+  "city": "徐汇区"
+ },
+ {
+  "name": "华东师范大学",
+  "aliases": [
+   "East China Normal University",
+   "ECNU"
+  ],
+  "osm": {
+   "type": "relation",
+   "id": 6179557
+  },
+  "lat": 31.228492,
+  "lon": 121.402114,
+  "bbox": {
+   "south": 31.2234204,
+   "north": 31.233672,
+   "west": 121.3973669,
+   "east": 121.4061896
+  },
+  "city": "普陀区"
+ },
+ {
+  "name": "南京大学",
+  "aliases": [
+   "南京大学(鼓楼校区)",
+   "Nanjing University (Gulou Campus)",
+   "Nanjing University",
+   "NJU"
+  ],
+  "osm": {
+   "type": "way",
+   "id": 88779953
+  },
+  "lat": 32.056596,
+  "lon": 118.774088,
+  "bbox": {
+   "south": 32.0522188,
+   "north": 32.0610617,
+   "west": 118.7689592,
+   "east": 118.7782662
+  },
+  "city": "鼓楼区"
+ },
+ {
+  "name": "东南大学",
+  "aliases": [
+   "东南大学(九龙湖校区)",
+   "Southeast University (Jiulonghu Campus)"
+  ],
+  "osm": {
+   "type": "way",
+   "id": 171389014
+  },
+  "lat": 31.889179,
+  "lon": 118.815607,
+  "bbox": {
+   "south": 31.8820845,
+   "north": 31.8962152,
+   "west": 118.8058588,
+   "east": 118.8252942
+  },
+  "city": "江宁区"
+ },
+ {
+  "name": "浙江大学",
+  "aliases": [
+   "浙江大学紫金港校区",
+   "Zhejiang University Zijingang Campus"
+  ],
+  "osm": {
+   "type": "way",
+   "id": 288874844
+  },
+  "lat": 30.305078,
+  "lon": 120.075343,
+  "bbox": {
+   "south": 30.2968822,
+   "north": 30.3131045,
+   "west": 120.0628953,
+   "east": 120.087556
+  },
+  "city": "西湖区"
+ },
+ {
+  "name": "中国科学技术大学",
+  "aliases": [
+   "中国科学技术大学（太湖路校区）"
+  ],
+  "osm": {
+   "type": "way",
+   "id": 573326213
+  },
+  "lat": 31.832467,
+  "lon": 117.293333,
+  "bbox": {
+   "south": 31.8305301,
+   "north": 31.8340409,
+   "west": 117.2907421,
+   "east": 117.2960054
+  },
+  "city": "包河区"
+ },
+ {
+  "name": "厦门大学",
+  "aliases": [
+   "廈門大學",
+   "Xiamen University",
+   "Amoy Universitas"
+  ],
+  "osm": {
+   "type": "way",
+   "id": 154986493
+  },
+  "lat": 24.439942,
+  "lon": 118.093018,
+  "bbox": {
+   "south": 24.4355753,
+   "north": 24.4443267,
+   "west": 118.0874946,
+   "east": 118.0989702
+  },
+  "city": "思明区"
+ },
+ {
+  "name": "山东大学",
+  "aliases": [
+   "山东大学(兴隆山校区)",
+   "Shandong University Xinglongshan Campus"
+  ],
+  "osm": {
+   "type": "way",
+   "id": 424926913
+  },
+  "lat": 36.601008,
+  "lon": 117.0442,
+  "bbox": {
+   "south": 36.5956301,
+   "north": 36.6063293,
+   "west": 117.0408404,
+   "east": 117.0531856
+  },
+  "city": "市中区"
+ },
+ {
+  "name": "中国海洋大学",
+  "aliases": [
+   "中国海洋大学(崂山校区)",
+   "中國海洋大學(嶗山校區)",
+   "Ocean University of China (Laoshan Campus)"
+  ],
+  "osm": {
+   "type": "relation",
+   "id": 8632624
+  },
+  "lat": 36.16144,
+  "lon": 120.493583,
+  "bbox": {
+   "south": 36.1547597,
+   "north": 36.1677692,
+   "west": 120.4859351,
+   "east": 120.5035616
+  },
+  "city": "崂山区"
+ },
+ {
+  "name": "武汉大学",
+  "aliases": [
+   "武漢大學",
+   "Wuhan University",
+   "武大",
+   "WHU"
+  ],
+  "osm": {
+   "type": "relation",
+   "id": 10717504
+  },
+  "lat": 30.537377,
+  "lon": 114.361535,
+  "bbox": {
+   "south": 30.5268274,
+   "north": 30.5479352,
+   "west": 114.3488521,
+   "east": 114.371882
+  },
+  "city": "武昌区"
+ },
+ {
+  "name": "华中科技大学",
+  "aliases": [
+   "華中科技大學",
+   "Huazhong University of Science and Technology",
+   "华科",
+   "华中科大",
+   "华中大",
+   "华中科技",
+   "HUST"
+  ],
+  "osm": {
+   "type": "relation",
+   "id": 10717498
+  },
+  "lat": 30.520217,
+  "lon": 114.411846,
+  "bbox": {
+   "south": 30.508128,
+   "north": 30.5323403,
+   "west": 114.3946884,
+   "east": 114.4323875
+  },
+  "city": "洪山区"
+ },
+ {
+  "name": "湖南大学",
+  "aliases": [
+   "湖南大学(主校区)",
+   "湖南大學",
+   "Hunan University"
+  ],
+  "osm": {
+   "type": "way",
+   "id": 486904540
+  },
+  "lat": 28.179548,
+  "lon": 112.940374,
+  "bbox": {
+   "south": 28.1720274,
+   "north": 28.1871128,
+   "west": 112.9334477,
+   "east": 112.9450576
+  },
+  "city": "岳麓区"
+ },
+ {
+  "name": "中南大学",
+  "aliases": [
+   "中南大学（潇湘校区）"
+  ],
+  "osm": {
+   "type": "way",
+   "id": 966198402
+  },
+  "lat": 28.157654,
+  "lon": 112.929496,
+  "bbox": {
+   "south": 28.1493747,
+   "north": 28.1659921,
+   "west": 112.9254774,
+   "east": 112.9456559
+  },
+  "city": "岳麓区"
+ },
+ {
+  "name": "中山大学",
+  "aliases": [
+   "中山大学（广州校区南校园）",
+   "中山大學（廣州校區南校園）",
+   "Sun Yat-sen University (Guangzhou South Campus)",
+   "中大",
+   "SYSU",
+   "Sun Yat-sen University"
+  ],
+  "osm": {
+   "type": "way",
+   "id": 300917756
+  },
+  "lat": 23.099603,
+  "lon": 113.292351,
+  "bbox": {
+   "south": 23.0937366,
+   "north": 23.1054362,
+   "west": 113.2842478,
+   "east": 113.3007645
+  },
+  "city": "海珠区"
+ },
+ {
+  "name": "华南理工大学",
+  "aliases": [
+   "华南理工大学(五山校区)",
+   "South China University of Technology (Wushan Campus)"
+  ],
+  "osm": {
+   "type": "relation",
+   "id": 9087908
+  },
+  "lat": 23.160342,
+  "lon": 113.337243,
+  "bbox": {
+   "south": 23.1487849,
+   "north": 23.1721244,
+   "west": 113.3335537,
+   "east": 113.3484153
+  },
+  "city": "天河区"
+ },
+ {
+  "name": "四川大学",
+  "aliases": [
+   "四川大学（江安校区）",
+   "Sichuan University (Jiang'an Campus)"
+  ],
+  "osm": {
+   "type": "way",
+   "id": 342761481
+  },
+  "lat": 30.560182,
+  "lon": 103.997352,
+  "bbox": {
+   "south": 30.55327,
+   "north": 30.5672049,
+   "west": 103.9863765,
+   "east": 104.0114056
+  },
+  "city": "双流区"
+ },
+ {
+  "name": "电子科技大学",
+  "aliases": [
+   "电子科技大学（清水河校区）",
+   "University of Electronic Science and Technology of China (Qingshuihe Campus)",
+   "University of Electronic Science and Technology of China"
+  ],
+  "osm": {
+   "type": "way",
+   "id": 544169854
+  },
+  "lat": 30.753421,
+  "lon": 103.929402,
+  "bbox": {
+   "south": 30.7439554,
+   "north": 30.7623675,
+   "west": 103.9179664,
+   "east": 103.9386174
+  },
+  "city": "郫都区"
+ },
+ {
+  "name": "重庆大学",
+  "aliases": [
+   "重庆大学A区",
+   "Chongqing University - Campus A"
+  ],
+  "osm": {
+   "type": "way",
+   "id": 412480741
+  },
+  "lat": 29.567746,
+  "lon": 106.464634,
+  "bbox": {
+   "south": 29.5625388,
+   "north": 29.5733177,
+   "west": 106.4597882,
+   "east": 106.4711856
+  },
+  "city": "沙坪坝区"
+ },
+ {
+  "name": "西安交通大学",
+  "aliases": [
+   "西安交通大学兴庆校区",
+   "Xian Jiaotong University (Xingqing Campus)"
+  ],
+  "osm": {
+   "type": "relation",
+   "id": 17568632
+  },
+  "lat": 34.247675,
+  "lon": 108.978972,
+  "bbox": {
+   "south": 34.2422482,
+   "north": 34.2523929,
+   "west": 108.9747968,
+   "east": 108.9871457
+  },
+  "city": "碑林区"
+ },
+ {
+  "name": "西北工业大学",
+  "aliases": [
+   "西北工业大学友谊校区",
+   "Northwestern Polytechnical University (Youyi Campus)"
+  ],
+  "osm": {
+   "type": "way",
+   "id": 177231509
+  },
+  "lat": 34.246922,
+  "lon": 108.910623,
+  "bbox": {
+   "south": 34.2429486,
+   "north": 34.2496321,
+   "west": 108.9056871,
+   "east": 108.9155569
+  },
+  "city": "碑林区"
+ },
+ {
+  "name": "西北农林科技大学",
+  "aliases": [
+   "Northwest A&F University",
+   "NWAFU"
+  ],
+  "osm": {
+   "type": "way",
+   "id": 375646584
+  },
+  "lat": 34.261741,
+  "lon": 108.064107,
+  "bbox": {
+   "south": 34.2565951,
+   "north": 34.2685961,
+   "west": 108.0580419,
+   "east": 108.0701265
+  },
+  "city": "杨陵区"
+ },
+ {
+  "name": "兰州大学",
+  "aliases": [
+   "兰州大学盘旋路校区",
+   "Lanzhou University Yantan Road Campus"
+  ],
+  "osm": {
+   "type": "way",
+   "id": 464538785
+  },
+  "lat": 36.047075,
+  "lon": 103.857166,
+  "bbox": {
+   "south": 36.0440364,
+   "north": 36.0501131,
+   "west": 103.8528034,
+   "east": 103.8615289
+  },
+  "city": "兰州市"
+ },
+ {
+  "name": "北京交通大学",
+  "aliases": [
+   "北京交通大学主校区",
+   "Beijing Jiaotong University main campus"
+  ],
+  "osm": {
+   "type": "way",
+   "id": 266512538
+  },
+  "lat": 39.95044,
+  "lon": 116.336069,
+  "bbox": {
+   "south": 39.9468062,
+   "north": 39.9541403,
+   "west": 116.330056,
+   "east": 116.3437379
+  },
+  "city": "海淀区"
+ },
+ {
+  "name": "北京工业大学",
+  "aliases": [
+   "Beijing University of Technology"
+  ],
+  "osm": {
+   "type": "way",
+   "id": 33617299
+  },
+  "lat": 39.873914,
+  "lon": 116.477202,
+  "bbox": {
+   "south": 39.8702655,
+   "north": 39.8780729,
+   "west": 116.471439,
+   "east": 116.4829918
+  },
+  "city": "朝阳区"
+ },
+ {
+  "name": "北京科技大学",
+  "aliases": [
+   "University of Science and Technology Beijing",
+   "USTB",
+   "北科"
+  ],
+  "osm": {
+   "type": "way",
+   "id": 277989175
+  },
+  "lat": 39.990233,
+  "lon": 116.353175,
+  "bbox": {
+   "south": 39.9859433,
+   "north": 39.9921494,
+   "west": 116.3473563,
+   "east": 116.3590299
+  },
+  "city": "海淀区"
+ },
+ {
+  "name": "北京化工大学",
+  "aliases": [
+   "北京化工大学(东校区)",
+   "北京化工大學(東校區)",
+   "Beijing University Of Chemical Technology",
+   "BUCT",
+   "Beijing University of Chemical Technology(East Campus)"
+  ],
+  "osm": {
+   "type": "way",
+   "id": 260795156
+  },
+  "lat": 39.970242,
+  "lon": 116.415087,
+  "bbox": {
+   "south": 39.9681448,
+   "north": 39.9723229,
+   "west": 116.411946,
+   "east": 116.4180789
+  },
+  "city": "朝阳区"
+ },
+ {
+  "name": "北京邮电大学",
+  "aliases": [
+   "Beijing University of Posts and Telecommunications",
+   "北邮",
+   "BUPT"
+  ],
+  "osm": {
+   "type": "way",
+   "id": 279303636
+  },
+  "lat": 39.960227,
+  "lon": 116.351933,
+  "bbox": {
+   "south": 39.9568086,
+   "north": 39.9636959,
+   "west": 116.348867,
+   "east": 116.3549669
+  },
+  "city": "海淀区"
+ },
+ {
+  "name": "北京林业大学",
+  "aliases": [
+   "北京林業大學",
+   "Beijing Forestry University"
+  ],
+  "osm": {
+   "type": "way",
+   "id": 412323504
+  },
+  "lat": 40.002875,
+  "lon": 116.33548,
+  "bbox": {
+   "south": 39.9994969,
+   "north": 40.0063478,
+   "west": 116.3338967,
+   "east": 116.3428157
+  },
+  "city": "海淀区"
+ },
+ {
+  "name": "北京中医药大学",
+  "aliases": [
+   "北京中医药大学（东校区）",
+   "北京中醫藥大學（東校區）"
+  ],
+  "osm": {
+   "type": "way",
+   "id": 264413430
+  },
+  "lat": 39.978992,
+  "lon": 116.465359,
+  "bbox": {
+   "south": 39.9781226,
+   "north": 39.9808044,
+   "west": 116.4633882,
+   "east": 116.4677086
+  },
+  "city": "朝阳区"
+ },
+ {
+  "name": "北京外国语大学",
+  "aliases": [
+   "Beijing Foreign Studies University"
+  ],
+  "osm": {
+   "type": "relation",
+   "id": 13045609
+  },
+  "lat": 39.953382,
+  "lon": 116.30371,
+  "bbox": {
+   "south": 39.9527603,
+   "north": 39.954301,
+   "west": 116.3036403,
+   "east": 116.3037575
+  },
+  "city": "海淀区"
+ },
+ {
+  "name": "中国传媒大学",
+  "aliases": [
+   "Communication University of China"
+  ],
+  "osm": {
+   "type": "way",
+   "id": 58683259
+  },
+  "lat": 39.911907,
+  "lon": 116.551905,
+  "bbox": {
+   "south": 39.9085645,
+   "north": 39.9146863,
+   "west": 116.5482502,
+   "east": 116.5559511
+  },
+  "city": "朝阳区"
+ },
+ {
+  "name": "中央财经大学",
+  "aliases": [
+   "Central University of Finance and Economics"
+  ],
+  "osm": {
+   "type": "way",
+   "id": 248393687
+  },
+  "lat": 39.958148,
+  "lon": 116.33628,
+  "bbox": {
+   "south": 39.9566804,
+   "north": 39.959662,
+   "west": 116.3330308,
+   "east": 116.3394048
+  },
+  "city": "海淀区"
+ },
+ {
+  "name": "对外经济贸易大学",
+  "aliases": [
+   "對外經濟貿易大學",
+   "University of International Business and Economics",
+   "UIBE"
+  ],
+  "osm": {
+   "type": "way",
+   "id": 412468627
+  },
+  "lat": 39.977598,
+  "lon": 116.421524,
+  "bbox": {
+   "south": 39.9759773,
+   "north": 39.9818925,
+   "west": 116.4182889,
+   "east": 116.4246109
+  },
+  "city": "朝阳区"
+ },
+ {
+  "name": "华北电力大学",
+  "aliases": [
+   "华北电力大学一校区"
+  ],
+  "osm": {
+   "type": "way",
+   "id": 1062767496
+  },
+  "lat": 38.876185,
+  "lon": 115.499111,
+  "bbox": {
+   "south": 38.874111,
+   "north": 38.8789304,
+   "west": 115.4964836,
+   "east": 115.5016303
+  },
+  "city": "保定市"
+ },
+ {
+  "name": "中国矿业大学",
+  "aliases": [
+   "中国矿业大学(南湖校区)",
+   "China University of Mining and Technology"
+  ],
+  "osm": {
+   "type": "way",
+   "id": 273639857
+  },
+  "lat": 34.214606,
+  "lon": 117.138078,
+  "bbox": {
+   "south": 34.2069155,
+   "north": 34.222814,
+   "west": 117.1301503,
+   "east": 117.1501003
+  },
+  "city": "泉山区"
+ },
+ {
+  "name": "中国石油大学",
+  "aliases": [
+   "中国石油大学（华东）(唐岛湾校区)",
+   "China University of Petroleum"
+  ],
+  "osm": {
+   "type": "way",
+   "id": 222840628
+  },
+  "lat": 35.943035,
+  "lon": 120.169816,
+  "bbox": {
+   "south": 35.9361862,
+   "north": 35.949332,
+   "west": 120.1633774,
+   "east": 120.1782518
+  },
+  "city": "黄岛区"
+ },
+ {
+  "name": "北京体育大学",
+  "aliases": [
+   "Beijing Sport University"
+  ],
+  "osm": {
+   "type": "way",
+   "id": 398508191
+  },
+  "lat": 40.023368,
+  "lon": 116.312413,
+  "bbox": {
+   "south": 40.0183514,
+   "north": 40.0288608,
+   "west": 116.3077836,
+   "east": 116.3180211
+  },
+  "city": "海淀区"
+ },
+ {
+  "name": "天津医科大学",
+  "aliases": [
+   "Tianjin University of Medicine"
+  ],
+  "osm": {
+   "type": "way",
+   "id": 299961439
+  },
+  "lat": 39.107253,
+  "lon": 117.177892,
+  "bbox": {
+   "south": 39.1035168,
+   "north": 39.1085995,
+   "west": 117.1762383,
+   "east": 117.1795318
+  },
+  "city": "和平区"
+ },
+ {
+  "name": "河北工业大学",
+  "aliases": [
+   "河北工业大学（北辰校区）"
+  ],
+  "osm": {
+   "type": "way",
+   "id": 517503748
+  },
+  "lat": 39.236729,
+  "lon": 117.05264,
+  "bbox": {
+   "south": 39.230005,
+   "north": 39.2426042,
+   "west": 117.0424655,
+   "east": 117.0626115
+  },
+  "city": "北辰区"
+ },
+ {
+  "name": "太原理工大学",
+  "aliases": [
+   "太原理工大学（迎西校区）",
+   "太原理工大學（迎西校區）"
+  ],
+  "osm": {
+   "type": "way",
+   "id": 182055471
+  },
+  "lat": 37.861047,
+  "lon": 112.515823,
+  "bbox": {
+   "south": 37.8575657,
+   "north": 37.8648316,
+   "west": 112.5124291,
+   "east": 112.5199875
+  },
+  "city": "太原市"
+ },
+ {
+  "name": "内蒙古大学",
+  "aliases": [
+   "内蒙古大学玉泉校区",
+   "内大南校区",
+   "内蒙古大学南校区",
+   "Inner Mongolia University (South)"
+  ],
+  "osm": {
+   "type": "relation",
+   "id": 17358577
+  },
+  "lat": 40.75642,
+  "lon": 111.680174,
+  "bbox": {
+   "south": 40.7506455,
+   "north": 40.7616425,
+   "west": 111.6651214,
+   "east": 111.6870459
+  },
+  "city": "玉泉区"
+ },
+ {
+  "name": "辽宁大学",
+  "aliases": [
+   "辽宁大学（蒲河校区）",
+   "Liaoning University (Puhe Campus)",
+   "LNU"
+  ],
+  "osm": {
+   "type": "way",
+   "id": 642868550
+  },
+  "lat": 41.92377,
+  "lon": 123.381363,
+  "bbox": {
+   "south": 41.9190633,
+   "north": 41.9289865,
+   "west": 123.3732168,
+   "east": 123.3903243
+  },
+  "city": "沈北新区"
+ },
+ {
+  "name": "大连海事大学",
+  "aliases": [
+   "Dalian Maritime University"
+  ],
+  "osm": {
+   "type": "way",
+   "id": 700345039
+  },
+  "lat": 38.870111,
+  "lon": 121.52307,
+  "bbox": {
+   "south": 38.8634667,
+   "north": 38.8770263,
+   "west": 121.5140015,
+   "east": 121.5363201
+  },
+  "city": "甘井子区"
+ },
+ {
+  "name": "东北师范大学",
+  "aliases": [
+   "东北师范大学（净月校区）",
+   "東北師範大學（淨月校區）",
+   "Northeast Normal University (Jingyue Campus)"
+  ],
+  "osm": {
+   "type": "way",
+   "id": 299869812
+  },
+  "lat": 43.823487,
+  "lon": 125.419918,
+  "bbox": {
+   "south": 43.8188924,
+   "north": 43.82762,
+   "west": 125.4108326,
+   "east": 125.4296206
+  },
+  "city": "南关区"
+ },
+ {
+  "name": "延边大学",
+  "aliases": [
+   "延边大学(延吉校区) 연변대학(연길캠퍼스)",
+   "延边大学(延吉校区)",
+   "延邊大學(延吉校區)",
+   "Yanbian University"
+  ],
+  "osm": {
+   "type": "way",
+   "id": 248259366
+  },
+  "lat": 42.910036,
+  "lon": 129.4809,
+  "bbox": {
+   "south": 42.9055158,
+   "north": 42.9148923,
+   "west": 129.4738368,
+   "east": 129.4909331
+  },
+  "city": "延吉市"
+ },
+ {
+  "name": "哈尔滨工程大学",
+  "aliases": [
+   "Harbin Engineering University",
+   "HEU"
+  ],
+  "osm": {
+   "type": "way",
+   "id": 340788060
+  },
+  "lat": 45.77489,
+  "lon": 126.676483,
+  "bbox": {
+   "south": 45.7689038,
+   "north": 45.7811518,
+   "west": 126.6649852,
+   "east": 126.6840176
+  },
+  "city": "哈尔滨市"
+ },
+ {
+  "name": "东北农业大学",
+  "aliases": [
+   "Northeast Agricultural University NEAU"
+  ],
+  "osm": {
+   "type": "way",
+   "id": 573792237
+  },
+  "lat": 45.742154,
+  "lon": 126.723275,
+  "bbox": {
+   "south": 45.7322344,
+   "north": 45.7520349,
+   "west": 126.7136888,
+   "east": 126.7302469
+  },
+  "city": "香坊区"
+ },
+ {
+  "name": "东北林业大学",
+  "aliases": [],
+  "osm": {
+   "type": "way",
+   "id": 1362312156
+  },
+  "lat": 45.289232,
+  "lon": 127.512541,
+  "bbox": {
+   "south": 45.2868502,
+   "north": 45.2918178,
+   "west": 127.507872,
+   "east": 127.5171653
+  },
+  "city": "哈尔滨市"
+ },
+ {
+  "name": "华东理工大学",
+  "aliases": [
+   "华东理工大学（徐汇校区）",
+   "East China University of Science and Technology"
+  ],
+  "osm": {
+   "type": "way",
+   "id": 70990157
+  },
+  "lat": 31.145081,
+  "lon": 121.419509,
+  "bbox": {
+   "south": 31.1408188,
+   "north": 31.1493966,
+   "west": 121.4146011,
+   "east": 121.424265
+  },
+  "city": "徐汇区"
+ },
+ {
+  "name": "东华大学",
+  "aliases": [
+   "Donghua University"
+  ],
+  "osm": {
+   "type": "way",
+   "id": 266150697
+  },
+  "lat": 31.206218,
+  "lon": 121.410548,
+  "bbox": {
+   "south": 31.2033654,
+   "north": 31.2096409,
+   "west": 121.4076374,
+   "east": 121.4134422
+  },
+  "city": "长宁区"
+ },
+ {
+  "name": "上海外国语大学",
+  "aliases": [
+   "Shanghai International Studies University",
+   "SISU"
+  ],
+  "osm": {
+   "type": "way",
+   "id": 24474567
+  },
+  "lat": 31.278921,
+  "lon": 121.47816,
+  "bbox": {
+   "south": 31.2769987,
+   "north": 31.2810245,
+   "west": 121.4760524,
+   "east": 121.4810089
+  },
+  "city": "虹口区"
+ },
+ {
+  "name": "上海财经大学",
+  "aliases": [
+   "Shanghai University of Finance and Economics"
+  ],
+  "osm": {
+   "type": "way",
+   "id": 68741490
+  },
+  "lat": 31.306866,
+  "lon": 121.494335,
+  "bbox": {
+   "south": 31.3038891,
+   "north": 31.3098258,
+   "west": 121.4862569,
+   "east": 121.4999994
+  },
+  "city": "杨浦区"
+ },
+ {
+  "name": "上海大学",
+  "aliases": [
+   "上海大学（宝山校区）",
+   "上海大學（寶山校區）",
+   "Shanghai University (Baoshan Campus)"
+  ],
+  "osm": {
+   "type": "relation",
+   "id": 13058054
+  },
+  "lat": 31.315921,
+  "lon": 121.388024,
+  "bbox": {
+   "south": 31.3098723,
+   "north": 31.3231349,
+   "west": 121.381077,
+   "east": 121.3972693
+  },
+  "city": "宝山区"
+ },
+ {
+  "name": "苏州大学",
+  "aliases": [
+   "蘇州大學",
+   "Soochow University",
+   "苏大",
+   "苏州大学（校本部）",
+   "苏州大学校本部",
+   "东吴大学",
+   "苏州大学（天赐庄校区）",
+   "苏州大学天赐庄校区"
+  ],
+  "osm": {
+   "type": "way",
+   "id": 407521211
+  },
+  "lat": 31.307102,
+  "lon": 120.635706,
+  "bbox": {
+   "south": 31.3019129,
+   "north": 31.3122757,
+   "west": 120.6324013,
+   "east": 120.6394684
+  },
+  "city": "姑苏区"
+ },
+ {
+  "name": "南京航空航天大学",
+  "aliases": [
+   "南京航空航天大学(明故宫校区)",
+   "南京航空航天大學(明故宮校區)",
+   "Nanjing University of Aeronautics and Astronautics (Minggugong Campus)"
+  ],
+  "osm": {
+   "type": "way",
+   "id": 447816548
+  },
+  "lat": 32.037419,
+  "lon": 118.815354,
+  "bbox": {
+   "south": 32.0338122,
+   "north": 32.0412379,
+   "west": 118.8119944,
+   "east": 118.8189067
+  },
+  "city": "秦淮区"
+ },
+ {
+  "name": "南京理工大学",
+  "aliases": [
+   "Nanjing University of Science and Technology"
+  ],
+  "osm": {
+   "type": "relation",
+   "id": 2196059
+  },
+  "lat": 32.031826,
+  "lon": 118.852143,
+  "bbox": {
+   "south": 32.0214013,
+   "north": 32.0386719,
+   "west": 118.8455088,
+   "east": 118.8584787
+  },
+  "city": "玄武区"
+ },
+ {
+  "name": "河海大学",
+  "aliases": [
+   "河海大学(西康路校区)",
+   "Hohai University (Xikanglu Campus)"
+  ],
+  "osm": {
+   "type": "way",
+   "id": 165476764
+  },
+  "lat": 32.057617,
+  "lon": 118.754931,
+  "bbox": {
+   "south": 32.0538818,
+   "north": 32.0610824,
+   "west": 118.7512589,
+   "east": 118.758926
+  },
+  "city": "鼓楼区"
+ },
+ {
+  "name": "江南大学",
+  "aliases": [
+   "Jiangnan University"
+  ],
+  "osm": {
+   "type": "way",
+   "id": 286859146
+  },
+  "lat": 31.485122,
+  "lon": 120.267335,
+  "bbox": {
+   "south": 31.4765307,
+   "north": 31.4943159,
+   "west": 120.2582041,
+   "east": 120.2727787
+  },
+  "city": "滨湖区"
+ },
+ {
+  "name": "南京农业大学",
+  "aliases": [
+   "南京农业大学(浦口校区)",
+   "南京農業大學(浦口校區)",
+   "Nanjing Agricultual University (Pukou Campus)"
+  ],
+  "osm": {
+   "type": "way",
+   "id": 361673945
+  },
+  "lat": 32.135227,
+  "lon": 118.694882,
+  "bbox": {
+   "south": 32.1302458,
+   "north": 32.1395779,
+   "west": 118.691329,
+   "east": 118.6978479
+  },
+  "city": "江北新区"
+ },
+ {
+  "name": "中国药科大学",
+  "aliases": [
+   "中国药科大学(玄武门校区)",
+   "China Pharmaceutical University (Xuanwumen Campus)"
+  ],
+  "osm": {
+   "type": "way",
+   "id": 553679509
+  },
+  "lat": 32.075055,
+  "lon": 118.774062,
+  "bbox": {
+   "south": 32.0732327,
+   "north": 32.0769985,
+   "west": 118.7729124,
+   "east": 118.776624
+  },
+  "city": "鼓楼区"
+ },
+ {
+  "name": "南京师范大学",
+  "aliases": [
+   "南京师范大学(仙林校区)",
+   "Nanjing Normal University - Xianlin Campus"
+  ],
+  "osm": {
+   "type": "relation",
+   "id": 9356340
+  },
+  "lat": 32.107298,
+  "lon": 118.904654,
+  "bbox": {
+   "south": 32.0999635,
+   "north": 32.1203089,
+   "west": 118.8922969,
+   "east": 118.9123326
+  },
+  "city": "栖霞区"
+ },
+ {
+  "name": "安徽大学",
+  "aliases": [
+   "安徽大学(磬苑校区)",
+   "Anhui University, Qingyuan Campus"
+  ],
+  "osm": {
+   "type": "relation",
+   "id": 20701346
+  },
+  "lat": 31.769244,
+  "lon": 117.178128,
+  "bbox": {
+   "south": 31.7582718,
+   "north": 31.7799829,
+   "west": 117.1722999,
+   "east": 117.1880783
+  },
+  "city": "蜀山区"
+ },
+ {
+  "name": "合肥工业大学",
+  "aliases": [
+   "合肥工业大学(翡翠湖校区)"
+  ],
+  "osm": {
+   "type": "relation",
+   "id": 20701543
+  },
+  "lat": 31.771157,
+  "lon": 117.197173,
+  "bbox": {
+   "south": 31.7652976,
+   "north": 31.7768935,
+   "west": 117.1913484,
+   "east": 117.2039934
+  },
+  "city": "蜀山区"
+ },
+ {
+  "name": "福州大学",
+  "aliases": [
+   "福州大学旗山校区",
+   "Fuzhou University"
+  ],
+  "osm": {
+   "type": "relation",
+   "id": 12658065
+  },
+  "lat": 26.061407,
+  "lon": 119.193342,
+  "bbox": {
+   "south": 26.0521713,
+   "north": 26.0698421,
+   "west": 119.1814559,
+   "east": 119.1995179
+  },
+  "city": "闽侯县"
+ },
+ {
+  "name": "南昌大学",
+  "aliases": [
+   "Nanchang University"
+  ],
+  "osm": {
+   "type": "way",
+   "id": 223390772
+  },
+  "lat": 28.657219,
+  "lon": 115.793141,
+  "bbox": {
+   "south": 28.6440918,
+   "north": 28.6709154,
+   "west": 115.7832691,
+   "east": 115.8093307
+  },
+  "city": "红谷滩区"
+ },
+ {
+  "name": "郑州大学",
+  "aliases": [
+   "Zhengzhou University"
+  ],
+  "osm": {
+   "type": "way",
+   "id": 738060348
+  },
+  "lat": 34.821457,
+  "lon": 113.529741,
+  "bbox": {
+   "south": 34.8092278,
+   "north": 34.8279133,
+   "west": 113.5230964,
+   "east": 113.5354375
+  },
+  "city": "中原区"
+ },
+ {
+  "name": "武汉理工大学",
+  "aliases": [
+   "武汉理工大学余家头校区",
+   "Wuhan University of Technology"
+  ],
+  "osm": {
+   "type": "way",
+   "id": 173123702
+  },
+  "lat": 30.609082,
+  "lon": 114.351445,
+  "bbox": {
+   "south": 30.6033352,
+   "north": 30.6143039,
+   "west": 114.3462663,
+   "east": 114.3566016
+  },
+  "city": "武昌区"
+ },
+ {
+  "name": "华中师范大学",
+  "aliases": [
+   "Central China Normal University",
+   "华师",
+   "华中师大",
+   "CCNU"
+  ],
+  "osm": {
+   "type": "relation",
+   "id": 20383289
+  },
+  "lat": 30.520434,
+  "lon": 114.356301,
+  "bbox": {
+   "south": 30.5132945,
+   "north": 30.5275434,
+   "west": 114.3498233,
+   "east": 114.3624699
+  },
+  "city": "洪山区"
+ },
+ {
+  "name": "华中农业大学",
+  "aliases": [
+   "Huazhong Agricultural University",
+   "华农",
+   "华中农大",
+   "HZAU",
+   "Central China Agricultural University"
+  ],
+  "osm": {
+   "type": "relation",
+   "id": 10811687
+  },
+  "lat": 30.47399,
+  "lon": 114.348398,
+  "bbox": {
+   "south": 30.4641922,
+   "north": 30.4836354,
+   "west": 114.3328472,
+   "east": 114.3662044
+  },
+  "city": "洪山区"
+ },
+ {
+  "name": "中南财经政法大学",
+  "aliases": [
+   "中南财经政法大学首义校区",
+   "Zhongnan University of Economics and Law"
+  ],
+  "osm": {
+   "type": "way",
+   "id": 494046333
+  },
+  "lat": 30.538891,
+  "lon": 114.307303,
+  "bbox": {
+   "south": 30.535649,
+   "north": 30.5426648,
+   "west": 114.3050463,
+   "east": 114.3117715
+  },
+  "city": "武昌区"
+ },
+ {
+  "name": "湖南师范大学",
+  "aliases": [
+   "湖南師範大學",
+   "Hunan Normal University"
+  ],
+  "osm": {
+   "type": "way",
+   "id": 486904541
+  },
+  "lat": 28.190965,
+  "lon": 112.945081,
+  "bbox": {
+   "south": 28.1852366,
+   "north": 28.196472,
+   "west": 112.938438,
+   "east": 112.9496931
+  },
+  "city": "岳麓区"
+ },
+ {
+  "name": "暨南大学",
+  "aliases": [
+   "暨南大学(番禺校区)",
+   "Jinan University (Panyu Campus)"
+  ],
+  "osm": {
+   "type": "way",
+   "id": 540278011
+  },
+  "lat": 23.019507,
+  "lon": 113.410046,
+  "bbox": {
+   "south": 23.0140012,
+   "north": 23.024363,
+   "west": 113.4048554,
+   "east": 113.4147486
+  },
+  "city": "番禺区"
+ },
+ {
+  "name": "华南师范大学",
+  "aliases": [
+   "华南师范大学(广州校区大学城校园)",
+   "South China Normal University (Guangzhou HEMC Campus)"
+  ],
+  "osm": {
+   "type": "relation",
+   "id": 13970368
+  },
+  "lat": 23.053003,
+  "lon": 113.37935,
+  "bbox": {
+   "south": 23.0494938,
+   "north": 23.0610922,
+   "west": 113.3675129,
+   "east": 113.3821776
+  },
+  "city": "番禺区"
+ },
+ {
+  "name": "广西大学",
+  "aliases": [
+   "廣西大學",
+   "Guangxi University",
+   "西大"
+  ],
+  "osm": {
+   "type": "way",
+   "id": 398115378
+  },
+  "lat": 22.847138,
+  "lon": 108.291347,
+  "bbox": {
+   "south": 22.8355233,
+   "north": 22.8588118,
+   "west": 108.2792913,
+   "east": 108.2969582
+  },
+  "city": "南宁市"
+ },
+ {
+  "name": "海南大学",
+  "aliases": [
+   "Hainan University"
+  ],
+  "osm": {
+   "type": "way",
+   "id": 215163037
+  },
+  "lat": 20.058165,
+  "lon": 110.322738,
+  "bbox": {
+   "south": 20.0527332,
+   "north": 20.0636558,
+   "west": 110.3156955,
+   "east": 110.3346476
+  },
+  "city": "美兰区"
+ },
+ {
+  "name": "西南交通大学",
+  "aliases": [
+   "西南交通大学（犀浦校区）",
+   "Southwest Jiaotong University (Xipu Campus)"
+  ],
+  "osm": {
+   "type": "way",
+   "id": 207566638
+  },
+  "lat": 30.76606,
+  "lon": 103.984483,
+  "bbox": {
+   "south": 30.75816,
+   "north": 30.7743197,
+   "west": 103.9747495,
+   "east": 103.9924647
+  },
+  "city": "郫都区"
+ },
+ {
+  "name": "西南财经大学",
+  "aliases": [
+   "Southwestern University of Finance and Economics"
+  ],
+  "osm": {
+   "type": "way",
+   "id": 443825467
+  },
+  "lat": 30.683484,
+  "lon": 103.820088,
+  "bbox": {
+   "south": 30.6782979,
+   "north": 30.6894371,
+   "west": 103.8122262,
+   "east": 103.8266882
+  },
+  "city": "温江区"
+ },
+ {
+  "name": "西南大学",
+  "aliases": [
+   "Southwest University"
+  ],
+  "osm": {
+   "type": "way",
+   "id": 413071891
+  },
+  "lat": 29.823237,
+  "lon": 106.419588,
+  "bbox": {
+   "south": 29.8130522,
+   "north": 29.8334274,
+   "west": 106.406342,
+   "east": 106.430351
+  },
+  "city": "北碚区"
+ },
+ {
+  "name": "四川农业大学",
+  "aliases": [
+   "四川农业大学(雅安校区)"
+  ],
+  "osm": {
+   "type": "relation",
+   "id": 16306358
+  },
+  "lat": 29.980537,
+  "lon": 102.990713,
+  "bbox": {
+   "south": 29.9756011,
+   "north": 29.985772,
+   "west": 102.9843314,
+   "east": 103.002133
+  },
+  "city": "雨城区"
+ },
+ {
+  "name": "贵州大学",
+  "aliases": [
+   "Guizhou University"
+  ],
+  "osm": {
+   "type": "relation",
+   "id": 12845727
+  },
+  "lat": 26.449592,
+  "lon": 106.654026,
+  "bbox": {
+   "south": 26.4425065,
+   "north": 26.4567183,
+   "west": 106.6461539,
+   "east": 106.6732036
+  },
+  "city": "贵阳市"
+ },
+ {
+  "name": "云南大学",
+  "aliases": [
+   "云南大学 东陆校区",
+   "Yunnan University Donglu Campus"
+  ],
+  "osm": {
+   "type": "way",
+   "id": 24046824
+  },
+  "lat": 25.057005,
+  "lon": 102.700043,
+  "bbox": {
+   "south": 25.054874,
+   "north": 25.0591176,
+   "west": 102.6973263,
+   "east": 102.703557
+  },
+  "city": "昆明市"
+ },
+ {
+  "name": "西北大学",
+  "aliases": [
+   "西北大学长安校区",
+   "Northwest University Chang'an Campus"
+  ],
+  "osm": {
+   "type": "way",
+   "id": 275396172
+  },
+  "lat": 34.14545,
+  "lon": 108.869921,
+  "bbox": {
+   "south": 34.1431876,
+   "north": 34.1500594,
+   "west": 108.8643847,
+   "east": 108.8752681
+  },
+  "city": "长安区"
+ },
+ {
+  "name": "西安电子科技大学",
+  "aliases": [
+   "西安电子科技大学南校区",
+   "Xidian University (South Campus)",
+   "Xidian University",
+   "Xijundian University"
+  ],
+  "osm": {
+   "type": "way",
+   "id": 287806713
+  },
+  "lat": 34.125159,
+  "lon": 108.828965,
+  "bbox": {
+   "south": 34.1166112,
+   "north": 34.1332795,
+   "west": 108.8192636,
+   "east": 108.8387123
+  },
+  "city": "长安区"
+ },
+ {
+  "name": "长安大学",
+  "aliases": [
+   "长安大学雁塔校区",
+   "Chang'an University (Yanta Campus)",
+   "长安大学校本部东院"
+  ],
+  "osm": {
+   "type": "way",
+   "id": 269474454
+  },
+  "lat": 34.227452,
+  "lon": 108.956372,
+  "bbox": {
+   "south": 34.2262159,
+   "north": 34.2280537,
+   "west": 108.9518722,
+   "east": 108.9589295
+  },
+  "city": "雁塔区"
+ },
+ {
+  "name": "陕西师范大学",
+  "aliases": [
+   "陕西师范大学（长安校区）",
+   "Shaanxi Normal University (Chang'an Campus)"
+  ],
+  "osm": {
+   "type": "way",
+   "id": 246285589
+  },
+  "lat": 34.155279,
+  "lon": 108.886631,
+  "bbox": {
+   "south": 34.1505448,
+   "north": 34.1595273,
+   "west": 108.8798671,
+   "east": 108.8935465
+  },
+  "city": "长安区"
+ },
+ {
+  "name": "青海大学",
+  "aliases": [
+   "Qinghai University"
+  ],
+  "osm": {
+   "type": "way",
+   "id": 372010756
+  },
+  "lat": 36.728569,
+  "lon": 101.747412,
+  "bbox": {
+   "south": 36.7228267,
+   "north": 36.73347,
+   "west": 101.74189,
+   "east": 101.7528828
+  },
+  "city": "西宁市"
+ },
+ {
+  "name": "宁夏大学",
+  "aliases": [
+   "宁夏大学(文萃校区)",
+   "NXU（Wencui brunch）"
+  ],
+  "osm": {
+   "type": "way",
+   "id": 1334170719
+  },
+  "lat": 38.502432,
+  "lon": 106.12801,
+  "bbox": {
+   "south": 38.5004409,
+   "north": 38.5044358,
+   "west": 106.1225677,
+   "east": 106.1320657
+  },
+  "city": "银川市"
+ },
+ {
+  "name": "新疆大学",
+  "aliases": [
+   "新疆大学（红湖校区） شىنجاڭ داشۆ",
+   "新疆大学（红湖校区）",
+   "Xinjiang University (Honghu Campus)"
+  ],
+  "osm": {
+   "type": "way",
+   "id": 964603083
+  },
+  "lat": 43.762781,
+  "lon": 87.619004,
+  "bbox": {
+   "south": 43.7572179,
+   "north": 43.7683512,
+   "west": 87.6096073,
+   "east": 87.6239573
+  },
+  "city": "天山区"
+ },
+ {
+  "name": "石河子大学",
+  "aliases": [
+   "Shihezi University"
+  ],
+  "osm": {
+   "type": "relation",
+   "id": 3432003
+  },
+  "lat": 44.307987,
+  "lon": 86.054906,
+  "bbox": {
+   "south": 44.2957997,
+   "north": 44.3151859,
+   "west": 86.0491895,
+   "east": 86.0700743
+  },
+  "city": "石河子市"
+ },
+ {
+  "name": "西藏大学",
+  "aliases": [
+   "Tibet University"
+  ],
+  "osm": {
+   "type": "way",
+   "id": 305530886
+  },
+  "lat": 29.643871,
+  "lon": 91.178562,
+  "bbox": {
+   "south": 29.641092,
+   "north": 29.6480359,
+   "west": 91.1748086,
+   "east": 91.1857423
+  },
+  "city": "城关区"
+ }
+]

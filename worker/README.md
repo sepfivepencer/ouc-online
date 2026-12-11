@@ -21,33 +21,32 @@
 
 不需要绑定信用卡。超出免费额度时请求会失败，网站会自动退回直连 Overpass，不会产生费用。
 
-## 第一次部署（约 10 分钟）
+## 第一次部署（Mac，约 10 分钟）
 
-1. 注册并登录 [Cloudflare](https://dash.cloudflare.com/sign-up)（免费账号即可）。
-2. 在本机终端里，进入仓库的 `worker` 目录并登录：
+需要：一个 Cloudflare 免费账号（[注册](https://dash.cloudflare.com/sign-up)），Mac 上装了 Node.js 20 或更新版本。
 
-   ```bash
-   cd worker
-   npx wrangler login
-   ```
-
-3. 创建 KV 命名空间：
+1. **打开终端**：按 ⌘+空格，输入「终端」或 `Terminal`，回车。下面每一行命令都粘贴到这个窗口里，按回车执行。
+2. **检查 Node**：`node -v`，显示 `v20…` 或更大的数字即可；版本太旧就去 [nodejs.org](https://nodejs.org) 装 LTS 版。
+3. **下载代码并进入 worker 目录**：
 
    ```bash
-   npx wrangler kv namespace create CAMPUS_CACHE
+   cd ~/Downloads
+   git clone https://github.com/sepfivepencer/ouc-online.git ouc-online-cache
+   cd ouc-online-cache/worker
    ```
 
-   输出里有一行 `id = "……"`，把它填进 `worker/wrangler.toml` 里的 `REPLACE_WITH_KV_ID`。
-
-4. 部署：
+   第一次用 git 时 macOS 可能弹窗要求安装「命令行开发者工具」，点「安装」，装完再执行一遍。
+4. **登录 Cloudflare**：`npx wrangler login`。问 `Ok to proceed?` 时输入 `y` 回车；浏览器会打开授权页，点 **Allow**；终端出现 `Successfully logged in` 即可。
+5. **创建 KV**：`npx wrangler kv namespace create CAMPUS_CACHE`。输出里有一行 `"id": "0f2a…"`（一串 32 位字母数字）。如果问是否帮你写进配置文件，输入 `n`。然后把 id 填进配置（把 `你的id` 换成那串字符，引号保留）：
 
    ```bash
-   npx wrangler deploy
+   sed -i '' 's/REPLACE_WITH_KV_ID/你的id/' wrangler.toml
+   grep '^id' wrangler.toml
    ```
 
-   输出最后会给出地址，形如 `https://ouc-online-cache.<你的子域名>.workers.dev`。在浏览器打开 `<地址>/health`，看到 `{"ok":true,…}` 就成功了。
-
-5. 让网站用上它：GitHub 仓库 → Settings → Secrets and variables → Actions → **Variables** → New repository variable，名字填 `CACHE_URL`，值填上一步的地址（不要末尾的 `/`）。然后在 Actions 里重新运行一次 “Deploy to GitHub Pages”。
+   第二行应显示 `id = "0f2a…"`。
+6. **部署**：`npx wrangler deploy`。第一次会让你给自己起一个 workers.dev 子域名（英文小写即可）。成功后最后几行有地址，形如 `https://ouc-online-cache.<子域名>.workers.dev`。在浏览器打开 `<地址>/health`，看到 `{"ok":true,"queryVersion":2}` 就成功了。
+7. **让网站用上它**：打开 GitHub 仓库页 → **Settings** → 左栏 **Secrets and variables** → **Actions** → 上方 **Variables** 标签 → **New repository variable**。Name 填 `CACHE_URL`，Value 填上一步的地址（结尾不要 `/`），点 **Add variable**。之后每次网站重新发布都会带上它；想马上生效，就在 **Actions** → “Deploy to GitHub Pages” → **Run workflow** 手动跑一次。
 
 本地开发时也可以在仓库根目录建一个 `.env.local`，写入 `VITE_CACHE_URL=https://…workers.dev`。
 

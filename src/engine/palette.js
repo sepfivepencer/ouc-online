@@ -39,3 +39,19 @@ export const isEmissive = (index) => index > 0 && Boolean(TYPE_INFO[TYPE_NAMES[T
 /** 分段起点，供“某类型第 n 个颜色”用 */
 export const RANGE_START = Object.fromEntries(PALETTE.ranges.map((r) => [r.type, r.start]));
 export const idx = (type, n = 0) => RANGE_START[type] + n;
+
+/** 在指定类型的分段里找和 '#rrggbb' 最接近的颜色编号（简单的加权 RGB 距离） */
+export function nearestColour(hex, types) {
+  const n = parseInt(hex.slice(1), 16);
+  const r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255;
+  let best = 0, bestD = Infinity;
+  for (const range of PALETTE.ranges) {
+    if (!types.includes(range.type)) continue;
+    for (let i = range.start; i <= range.end; i++) {
+      const dr = COLORS[i * 3] - r, dg = COLORS[i * 3 + 1] - g, db = COLORS[i * 3 + 2] - b;
+      const d = 2 * dr * dr + 4 * dg * dg + 3 * db * db;
+      if (d < bestD) { bestD = d; best = i; }
+    }
+  }
+  return best;
+}

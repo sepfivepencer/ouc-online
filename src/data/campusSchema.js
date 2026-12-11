@@ -7,7 +7,8 @@ export const CAMPUS_SCHEMA_VERSION = 1;
 export const BUILDING_KINDS = ['teaching', 'dormitory', 'library', 'sports', 'canteen', 'office', 'residential', 'other'];
 export const AREA_KINDS = ['grass', 'forest', 'garden', 'water', 'pitch', 'track', 'plaza', 'parking', 'sand'];
 export const ROAD_KINDS = ['major', 'minor', 'service', 'path', 'steps'];
-export const ROOF_SHAPES = ['flat', 'gabled', 'hipped', 'pyramidal', 'dome', 'skillion', 'round'];
+export const ROOF_SHAPES = ['flat', 'gabled', 'hipped', 'half_hipped', 'pyramidal', 'cone', 'dome', 'onion', 'skillion', 'round', 'gambrel', 'mansard'];
+const colour = { type: 'string', pattern: '^#[0-9a-f]{6}$' };
 
 export const campusSchema = {
   $id: 'https://ouc.online/schema/campus.json',
@@ -38,6 +39,7 @@ export const campusSchema = {
     clamped: { type: 'boolean' },
     attribution: { type: 'string' },
     fetchedAt: { type: 'string' },
+    converterVersion: { type: 'integer', minimum: 1 },
     buildings: {
       type: 'array',
       items: {
@@ -54,6 +56,13 @@ export const campusSchema = {
           height: { type: 'number', exclusiveMinimum: 0 },
           minHeight: { type: 'number', minimum: 0 },
           roofShape: { enum: ROOF_SHAPES },
+          roofEstimated: { type: 'boolean' },
+          roofHeight: { type: 'number', exclusiveMinimum: 0 },
+          roofDirection: { type: 'number', minimum: 0, maximum: 360 },
+          roofAcross: { type: 'boolean' },
+          roofColour: colour,
+          wallColour: colour,
+          part: { type: 'boolean' },
           footprint: ring,
           holes: { type: 'array', items: ring }
         }

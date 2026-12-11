@@ -6,6 +6,12 @@ import { abortError, downloadFraction, formatBytes, scaleProgress } from './prog
 
 const limit = createRateLimiter(1000);
 
+/** 查询内容的版本：改了 buildQuery 就加 1，共享缓存会按新版本重新下载 */
+export const QUERY_VERSION = 2;
+
+/** 共享缓存（Cloudflare Worker）的地址；构建时用 VITE_CACHE_URL 配置，不配就直接连 Overpass */
+export const CACHE_URL = import.meta.env?.VITE_CACHE_URL || '';
+
 /** 默认区域上限：边长超过这个值就以中心裁剪 */
 export const DEFAULT_MAX_EXTENT_M = 3000;
 
@@ -56,6 +62,8 @@ export function buildQuery({ areaId, bbox }) {
 ${head}(
   way["building"]${f};
   relation["building"]${f};
+  way["building:part"]${f};
+  relation["building:part"]${f};
   way["highway"]${f};
   way["landuse"~"^(grass|meadow|forest|recreation_ground|village_green|flowerbed)$"]${f};
   way["leisure"~"^(park|garden|pitch|track|stadium|playground|sports_centre)$"]${f};
@@ -269,7 +277,7 @@ out tags bb;`;
  * @param {object} input
  * @param {{maxExtent?:number, fetchImpl?:typeof fetch, signal?:AbortSignal, onProgress?:(text:string, fraction?:number)=>void}} [opts]
  */
-export async function fetchCampusRaw(input, { maxExtent, fetchImpl, signal, onProgress } = {}) {
+export async function fetchCampusRaw(input, { maxExtent, fetchImpl, signal, onProgress, cacheUrl = CACHE_URL } = {}) {
   const say = onProgress || (() => {});
   const lookup = scaleProgress(say, 0, 0.1);
   lookup('正在查找校园边界…', 0);
@@ -277,7 +285,7 @@ export async function fetchCampusRaw(input, { maxExtent, fetchImpl, signal, onPr
   const bounds = resolveBounds(school, maxExtent);
   const areaId = bounds.clamped ? null : areaIdFor(school.osm);
   const download = scaleProgress(say, 0.1, 1);
-  const query = (q) => {
+  const direct = (q) => {
     download('正在下载校园数据…', 0);
     return fetchOverpass(q, {
       fetchImpl, signal,
@@ -285,14 +293,55 @@ export async function fetchCampusRaw(input, { maxExtent, fetchImpl, signal, onPr
       onBytes: (n) => download(`正在下载校园数据… 已下载 ${formatBytes(n)}`, downloadFraction(n))
     });
   };
+  // 先问共享缓存，失败了再直连 Overpass
+  const query = async (params) => {
+    if (cacheUrl) {
+      try {
+        download('正在从共享缓存读取…', 0);
+        return await fetchFromCache(cacheUrl, params, { fetchImpl, signal, onBytes: (n) => download(`正在从共享缓存读取… 已下载 ${formatBytes(n)}`, downloadFraction(n)) });
+      } catch (e) {
+        if (signal?.aborted) throw e;
+        download(`共享缓存不可用（${e.message}），改为直接下载…`, 0);
+      }
+    }
+    return direct(buildQuery(params));
+  };
   let raw = null;
   let usedArea = false;
   if (areaId) {
-    raw = await query(buildQuery({ areaId, bbox: bounds.bbox }));
+    raw = await query({ areaId, bbox: bounds.bbox });
     usedArea = raw.elements?.some((e) => e.tags?.building) ?? false;
     if (!usedArea) raw = null;
   }
-  if (!raw) raw = await query(buildQuery({ bbox: bounds.bbox }));
+  if (!raw) raw = await query({ bbox: bounds.bbox });
   download('下载完成', 1);
   return { raw, bounds, usedArea, school };
+}
+
+/**
+ * 从共享缓存 Worker 取原始数据。命中时约 1 秒；未命中时 Worker 会替你去 Overpass 下载并存起来。
+ * @param {string} base Worker 地址
+ * @param {{areaId?:number|null, bbox:{south:number,north:number,west:number,east:number}}} params
+ */
+export async function fetchFromCache(base, { areaId, bbox }, { fetchImpl = fetch, signal, onBytes, timeoutMs = REQUEST_TIMEOUT_MS } = {}) {
+  const url = new URL('/osm', base);
+  url.searchParams.set('bbox', [bbox.south, bbox.west, bbox.north, bbox.east].map((n) => n.toFixed(5)).join(','));
+  if (areaId) url.searchParams.set('area', String(areaId));
+  const ctrl = new AbortController();
+  const onAbort = () => ctrl.abort(signal.reason);
+  signal?.addEventListener('abort', onAbort, { once: true });
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  try {
+    const res = await fetchImpl(url.toString(), { signal: ctrl.signal });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const json = JSON.parse(await readText(res, onBytes));
+    if (!Array.isArray(json.elements)) throw new Error('返回内容无效');
+    return json;
+  } catch (e) {
+    if (signal?.aborted) throw signal.reason ?? abortError();
+    throw e;
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener('abort', onAbort);
+  }
 }

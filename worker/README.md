@@ -1,0 +1,60 @@
+# 共享校园数据缓存（可选）
+
+第一个人打开某所学校时，Worker 替他去 Overpass 下载原始数据并存进 Cloudflare KV；之后所有人打开同一所学校都直接读这份缓存，不再排队等 Overpass。
+没配置这个 Worker 时，网站照常直连 Overpass，功能不受影响。
+
+- 只能按参数读取（`GET /osm?bbox=…&area=…`），没有上传接口，别人没法往缓存里塞假数据。
+- Worker 自己拼查询语句，不会变成任意查询的开放代理；范围超过约 5 km 直接拒绝。
+- 只缓存检查过的数据（是 Overpass 的 JSON、没有运行错误、至少有一栋建筑）。
+- 缓存 60 天后过期；过期后 Overpass 又下载失败时，先返回旧数据。
+- 改了 `src/data/overpass.js` 里的查询语句时，把 `QUERY_VERSION` 加 1，旧缓存自然作废。
+
+## 免费额度（2026-12 查询）
+
+| 项目 | 免费额度 | 本项目大约用量 |
+| --- | --- | --- |
+| Workers 请求 | 每天 10 万次 | 每打开一所学校 1 次 |
+| Workers CPU | 每次 10 ms | 不解析 JSON，只检查头尾，远低于上限 |
+| KV 读取 | 每天 10 万次 | 每次命中 1 次 |
+| KV 写入 | 每天 1000 个不同的键 | 每所新学校 1 次 |
+| KV 存储 | 共 1 GB，单个值最多 25 MiB | 一所学校通常几 MB，约可存一两百所；超过 25 MiB 的学校不进缓存，网站自动改为直连 |
+
+不需要绑定信用卡。超出免费额度时请求会失败，网站会自动退回直连 Overpass，不会产生费用。
+
+## 第一次部署（Mac，约 10 分钟）
+
+需要：一个 Cloudflare 免费账号（[注册](https://dash.cloudflare.com/sign-up)），Mac 上装了 Node.js 20 或更新版本。
+
+1. **打开终端**：按 ⌘+空格，输入「终端」或 `Terminal`，回车。下面每一行命令都粘贴到这个窗口里，按回车执行。
+2. **检查 Node**：`node -v`，显示 `v20…` 或更大的数字即可；版本太旧就去 [nodejs.org](https://nodejs.org) 装 LTS 版。
+3. **下载代码并进入 worker 目录**：
+
+   ```bash
+   cd ~/Downloads
+   git clone https://github.com/sepfivepencer/ouc-online.git ouc-online-cache
+   cd ouc-online-cache/worker
+   ```
+
+   第一次用 git 时 macOS 可能弹窗要求安装「命令行开发者工具」，点「安装」，装完再执行一遍。
+4. **登录 Cloudflare**：`npx wrangler login`。问 `Ok to proceed?` 时输入 `y` 回车；浏览器会打开授权页，点 **Allow**；终端出现 `Successfully logged in` 即可。
+5. **创建 KV**：`npx wrangler kv namespace create CAMPUS_CACHE`。输出里有一行 `"id": "0f2a…"`（一串 32 位字母数字）。如果问是否帮你写进配置文件，输入 `n`。然后把 id 填进配置（把 `你的id` 换成那串字符，引号保留）：
+
+   ```bash
+   sed -i '' 's/REPLACE_WITH_KV_ID/你的id/' wrangler.toml
+   grep '^id' wrangler.toml
+   ```
+
+   第二行应显示 `id = "0f2a…"`。
+6. **部署**：`npx wrangler deploy`。第一次会让你给自己起一个 workers.dev 子域名（英文小写即可）。成功后最后几行有地址，形如 `https://ouc-online-cache.<子域名>.workers.dev`。在浏览器打开 `<地址>/health`，看到 `{"ok":true,"queryVersion":2}` 就成功了。
+7. **让网站用上它**：打开 GitHub 仓库页 → **Settings** → 左栏 **Secrets and variables** → **Actions** → 上方 **Variables** 标签 → **New repository variable**。Name 填 `CACHE_URL`，Value 填上一步的地址（结尾不要 `/`），点 **Add variable**。之后每次网站重新发布都会带上它；想马上生效，就在 **Actions** → “Deploy to GitHub Pages” → **Run workflow** 手动跑一次。
+
+本地开发时也可以在仓库根目录建一个 `.env.local`，写入 `VITE_CACHE_URL=https://…workers.dev`。
+
+## 本地测试
+
+```bash
+cd worker
+npx wrangler dev --local     # http://localhost:8787/health
+```
+
+单元测试在 `tests/sharedCache.test.js`，随 `npm test` 一起跑。

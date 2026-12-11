@@ -1,10 +1,12 @@
 // Overpass 原始 JSON -> campus.json（本地米制坐标）
 import { createProjection } from './projection.js';
-import { polygonArea, openRing, stitchRings } from './geometry.js';
+import { polygonArea, openRing, stitchRings, centroid, pointInRing } from './geometry.js';
 import { CAMPUS_SCHEMA_VERSION } from './campusSchema.js';
 
 export const OSM_ATTRIBUTION = '© OpenStreetMap contributors (ODbL)';
 export const DEFAULT_LEVEL_HEIGHT = 3.5;
+/** 转换规则的版本：改了这里的规则就加 1，本地缓存的学校会用存下的原始数据自动重算 */
+export const CONVERTER_VERSION = 2;
 
 const round1 = (v) => Math.round(v * 10) / 10;
 
@@ -64,10 +66,56 @@ export function parseLength(v) {
   return m[2] && /ft|'/.test(m[2]) ? n * 0.3048 : n;
 }
 
+// OSM roof:shape -> 体素屋顶。参考 OSM2World / Arnis 的取值表，少见的形状归到最接近的一种。
 const ROOF_MAP = {
-  flat: 'flat', gabled: 'gabled', hipped: 'hipped', half_hipped: 'hipped', pyramidal: 'pyramidal',
-  dome: 'dome', onion: 'dome', skillion: 'skillion', round: 'round', gambrel: 'gabled', mansard: 'hipped'
+  flat: 'flat', gabled: 'gabled', saltbox: 'gabled', hipped: 'hipped', side_hipped: 'hipped',
+  quadruple_saltbox: 'hipped', 'half-hipped': 'half_hipped', half_hipped: 'half_hipped',
+  pyramidal: 'pyramidal', cone: 'cone', dome: 'dome', onion: 'onion', skillion: 'skillion',
+  round: 'round', gambrel: 'gambrel', mansard: 'mansard'
 };
+
+/** 没有 roof:shape 时按 building=* 给默认屋顶（OSM2World 的做法）；返回 undefined 表示交给体素化按大小判断 */
+const DEFAULT_ROOF_BY_TYPE = {
+  house: 'gabled', detached: 'gabled', semidetached_house: 'gabled', terrace: 'gabled', bungalow: 'gabled',
+  cabin: 'gabled', hut: 'gabled', farm: 'gabled', barn: 'gabled', farm_auxiliary: 'gabled', shed: 'gabled',
+  church: 'hipped', chapel: 'hipped', temple: 'hipped', shrine: 'hipped', monastery: 'hipped', pagoda: 'pyramidal',
+  garage: 'flat', garages: 'flat', carport: 'flat', kiosk: 'flat', roof: 'flat'
+};
+
+export function roofShapeOf(tags = {}) {
+  const tagged = ROOF_MAP[String(tags['roof:shape'] || '').trim().toLowerCase()];
+  if (tagged) return { shape: tagged, estimated: false };
+  const byType = DEFAULT_ROOF_BY_TYPE[tags.building] || DEFAULT_ROOF_BY_TYPE[tags['building:part']];
+  return byType ? { shape: byType, estimated: true } : null;
+}
+
+const COMPASS = { N: 0, NNE: 22.5, NE: 45, ENE: 67.5, E: 90, ESE: 112.5, SE: 135, SSE: 157.5, S: 180, SSW: 202.5, SW: 225, WSW: 247.5, W: 270, WNW: 292.5, NW: 315, NNW: 337.5 };
+/** roof:direction：'90' 或 'E' -> 0~360 度（坡面朝向） */
+export function parseDirection(v) {
+  if (v == null) return null;
+  const t = String(v).trim().toUpperCase();
+  if (t in COMPASS) return COMPASS[t];
+  const n = parseFloat(t);
+  return Number.isFinite(n) ? ((n % 360) + 360) % 360 : null;
+}
+
+const NAMED_COLOURS = {
+  white: '#f2f2f2', black: '#222222', grey: '#8c8c8c', gray: '#8c8c8c', silver: '#b8b8b8', red: '#a83a2c',
+  darkred: '#7a2a22', maroon: '#6e2b24', brown: '#7a5134', orange: '#c8743a', yellow: '#d9c45a', gold: '#c9a227',
+  beige: '#d8c9a3', tan: '#c7a77a', green: '#3f7a46', darkgreen: '#2f5d3a', olive: '#6b6b3a', blue: '#3b5f9a',
+  darkblue: '#2a3f6e', lightblue: '#8fb3d9', cyan: '#4fa3a8', teal: '#2f7f7f', pink: '#d99aa5', purple: '#6a4a8a'
+};
+/** building:colour / roof:colour -> '#rrggbb'（不认识的返回 null） */
+export function parseColour(v) {
+  if (v == null) return null;
+  const t = String(v).trim().toLowerCase().replace(/[\s_]/g, '');
+  if (NAMED_COLOURS[t]) return NAMED_COLOURS[t];
+  let m = t.match(/^#?([0-9a-f]{6})$/);
+  if (m) return `#${m[1]}`;
+  m = t.match(/^#?([0-9a-f])([0-9a-f])([0-9a-f])$/);
+  if (m) return `#${m[1]}${m[1]}${m[2]}${m[2]}${m[3]}${m[3]}`;
+  return null;
+}
 
 const ROAD_TYPES = {
   motorway: ['major', 14], trunk: ['major', 12], primary: ['major', 12], secondary: ['major', 10],
@@ -134,6 +182,7 @@ export function osmToCampus(raw, school, bounds, opts = {}) {
     clamped: Boolean(bounds.clamped),
     attribution: OSM_ATTRIBUTION,
     fetchedAt: new Date().toISOString(),
+    converterVersion: CONVERTER_VERSION,
     buildings: [], roads: [], areas: [], waterways: [], trees: []
   };
 
@@ -174,14 +223,19 @@ export function osmToCampus(raw, school, bounds, opts = {}) {
       continue;
     }
 
-    if (tags.building && tags.building !== 'no') {
+    const isPart = !tags.building && tags['building:part'] && tags['building:part'] !== 'no';
+    if ((tags.building && tags.building !== 'no') || isPart) {
       polygonsOf(el).forEach((poly, i) => {
         if (poly.outer.length < 3 || !anyIn(poly.outer)) return;
         const area = polygonArea(poly.outer);
         if (area < 4) return;
         const kind = classifyBuilding(tags);
         const { levels, estimated } = estimateLevels(tags, area, kind, levelHeight);
+        const roof = roofShapeOf(tags);
+        // roof:height 优先，其次 roof:levels；按 Simple 3D Buildings，height 是含屋顶的总高
+        const roofH = parseLength(tags['roof:height']) ?? (parseFloat(tags['roof:levels']) * levelHeight || null);
         const h = parseLength(tags.height);
+        const wallTop = h != null ? Math.max(levelHeight * 0.8, h - (roof && roof.shape !== 'flat' && roofH ? roofH : 0)) : null;
         const minH = parseLength(tags.min_height) ?? (parseFloat(tags['building:min_level']) * levelHeight || 0);
         const b = {
           id: i ? `${osmId}#${i}` : osmId,
@@ -189,13 +243,24 @@ export function osmToCampus(raw, school, bounds, opts = {}) {
           kind,
           levels,
           levelsEstimated: estimated,
-          height: round1(h ?? levels * levelHeight),
+          height: round1(wallTop ?? levels * levelHeight),
           footprint: poly.outer
         };
         if (tags.name) b.name = tags.name;
         if (minH > 0 && minH < b.height) b.minHeight = round1(minH);
-        const roof = ROOF_MAP[tags['roof:shape']];
-        if (roof) b.roofShape = roof;
+        if (roof) {
+          b.roofShape = roof.shape;
+          if (roof.estimated) b.roofEstimated = true;
+        }
+        if (roofH > 0 && roofH < 60) b.roofHeight = round1(roofH);
+        const dir = parseDirection(tags['roof:direction']);
+        if (dir != null) b.roofDirection = dir;
+        if (tags['roof:orientation'] === 'across') b.roofAcross = true;
+        const rc = parseColour(tags['roof:colour']);
+        if (rc) b.roofColour = rc;
+        const wc = parseColour(tags['building:colour']);
+        if (wc) b.wallColour = wc;
+        if (isPart) b.part = true;
         if (poly.holes.length) b.holes = poly.holes;
         campus.buildings.push(b);
       });
@@ -231,5 +296,29 @@ export function osmToCampus(raw, school, bounds, opts = {}) {
       campus.waterways.push({ id: osmId, width: parseLength(tags.width) ?? WATERWAY_WIDTH[tags.waterway], points: pts });
     }
   }
+  applyBuildingParts(campus);
   return campus;
+}
+
+/**
+ * Simple 3D Buildings：一栋楼有 building:part 时，外轮廓只是“范围”，真正的体量由各部件决定。
+ * 这里把含有部件的外轮廓删掉，部件继承外轮廓的类型和名字（名字只给面积最大的部件，避免标签重复）。
+ */
+export function applyBuildingParts(campus) {
+  const parts = campus.buildings.filter((b) => b.part);
+  if (!parts.length) return;
+  const drop = new Set();
+  for (const outline of campus.buildings) {
+    if (outline.part) continue;
+    const inside = parts.filter((p) => { const [x, z] = centroid(p.footprint); return pointInRing(x, z, outline.footprint); });
+    if (!inside.length) continue;
+    drop.add(outline);
+    inside.sort((a, b) => polygonArea(b.footprint) - polygonArea(a.footprint));
+    for (const p of inside) {
+      if (p.kind === 'other') p.kind = outline.kind;
+      if (!p.wallColour && outline.wallColour) p.wallColour = outline.wallColour;
+    }
+    if (outline.name && !inside[0].name) inside[0].name = outline.name;
+  }
+  campus.buildings = campus.buildings.filter((b) => !drop.has(b));
 }

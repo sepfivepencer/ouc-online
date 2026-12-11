@@ -1,7 +1,7 @@
 // 浏览器本地缓存（IndexedDB）：校园数据、最近访问，后面皮肤也存这里。
 const DB_NAME = 'ouc-online';
-const DB_VERSION = 1;
-export const STORES = ['campus', 'meta', 'skins'];
+const DB_VERSION = 2;
+export const STORES = ['campus', 'meta', 'skins', 'raw'];
 
 let dbPromise = null;
 
@@ -48,4 +48,28 @@ export async function pushRecent(entry) {
   list.unshift({ id: entry.id, name: entry.name, city: entry.city || '', country: entry.country || '', at: Date.now() });
   await idbSet('meta', 'recent', list.slice(0, 8));
   return list;
+}
+
+// ---- 原始 OSM 数据（gzip 压缩后存）：转换规则升级时在本地重算，不用重新下载 ----
+async function gzip(text) {
+  if (typeof CompressionStream === 'undefined') return { encoding: 'none', data: text };
+  const stream = new Blob([text]).stream().pipeThrough(new CompressionStream('gzip'));
+  return { encoding: 'gzip', data: await new Response(stream).blob() };
+}
+async function gunzip({ encoding, data }) {
+  if (encoding !== 'gzip') return data;
+  return new Response(data.stream().pipeThrough(new DecompressionStream('gzip'))).text();
+}
+
+/** @param {string} id @param {{raw:object, school:object, bounds:object}} entry */
+export async function putCachedRaw(id, { raw, school, bounds }) {
+  const packed = await gzip(JSON.stringify(raw));
+  return idbSet('raw', id, { ...packed, school, bounds, savedAt: Date.now() });
+}
+
+/** @returns {Promise<{raw:object, school:object, bounds:object}|null>} */
+export async function getCachedRaw(id) {
+  const rec = await idbGet('raw', id).catch(() => null);
+  if (!rec) return null;
+  return { raw: JSON.parse(await gunzip(rec)), school: rec.school, bounds: rec.bounds };
 }

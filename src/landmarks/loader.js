@@ -20,9 +20,11 @@ async function findManifest(campus) {
 }
 
 /**
+ * @param {object} campus
+ * @param {{signal?:AbortSignal}} [opts] 取消时抛出 AbortError
  * @returns {Promise<{landmarks: Array<{entry:object, buffer:ArrayBuffer}>, warnings: string[]}>}
  */
-export async function loadLandmarksFor(campus) {
+export async function loadLandmarksFor(campus, { signal } = {}) {
   const warnings = [];
   let found;
   try {
@@ -41,12 +43,13 @@ export async function loadLandmarksFor(campus) {
     const getUrl = voxFiles[`/data/landmarks/${found.dir}/${entry.file}`];
     if (!getUrl) { warnings.push(`[地标 ${entry.id}] 找不到文件 data/landmarks/${found.dir}/${entry.file}`); continue; }
     try {
-      const res = await fetch(await getUrl());
+      const res = await fetch(await getUrl(), { signal });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const buffer = await res.arrayBuffer();
       if (buffer.byteLength > MAX_FILE_BYTES) warnings.push(`[地标 ${entry.id}] 文件超过 1 MB`);
       landmarks.push({ entry, buffer });
     } catch (err) {
+      if (signal?.aborted) throw err;
       warnings.push(`[地标 ${entry.id}] 下载失败，保留自动生成的建筑：${err.message}`);
     }
   }

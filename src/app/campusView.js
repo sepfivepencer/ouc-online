@@ -7,6 +7,7 @@ import { createVoxelMaterial } from '../engine/voxelMaterial.js';
 import { createEnvironment } from '../engine/environment.js';
 import { createPostFX } from '../engine/postfx.js';
 import { generateWorld } from '../engine/worldClient.js';
+import { scaleProgress } from '../data/progress.js';
 import { makeConfig } from '../engine/config.js';
 import { createProjection } from '../data/projection.js';
 import { loadLandmarksFor } from '../landmarks/loader.js';
@@ -63,23 +64,33 @@ export function createCampusView(container, opts = {}) {
     world: null, result: null, campus: null,
     get fps() { return fps; },
     onFrame(fn) { frameHooks.add(fn); return () => frameHooks.delete(fn); },
-    /** 生成并显示一所学校（含地标）。onProgress 接收进度文字 */
-    async load(campus, { onProgress } = {}) {
+    /**
+     * 生成并显示一所学校（含地标）。onProgress(text, fraction)，fraction 是 0~1。
+     * signal 取消时结束 Worker 并抛出 AbortError。
+     * @param {object} campus
+     * @param {{onProgress?:(text:string, fraction?:number)=>void, signal?:AbortSignal}} [opts]
+     */
+    async load(campus, { onProgress, signal } = {}) {
       job?.cancel();
       chunks.clear();
       const t0 = performance.now();
-      onProgress?.('加载地标…');
-      const { landmarks, warnings } = await loadLandmarksFor(campus);
-      let first = true;
-      job = generateWorld({
-        campus, landmarks, config: cfg, onProgress,
-        onChunk: (m) => {
-          chunks.set(m.key, m.cx, m.cz, m.near, m.far);
-          if (first) { first = false; onProgress?.('生成网格…'); }
-        }
+      onProgress?.('加载地标…', 0);
+      const { landmarks, warnings } = await loadLandmarksFor(campus, { signal });
+      signal?.throwIfAborted();
+      const current = job = generateWorld({
+        campus, landmarks, config: cfg,
+        onProgress: scaleProgress(onProgress, 0.05, 1),
+        onChunk: (m) => chunks.set(m.key, m.cx, m.cz, m.near, m.far)
       });
-      const result = await job.promise;
-      job = null;
+      const onAbort = () => current.cancel();
+      signal?.addEventListener('abort', onAbort, { once: true });
+      let result;
+      try {
+        result = await current.promise;
+      } finally {
+        signal?.removeEventListener('abort', onAbort);
+        if (job === current) job = null;
+      }
       for (const w of [...warnings, ...result.warnings]) console.warn(w);
       for (const lm of result.landmarks) {
         console.info(`[地标] ${lm.name}：锚点 (${lm.anchor.x.toFixed(1)}, ${lm.anchor.z.toFixed(1)})，heading ${lm.heading}°，${lm.blockCount} 块`);

@@ -53,7 +53,18 @@
     <div class="title"><strong id="campus-name"></strong><span id="campus-meta"></span></div>
   </header>
 
-  <div id="busy" class="busy hidden" role="status"><div class="spinner"></div><span id="busy-text"></span></div>
+  <!-- 加载面板：下载 / 生成学校时显示进度，× 取消并回到首页 -->
+  <div id="busy" class="busy hidden" role="status" aria-live="polite">
+    <div class="busy-head">
+      <div class="spinner" aria-hidden="true"></div>
+      <strong id="busy-title" class="busy-title"></strong>
+      <button id="busy-cancel" type="button" class="busy-cancel hidden" title="取消（Esc）" aria-label="取消">×</button>
+    </div>
+    <div id="busy-bar" class="progress indeterminate" role="progressbar" aria-valuemin="0" aria-valuemax="100">
+      <div id="busy-fill" class="progress-fill"></div>
+    </div>
+    <div class="busy-foot"><span id="busy-text"></span><span id="busy-pct"></span></div>
+  </div>
   <div id="toast" class="toast hidden" role="alert"></div>
 
   <footer class="osm-credit">地图数据 <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a></footer>

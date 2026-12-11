@@ -6,19 +6,22 @@ import { validateCampus } from '../data/validateCampus.js';
 
 /**
  * @param {{id:string, name:string, city?:string, country?:string}} school 搜索候选、内置条目或最近访问
- * @param {{onProgress?:(m:string)=>void, onWarning?:(m:string)=>void, forceRefresh?:boolean}} [opts]
+ * @param {{onProgress?:(text:string, fraction?:number)=>void, onWarning?:(m:string)=>void, forceRefresh?:boolean, signal?:AbortSignal}} [opts]
+ *   onProgress 的 fraction 是 0~1；signal 取消时抛出 AbortError，不写缓存
  */
 export async function openSchool(school, opts = {}) {
   const say = opts.onProgress || (() => {});
+  const { signal } = opts;
   let campus = opts.forceRefresh ? null : await getCachedCampus(school.id);
-  if (campus) say('从本地缓存读取…');
+  if (campus) say('从本地缓存读取…', 1);
   if (!campus) {
     campus = await loadBuiltinCampus(school.id).catch(() => null);
-    if (campus) say('读取内置数据…');
+    if (campus) say('读取内置数据…', 1);
   }
+  signal?.throwIfAborted();
   if (!campus) {
     if (!('bbox' in school)) throw new Error('本地没有这所学校的数据，请重新搜索');
-    const result = await importSchool(school, { onProgress: say });
+    const result = await importSchool(school, { onProgress: say, signal });
     campus = result.campus;
     if (result.clamped) {
       opts.onWarning?.(`校园范围约 ${Math.round(result.extent.width)}×${Math.round(result.extent.height)} 米，过大，只导入了中心 3 公里范围。`);
@@ -26,6 +29,7 @@ export async function openSchool(school, opts = {}) {
   }
   const { ok, errors } = validateCampus(campus);
   if (!ok) throw new Error(`校园数据格式不正确：${errors[0]}`);
+  signal?.throwIfAborted();
   await putCachedCampus(campus).catch((e) => console.warn('[cache] 写入失败', e));
   await pushRecent(campus).catch(() => {});
   return campus;

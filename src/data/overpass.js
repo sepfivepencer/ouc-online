@@ -2,6 +2,7 @@
 import { createRateLimiter } from './rateLimit.js';
 import { defaultHeaders } from './http.js';
 import { distanceMeters } from './projection.js';
+import { abortError, downloadFraction, formatBytes, scaleProgress } from './progress.js';
 
 const limit = createRateLimiter(1000);
 
@@ -79,22 +80,27 @@ export const OVERPASS_ENDPOINTS = [
 /**
  * 执行查询，返回 Overpass 原始 JSON。网络错误、429、5xx、返回的不是 JSON 或服务器报运行错误时换下一个服务器。
  * @param {string} query
- * @param {{fetchImpl?:typeof fetch, signal?:AbortSignal, endpoints?:string[], onRetry?:(msg:string)=>void}} [opts]
+ * onBytes 在下载过程中收到已下载的字节数。
+ * @param {{fetchImpl?:typeof fetch, signal?:AbortSignal, endpoints?:string[], onRetry?:(msg:string)=>void, onBytes?:(n:number)=>void}} [opts]
  */
-export async function fetchOverpass(query, { fetchImpl = fetch, signal, endpoints = OVERPASS_ENDPOINTS, onRetry } = {}) {
+export async function fetchOverpass(query, { fetchImpl = fetch, signal, endpoints = OVERPASS_ENDPOINTS, onRetry, onBytes } = {}) {
   const errors = [];
   for (const url of endpoints) {
     const host = new URL(url).host;
     try {
-      const res = await limit(() => fetchImpl(url, {
-        method: 'POST',
-        headers: { ...defaultHeaders(), 'Content-Type': 'application/x-www-form-urlencoded' },
-        body: `data=${encodeURIComponent(query)}`,
-        signal
-      }));
+      const res = await limit(() => {
+        // 排队期间被取消的话就不再发请求
+        if (signal?.aborted) throw abortError();
+        return fetchImpl(url, {
+          method: 'POST',
+          headers: { ...defaultHeaders(), 'Content-Type': 'application/x-www-form-urlencoded' },
+          body: `data=${encodeURIComponent(query)}`,
+          signal
+        });
+      });
       if (res.status === 429) throw new Error('请求过于频繁');
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const text = await res.text();
+      const text = await readText(res, onBytes);
       let json;
       try { json = JSON.parse(text); } catch { throw new Error('返回的不是 JSON（服务器可能出错）'); }
       if (/runtime error|timed out|out of memory/i.test(json.remark || '')) throw new Error(json.remark);
@@ -106,6 +112,23 @@ export async function fetchOverpass(query, { fetchImpl = fetch, signal, endpoint
     }
   }
   throw new Error(`Overpass 请求失败：\n${errors.join('\n')}`);
+}
+
+/** 读取响应正文；能流式读取时边读边报告字节数 */
+async function readText(res, onBytes) {
+  if (!onBytes || !res.body?.getReader) return res.text();
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let text = '';
+  let bytes = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    bytes += value.byteLength;
+    text += decoder.decode(value, { stream: true });
+    onBytes(bytes);
+  }
+  return text + decoder.decode();
 }
 
 /** 只是一个点（或很小的范围）时，在附近找名字对得上的校园边界 */
@@ -163,18 +186,34 @@ out tags bb;`;
 
 /**
  * 先确定校园边界（选中的是点时就近找），再按边界（area）查询；没有建筑时退回 bbox 查询。
+ * onProgress(text, fraction)：fraction 是 0~1。
+ * @param {object} input
+ * @param {{maxExtent?:number, fetchImpl?:typeof fetch, signal?:AbortSignal, onProgress?:(text:string, fraction?:number)=>void}} [opts]
  */
 export async function fetchCampusRaw(input, { maxExtent, fetchImpl, signal, onProgress } = {}) {
-  const school = await resolveCampus(input, { fetchImpl, signal, onRetry: onProgress });
+  const say = onProgress || (() => {});
+  const lookup = scaleProgress(say, 0, 0.1);
+  lookup('正在查找校园边界…', 0);
+  const school = await resolveCampus(input, { fetchImpl, signal, onRetry: (m) => lookup(m) });
   const bounds = resolveBounds(school, maxExtent);
   const areaId = bounds.clamped ? null : areaIdFor(school.osm);
+  const download = scaleProgress(say, 0.1, 1);
+  const query = (q) => {
+    download('正在下载校园数据…', 0);
+    return fetchOverpass(q, {
+      fetchImpl, signal,
+      onRetry: (m) => download(m, 0),
+      onBytes: (n) => download(`正在下载校园数据… 已下载 ${formatBytes(n)}`, downloadFraction(n))
+    });
+  };
   let raw = null;
   let usedArea = false;
   if (areaId) {
-    raw = await fetchOverpass(buildQuery({ areaId, bbox: bounds.bbox }), { fetchImpl, signal, onRetry: onProgress });
+    raw = await query(buildQuery({ areaId, bbox: bounds.bbox }));
     usedArea = raw.elements?.some((e) => e.tags?.building) ?? false;
     if (!usedArea) raw = null;
   }
-  if (!raw) raw = await fetchOverpass(buildQuery({ bbox: bounds.bbox }), { fetchImpl, signal, onRetry: onProgress });
+  if (!raw) raw = await query(buildQuery({ bbox: bounds.bbox }));
+  download('下载完成', 1);
   return { raw, bounds, usedArea, school };
 }

@@ -8,13 +8,16 @@ self.onmessage = (e) => {
   if (type !== 'build') return;
   try {
     const t0 = performance.now();
-    self.postMessage({ type: 'progress', id, message: '正在体素化…' });
+    self.postMessage({ type: 'progress', id, message: '正在体素化…', fraction: 0 });
     const result = buildWorld(campus, { landmarks, config });
     const { world } = result;
     const lodWorld = downsampleWorld(world, 2);
     const t1 = performance.now();
     const chunks = [...world.chunks.values()];
     let done = 0, faces = 0;
+    // 网格进度大约每 1% 报一次
+    const step = Math.max(1, Math.floor(chunks.length / 100));
+    self.postMessage({ type: 'progress', id, message: `正在生成网格 0/${chunks.length}`, fraction: 0.3 });
     // 由近到远：先生成地图中心附近的区块
     chunks.sort((a, b) => (a.cx * a.cx + a.cz * a.cz) - (b.cx * b.cx + b.cz * b.cz));
     for (const c of chunks) {
@@ -33,7 +36,9 @@ self.onmessage = (e) => {
         near: { opaque: near.opaque, transparent: near.transparent },
         far: { opaque: far.opaque, transparent: far.transparent }
       }, transfer);
-      if (++done % 200 === 0) self.postMessage({ type: 'progress', id, message: `生成网格 ${done}/${chunks.length}` });
+      if (++done % step === 0 || done === chunks.length) {
+        self.postMessage({ type: 'progress', id, message: `正在生成网格 ${done}/${chunks.length}`, fraction: 0.3 + 0.7 * (done / chunks.length) });
+      }
     }
     const { world: _w, ...meta } = result;
     self.postMessage({

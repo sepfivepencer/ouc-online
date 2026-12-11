@@ -1,13 +1,114 @@
 # ouc.online · 体素校园游览
 
-输入学校名称，自动从 OpenStreetMap 导入数据，生成一座体素风格的 3D 校园，用第三人称方块角色在里面漫步游览。
+输入或选择一所学校，程序自动从 OpenStreetMap 导入校园数据，生成一座像素风的体素（voxel）校园。你用第三人称控制一个方块角色在校园里漫步，也可以切到鸟瞰看全景。建筑的位置是准确的，楼层高度和外观细节是近似的；部分学校的特色建筑用手工制作的地标模型替换。
 
-> 正在从旧的「海大西海岸社区」改造中，完整文档会在后续提交补上。
+![演示 GIF（占位）](docs/images/demo.gif)
+
+> 所有材质、模型和默认角色皮肤都是原创的（程序生成或手工绘制）。皮肤格式兼容常见的方块游戏皮肤（64×64，含旧版 64×32）。
+
+## 功能
+
+- **搜索学校**：按名称搜索（Nominatim），从候选列表里选择；结果缓存在浏览器（IndexedDB），第二次打开不联网也能看
+- **内置示例**：清华大学（含大礼堂地标）、中国海洋大学西海岸校区，完全离线可演示
+- **体素校园**：1 方块 = 1 米；教学楼、宿舍、图书馆、体育馆等用不同外墙；平顶、四坡、双坡、单坡、穹顶屋顶；窗户、门、楼层线脚；草地、道路、广场、跑道、水面、程序生成的树
+- **渲染**：16×16 像素材质图集、逐顶点环境光遮蔽、方向光阴影、雾、天空、昼夜切换和时间流动、夜间窗户和路灯发光、可选泛光
+- **游览**：第三人称跟随镜头（遇墙自动拉近）、走/跑/跳、自动上一格台阶、鸟瞰模式、建筑名称标签、校内搜索、小地图、截图
+- **方块角色**：6 个部件的人形角色，支持标准和细手臂两种模型、外层叠加层；导入本地 PNG 皮肤、实时预览、保存多个并切换
+- **地标**：MagicaVoxel `.vox` 模型按经纬度和朝向放置，自动清除被覆盖的自动生成建筑；F3 开发者模式辅助对齐
+
+## 操作
+
+| 按键 | 作用 |
+|---|---|
+| W A S D / 方向键 | 移动 |
+| Shift | 跑 |
+| 空格 | 跳 |
+| 鼠标拖动 / 滚轮 | 旋转视角 / 调整距离 |
+| V | 第三人称 ↔ 鸟瞰 |
+| N / T | 白天 ↔ 夜晚 / 时间流动 |
+| P | 截图 |
+| / | 搜索校内建筑 |
+| F3 | 开发者模式 |
 
 ## 运行
 
 ```bash
 npm install
-npm run dev      # http://localhost:5173
-npm run build    # 打包静态站点到 dist/
+npm run dev       # http://localhost:5173
+npm test          # 单元测试（vitest）
+npm run build     # 打包静态站点到 dist/
 ```
+
+## 技术架构
+
+数据管线：
+
+```
+Nominatim 搜索学校 ──► Overpass 查询校园要素 ──► campus.json（JSON Schema + ajv 校验，本地米制坐标）
+        ──► 体素化（地面、道路、建筑、屋顶、树） ──► 地标覆盖（.vox，清场） ──► 区块网格（Worker，greedy meshing + AO + LOD）
+        ──► Three.js 渲染（材质图集、阴影、天空、昼夜、后处理）
+```
+
+```
+src/
+  data/        Nominatim、Overpass、投影、campus.json 转换与 Schema、IndexedDB 缓存、内置学校
+  engine/      体素世界（32×32 区块）、体素化、mesher、LOD、Worker、材质图集、天空昼夜、物理、射线
+  landmarks/   .vox 解析、manifest 校验、放置与清场、按需加载
+  app/         首页、校园视图、游览（角色、镜头、标签、小地图、搜索、截图）、皮肤管理、开发者模式
+data/
+  schools/<id>/campus.json         内置学校
+  landmarks/                       共享调色板、模板、各学校的地标
+scripts/
+  fetch-school.mjs                 预生成内置学校数据
+  landmarks/                       地标、模板、调色板生成脚本（Python）
+docs/landmark-spec.md              地标模型规范
+tests/                             vitest 单元测试
+```
+
+主要设计：
+
+- **坐标**：以学校中心为原点的局部投影，x 向东、z 向南、y 向上，单位米。OSM 数据和地标 manifest 用同一个投影，所以能对齐。
+- **方块 = 调色板编号**：世界里每个方块就是共享调色板（`data/landmarks/palette.json`）的编号，编号段决定类型（草、砖、玻璃、发光窗户……）。自动生成的建筑和 `.vox` 地标共用一套材质和光照。
+- **区块**：32×32 的列，高度按需增长；网格在 Web Worker 里生成，近景带环境光遮蔽，远处换成 2 倍降采样的低细节网格。
+
+## 添加学校
+
+用户在首页搜索任何学校都能直接生成。要把一所学校做成**内置示例**（离线可用）：
+
+```bash
+node scripts/fetch-school.mjs <id> "<学校名称>"        # 例如：node scripts/fetch-school.mjs zju "浙江大学"
+```
+
+然后在 `src/data/builtinSchools.js` 的 `BUILTIN_SCHOOLS` 里加一行。默认最大范围 3 km × 3 km，超出时以中心裁剪（`--max-extent` 可调）。Overpass 访问受限的环境可以用 `--query-only` 先生成查询，在别处下载后用 `--raw <文件>` 离线转换。
+
+## 添加地标
+
+完整规范见 [docs/landmark-spec.md](docs/landmark-spec.md)。简要步骤：
+
+1. 用 MagicaVoxel 打开 `data/landmarks/template.vox`（调色板已设好）。1 体素 = 1 米，正门朝 -Y，最底层 z=0 是地面层。辅助模型 `_guide` 标出了原点和正门方向，保存前可以删掉或保留（加载时会忽略）。
+2. 保存为 `data/landmarks/<学校id>/<地标id>.vox`（≤ 1 MB，单个模型 ≤ 256³，大建筑可拆成多个模型拼接）。
+3. 打开这所学校，按 **F3**，点击要替换的建筑，点「复制为地标配置」。
+4. 把复制的记录粘贴进 `data/landmarks/<学校id>/manifest.json` 的 `landmarks` 数组，改好 `file`，必要时调整 `heading`（正门不朝南时加 90/180/270）和 `offset`。
+5. 刷新页面。地标占地覆盖超过 30% 的自动生成建筑会被清除；F3 里能看到对齐框和被清除的建筑，控制台会提示不符合规范的地方。
+
+示例：清华大学大礼堂和前面的草坪（`data/landmarks/tsinghua/`），可以用 `npm run landmarks` 重新生成。
+
+## 部署（Cloudflare Pages）
+
+纯静态站点，没有后端。
+
+- **Git 集成**：在 Cloudflare Pages 里连接这个仓库，构建命令 `npm run build`，输出目录 `dist`。
+- **命令行**：`npm run deploy`（需要先 `npx wrangler login`）。
+
+`public/_headers` 设置了静态资源的长缓存。
+
+## 技术栈
+
+Three.js · Vite · Web Worker · IndexedDB · ajv（JSON Schema）· vitest · MagicaVoxel `.vox` · Python（numpy、Pillow，生成地标）
+
+## 数据来源和许可
+
+- 地图数据来自 [OpenStreetMap](https://www.openstreetmap.org/copyright)，© OpenStreetMap contributors，按 [ODbL](https://opendatacommons.org/licenses/odbl/) 许可提供。界面右下角和截图里都有标注。由 OSM 生成的 `data/schools/*/campus.json` 同样适用 ODbL。
+- 学校搜索使用 [Nominatim](https://nominatim.org/)，遵守其[使用规则](https://operations.osmfoundation.org/policies/nominatim/)：只在提交搜索时请求、每秒最多 1 次、带标识（浏览器自动发送 Referer，脚本设置 User-Agent）。
+- 校园要素来自 [Overpass API](https://overpass-api.de/)。
+- 材质、默认皮肤、地标模型均为本项目原创；模型中不包含校徽或学校 Logo。

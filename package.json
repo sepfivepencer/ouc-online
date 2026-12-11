@@ -8,7 +8,9 @@
     "build": "vite build",
     "preview": "vite preview",
     "test": "vitest run",
-    "fetch-school": "node scripts/fetch-school.mjs"
+    "fetch-school": "node scripts/fetch-school.mjs",
+    "deploy": "npm run build && npx wrangler pages deploy dist --project-name ouc-online",
+    "landmarks": "python3 scripts/landmarks/make.py"
   },
   "devDependencies": {
     "three": "0.160.0",

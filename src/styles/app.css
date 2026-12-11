@@ -161,3 +161,5 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); 
 .skin-pending .row { display: flex; gap: 8px; }
 .hint, .hint-inline { color: var(--muted); font-size: 12px; margin: 0; }
 .hint-inline { margin-left: 8px; }
+.skin-online { display: flex; gap: 6px; width: 100%; }
+.skin-online input { flex: 1; min-width: 0; font: inherit; padding: 4px 6px; border: 2px solid var(--line); border-radius: 4px; }

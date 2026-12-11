@@ -1,8 +1,9 @@
-// 皮肤管理弹窗：列出默认和导入的皮肤，导入 PNG 后实时 3D 预览，确认后保存并应用。
+// 皮肤管理弹窗：列出默认和导入的皮肤；可从本地 PNG、图片链接或玩家名导入，实时 3D 预览，确认后保存并应用。
 import * as THREE from 'three';
 import { el, toast } from './ui.js';
 import { createCharacter, animateCharacter } from './character/model.js';
 import { listSkins, loadSkin, readSkinFile, saveSkin, deleteSkin, getActiveSkinId, setActiveSkinId, textureFromPixels } from './character/skins.js';
+import { fetchPlayerSkin, fetchSkinFromUrl } from './character/skinSources.js';
 
 /** 正面缩略图：头 + 身体 + 四肢的正面拼成 16×32 */
 function thumbnail(pixels) {
@@ -100,35 +101,72 @@ export async function openSkinManager({ onChange } = {}) {
     })));
   }
 
+  /** 读取到皮肤后：预览，填名称和模型，确认后保存 */
+  async function stage(blob, defaultName, note) {
+    const skin = await readSkinFile(blob);
+    preview.show(skin);
+    const name = el('input', { type: 'text', value: defaultName.slice(0, 20), 'aria-label': '皮肤名称' });
+    const slim = el('input', { type: 'checkbox', ...(skin.slim ? { checked: '' } : {}) });
+    slim.addEventListener('change', () => { skin.slim = slim.checked; preview.show(skin); });
+    pending.replaceChildren(
+      el('p', {}, `${note}${skin.legacy ? '（旧版 64×32，已自动转换）' : ''}，左侧是实时预览。`),
+      el('label', {}, '名称 ', name),
+      el('label', {}, slim, ' 细手臂模型'),
+      el('div', { class: 'row' },
+        el('button', { class: 'btn primary', type: 'button', onclick: async () => {
+          const id = await saveSkin({ name: name.value.trim(), pixels: skin.pixels, slim: skin.slim });
+          active = id;
+          await setActiveSkinId(id);
+          onChange?.(await loadSkin(id));
+          pending.classList.add('hidden');
+          toast('皮肤已保存并应用');
+          refresh();
+        } }, '保存并应用'),
+        el('button', { class: 'btn', type: 'button', onclick: async () => { pending.classList.add('hidden'); preview.show(await loadSkin(active)); } }, '取消')));
+    pending.classList.remove('hidden');
+  }
+
   file.addEventListener('change', async () => {
     const f = file.files[0];
     file.value = '';
     if (!f) return;
     try {
-      const skin = await readSkinFile(f);
-      preview.show(skin);
-      const name = el('input', { type: 'text', value: f.name.replace(/\.png$/i, '').slice(0, 20), 'aria-label': '皮肤名称' });
-      const slim = el('input', { type: 'checkbox', ...(skin.slim ? { checked: '' } : {}) });
-      slim.addEventListener('change', () => { skin.slim = slim.checked; preview.show(skin); });
-      pending.replaceChildren(
-        el('p', {}, `已读取 ${f.name}${skin.legacy ? '（旧版 64×32，已自动转换）' : ''}，左侧是实时预览。`),
-        el('label', {}, '名称 ', name),
-        el('label', {}, slim, ' 细手臂模型'),
-        el('div', { class: 'row' },
-          el('button', { class: 'btn primary', type: 'button', onclick: async () => {
-            const id = await saveSkin({ name: name.value.trim(), pixels: skin.pixels, slim: skin.slim });
-            active = id;
-            await setActiveSkinId(id);
-            onChange?.(await loadSkin(id));
-            pending.classList.add('hidden');
-            toast('皮肤已保存并应用');
-            refresh();
-          } }, '保存并应用'),
-          el('button', { class: 'btn', type: 'button', onclick: async () => { pending.classList.add('hidden'); preview.show(await loadSkin(active)); } }, '取消')));
-      pending.classList.remove('hidden');
+      await stage(f, f.name.replace(/\.png$/i, ''), `已读取 ${f.name}`);
     } catch (err) {
       toast(`无法使用这个文件：${err.message}`, 6000);
     }
+  });
+
+  /** 一行输入框 + 按钮；按钮执行期间禁用，回车也能提交 */
+  function onlineRow(placeholder, label, run) {
+    const input = el('input', { type: 'text', placeholder, 'aria-label': placeholder, spellcheck: 'false', autocomplete: 'off' });
+    const go = el('button', { class: 'btn', type: 'button' }, label);
+    const submit = async () => {
+      if (!input.value.trim() || go.disabled) return;
+      go.disabled = true;
+      const old = go.textContent;
+      go.textContent = '读取中…';
+      try {
+        await run(input.value);
+      } catch (err) {
+        toast(err.message, 7000);
+      } finally {
+        go.disabled = false;
+        go.textContent = old;
+      }
+    };
+    go.addEventListener('click', submit);
+    input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); submit(); } });
+    return el('div', { class: 'skin-online' }, input, go);
+  }
+
+  const byName = onlineRow('玩家名或 UUID', '按玩家名导入', async (v) => {
+    const { blob, source, name } = await fetchPlayerSkin(v);
+    await stage(blob, name, `已从 ${source} 取到玩家「${name}」的皮肤`);
+  });
+  const byUrl = onlineRow('皮肤 PNG 图片链接', '按链接导入', async (v) => {
+    const { blob, name } = await fetchSkinFromUrl(v);
+    await stage(blob, name, '已从链接读取皮肤');
   });
 
   box.append(
@@ -138,7 +176,9 @@ export async function openSkinManager({ onChange } = {}) {
       el('div', { class: 'skin-side' },
         listEl,
         el('button', { class: 'btn primary', type: 'button', onclick: () => file.click() }, '导入皮肤 PNG'),
-        el('p', { class: 'hint' }, '支持 64×64 和旧版 64×32 的方块角色皮肤，标准和细手臂两种模型。皮肤只保存在这台设备的浏览器里。'),
+        byUrl,
+        byName,
+        el('p', { class: 'hint' }, '支持 64×64 和旧版 64×32 的方块角色皮肤，标准和细手臂两种模型。链接导入需要对方网站允许跨域读取图片；按玩家名导入通过第三方皮肤镜像获取。皮肤只保存在这台设备的浏览器里。'),
         pending, file)));
   preview.show(await loadSkin(active));
   refresh();

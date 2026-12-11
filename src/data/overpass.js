@@ -70,48 +70,126 @@ ${head}(
 out geom;`;
 }
 
-/** 公共 Overpass 服务：主服务器忙或连不上时依次换镜像 */
+/**
+ * 公共 Overpass 服务，按顺序尝试。
+ * overpass-api.de 忙时会立刻返回 502「at capacity」，过几秒重试通常就能排上；
+ * kumi / private.coffee 偶尔整台坏掉（返回 200 + HTML 错误页）；maps.mail.ru 作为最后的备用。
+ */
 export const OVERPASS_ENDPOINTS = [
   'https://overpass-api.de/api/interpreter',
+  'https://overpass.private.coffee/api/interpreter',
   'https://overpass.kumi.systems/api/interpreter',
-  'https://overpass.private.coffee/api/interpreter'
+  'https://maps.mail.ru/osm/tools/overpass/api/interpreter'
 ];
 
+/** 每轮都失败后，下一轮之前等待的秒数（指数退避，Overpass 官方建议这样重试） */
+export const RETRY_DELAYS_S = [5, 15, 30];
+/** 单个请求的超时：查询里写了 timeout:90，再留一点下载时间 */
+export const REQUEST_TIMEOUT_MS = 150_000;
+
+/** 不需要换服务器重试的错误（比如查询本身写错了） */
+class FatalOverpassError extends Error {}
+
 /**
- * 执行查询，返回 Overpass 原始 JSON。网络错误、429、5xx、返回的不是 JSON 或服务器报运行错误时换下一个服务器。
+ * 执行查询，返回 Overpass 原始 JSON。
+ * 依次尝试每个服务器；网络错误、超时、429、5xx、返回 HTML 错误页或运行错误时换下一个。
+ * 一轮全部失败后按 RETRY_DELAYS_S 等待再来一轮，直到用完。
  * @param {string} query
- * onBytes 在下载过程中收到已下载的字节数。
- * @param {{fetchImpl?:typeof fetch, signal?:AbortSignal, endpoints?:string[], onRetry?:(msg:string)=>void, onBytes?:(n:number)=>void}} [opts]
+ * @param {{fetchImpl?:typeof fetch, signal?:AbortSignal, endpoints?:string[], rounds?:number, delaysS?:number[],
+ *   timeoutMs?:number, onRetry?:(msg:string)=>void, onBytes?:(n:number)=>void, sleep?:(ms:number, signal?:AbortSignal)=>Promise<void>}} [opts]
+ *   onBytes 在下载过程中收到已下载的字节数。
  */
-export async function fetchOverpass(query, { fetchImpl = fetch, signal, endpoints = OVERPASS_ENDPOINTS, onRetry, onBytes } = {}) {
-  const errors = [];
-  for (const url of endpoints) {
-    const host = new URL(url).host;
-    try {
-      const res = await limit(() => {
-        // 排队期间被取消的话就不再发请求
-        if (signal?.aborted) throw abortError();
-        return fetchImpl(url, {
-          method: 'POST',
-          headers: { ...defaultHeaders(), 'Content-Type': 'application/x-www-form-urlencoded' },
-          body: `data=${encodeURIComponent(query)}`,
-          signal
-        });
-      });
-      if (res.status === 429) throw new Error('请求过于频繁');
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const text = await readText(res, onBytes);
-      let json;
-      try { json = JSON.parse(text); } catch { throw new Error('返回的不是 JSON（服务器可能出错）'); }
-      if (/runtime error|timed out|out of memory/i.test(json.remark || '')) throw new Error(json.remark);
-      return json;
-    } catch (e) {
-      if (signal?.aborted) throw e;
-      errors.push(`${host}：${e.message}`);
-      if (url !== endpoints[endpoints.length - 1]) onRetry?.(`${host} 不可用，换下一个服务器…`);
+export async function fetchOverpass(query, {
+  fetchImpl = fetch, signal, endpoints = OVERPASS_ENDPOINTS, rounds = RETRY_DELAYS_S.length + 1, delaysS = RETRY_DELAYS_S,
+  timeoutMs = REQUEST_TIMEOUT_MS, onRetry, onBytes, sleep = abortableSleep
+} = {}) {
+  const lastError = new Map();
+  for (let round = 0; round < rounds; round++) {
+    if (round > 0) {
+      const wait = delaysS[Math.min(round - 1, delaysS.length - 1)] ?? 10;
+      for (let left = wait; left > 0; left--) {
+        onRetry?.(`地图服务器都很忙，${left} 秒后第 ${round + 1} 次尝试…`);
+        await sleep(1000, signal);
+      }
+    }
+    for (const url of endpoints) {
+      const host = new URL(url).host;
+      try {
+        return await requestOnce(url, query, { fetchImpl, signal, timeoutMs, onBytes });
+      } catch (e) {
+        if (signal?.aborted) throw signal.reason ?? e;
+        if (e instanceof FatalOverpassError) throw e;
+        lastError.set(host, e.message);
+        const isLast = round === rounds - 1 && url === endpoints[endpoints.length - 1];
+        if (!isLast) onRetry?.(`${host}：${e.message}，换下一个服务器…`);
+      }
     }
   }
-  throw new Error(`Overpass 请求失败：\n${errors.join('\n')}`);
+  const detail = [...lastError].map(([h, m]) => `${h}：${m}`).join('\n');
+  throw new Error(`公共地图服务器（Overpass）暂时都不可用，已重试 ${rounds} 轮。请过几分钟再试。\n${detail}`);
+}
+
+async function requestOnce(url, query, { fetchImpl, signal, timeoutMs, onBytes }) {
+  // 用户取消和超时合成一个 signal（不依赖较新的 AbortSignal.any）
+  const ctrl = new AbortController();
+  let timedOut = false;
+  let timer;
+  const onAbort = () => ctrl.abort(signal.reason);
+  signal?.addEventListener('abort', onAbort, { once: true });
+  try {
+    const res = await limit(() => {
+      // 排队期间被取消的话就不再发请求
+      if (signal?.aborted) throw abortError();
+      // 从真正发出请求开始计时（排队等限速的时间不算）
+      timer = setTimeout(() => { timedOut = true; ctrl.abort(); }, timeoutMs);
+      return fetchImpl(url, {
+        method: 'POST',
+        headers: { ...defaultHeaders(), 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: `data=${encodeURIComponent(query)}`,
+        signal: ctrl.signal
+      });
+    });
+    const text = await readText(res, res.ok ? onBytes : null);
+    if (res.status === 400) throw new FatalOverpassError(`查询有误：${overpassErrorText(text) || 'HTTP 400'}`);
+    if (!res.ok) throw new Error(describeStatus(res.status, text));
+    let json;
+    try { json = JSON.parse(text); } catch { throw new Error(overpassErrorText(text) ? `服务器出错（${overpassErrorText(text)}）` : '返回的不是 JSON'); }
+    if (/runtime error|timed out|out of memory|too busy/i.test(json.remark || '')) throw new Error(`服务器出错（${shorten(json.remark)}）`);
+    return json;
+  } catch (e) {
+    if (signal?.aborted) throw signal.reason ?? abortError();
+    if (timedOut) throw new Error(`${Math.round(timeoutMs / 1000)} 秒内没有响应`);
+    if (e instanceof TypeError) throw new Error('连不上（网络不通或被拦截）');
+    throw e;
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener('abort', onAbort);
+  }
+}
+
+function describeStatus(status, text) {
+  if (status === 429) return '请求过于频繁（HTTP 429）';
+  if (/at capacity|request queue is full|too busy/i.test(text)) return `服务器满载（HTTP ${status}）`;
+  if (status >= 500) return `服务器繁忙或出错（HTTP ${status}）`;
+  return `HTTP ${status}`;
+}
+
+/** 从 Overpass 的 HTML 错误页里取出错误文字 */
+export function overpassErrorText(text) {
+  const m = /<strong[^>]*>\s*Error\s*<\/strong>\s*:?\s*([^<]+)/i.exec(String(text || ''));
+  return m ? shorten(m[1]) : '';
+}
+
+const shorten = (s) => { s = String(s).replace(/\s+/g, ' ').trim(); return s.length > 80 ? `${s.slice(0, 80)}…` : s; };
+
+/** 可被取消的等待 */
+export function abortableSleep(ms, signal) {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) return reject(signal.reason ?? abortError());
+    const t = setTimeout(() => { signal?.removeEventListener('abort', onAbort); resolve(); }, ms);
+    const onAbort = () => { clearTimeout(t); reject(signal.reason ?? abortError()); };
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
 }
 
 /** 读取响应正文；能流式读取时边读边报告字节数 */
@@ -174,7 +252,8 @@ export async function resolveCampus(school, { fetchImpl, signal, onRetry } = {})
 wr["amenity"~"^(university|college)$"](around:2000,${school.lat},${school.lon});
 out tags bb;`;
   try {
-    const raw = await fetchOverpass(q, { fetchImpl, signal, onRetry });
+    // 只是找边界，失败了可以退回原来的点，所以少重试几轮
+    const raw = await fetchOverpass(q, { fetchImpl, signal, onRetry, rounds: 2 });
     const hit = pickCampusBoundary(raw.elements, school);
     if (!hit) return school;
     return { ...school, osm: hit.osm, bbox: hit.bbox, lat: hit.lat, lon: hit.lon, boundaryName: hit.name };

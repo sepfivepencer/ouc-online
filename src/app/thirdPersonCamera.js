@@ -1,9 +1,13 @@
-// 第三人称镜头：跟随角色，鼠标拖动旋转，滚轮调距离，遇到墙自动拉近（体素射线），不穿模。
+// 跟随镜头：第三人称（鼠标拖动旋转，滚轮调距离，遇到墙自动拉近，不穿模）和第一人称（眼睛位置，拖动看四周）。
 import * as THREE from 'three';
 import { raycastVoxels } from '../engine/raycast.js';
 
+/** 眼睛高度（米），角色身高 1.8 */
+const EYE = 1.62;
+
 export function createThirdPersonCamera(camera, dom) {
-  const state = { yaw: Math.PI, pitch: 0.35, dist: 7, minDist: 1.5, maxDist: 24, actual: 7 };
+  const state = { yaw: Math.PI, pitch: 0.35, dist: 7, minDist: 1.5, maxDist: 24, actual: 7, firstPerson: false };
+  const baseNear = camera.near;
   let dragging = false, lastX = 0, lastY = 0, enabled = true;
   const target = new THREE.Vector3();
 
@@ -15,12 +19,14 @@ export function createThirdPersonCamera(camera, dom) {
   const onMove = (e) => {
     if (!dragging) return;
     state.yaw -= (e.clientX - lastX) * 0.005;
-    state.pitch = THREE.MathUtils.clamp(state.pitch + (e.clientY - lastY) * 0.004, -0.6, 1.35);
+    state.pitch = state.firstPerson
+      ? THREE.MathUtils.clamp(state.pitch + (e.clientY - lastY) * 0.004, -1.45, 1.45)
+      : THREE.MathUtils.clamp(state.pitch + (e.clientY - lastY) * 0.004, -0.6, 1.35);
     lastX = e.clientX; lastY = e.clientY;
   };
   const onUp = () => { dragging = false; };
   const onWheel = (e) => {
-    if (!enabled) return;
+    if (!enabled || state.firstPerson) return;
     e.preventDefault();
     state.dist = THREE.MathUtils.clamp(state.dist * Math.exp(e.deltaY * 0.001), state.minDist, state.maxDist);
   };
@@ -35,12 +41,26 @@ export function createThirdPersonCamera(camera, dom) {
   return {
     state,
     get yaw() { return state.yaw; },
+    get firstPerson() { return state.firstPerson; },
     setEnabled(v) { enabled = v; dragging = false; },
+    /** 第一人称：镜头放到眼睛高度，近裁剪面调小以免贴墙时穿帮 */
+    setFirstPerson(v) {
+      state.firstPerson = v;
+      state.pitch = v ? 0 : 0.35;
+      camera.near = v ? Math.min(baseNear, 0.1) : baseNear;
+      camera.updateProjectionMatrix();
+    },
     /** 每帧：focus = 角色脚底位置 */
     update(dt, focus, world) {
-      target.set(focus.x, focus.y + 1.55, focus.z);
       // 镜头在角色身后：方向 = (sin yaw, ·, cos yaw) 的反方向
       dir.set(Math.sin(state.yaw) * Math.cos(state.pitch), Math.sin(state.pitch), Math.cos(state.yaw) * Math.cos(state.pitch));
+      if (state.firstPerson) {
+        camera.position.set(focus.x, focus.y + EYE, focus.z);
+        target.copy(camera.position).sub(dir);
+        camera.lookAt(target);
+        return;
+      }
+      target.set(focus.x, focus.y + 1.55, focus.z);
       let want = state.dist;
       if (world) {
         const hit = raycastVoxels(world, target, dir, state.dist + 0.5);

@@ -1,4 +1,4 @@
-// 原创默认皮肤（程序绘制，64×64）：穿校服的学生、运动服学生、白衬衫学生。
+// 原创默认皮肤（程序绘制，64×64）：校服、运动服、白衬衫、实验白大褂、连帽卫衣、海军领（细手臂）。
 import { boxFaces } from './skinLayout.js';
 import { mulberry32 } from '../../engine/rng.js';
 
@@ -92,13 +92,69 @@ const BUILDERS = {
     });
     for (const uv of [[40, 16], [32, 48]]) c.part(uv, [4, 12, 4], (f, x, y) => (y >= 5 ? skin : shirt));
     for (const uv of [[0, 16], [16, 48]]) c.part(uv, [4, 12, 4], (f, x, y) => (y >= 10 ? shoe : pants));
+  },
+  /** 实验室白大褂 + 护目镜 */
+  lab(c) {
+    const skin = hex('#e3b08f'), coat = hex('#f7f7f4'), seam = hex('#d6d8d4'), inner = hex('#4f7d8c'), pants = hex('#33363d'), shoe = hex('#222428');
+    paintHead(c, { skin, hair: hex('#3b2a1e'), eyes: hex('#2b2b2b'), glasses: hex('#7fb7c9') });
+    c.part([16, 16], [8, 12, 4], (f, x, y) => {
+      if (f === FACE.front) {
+        if ((x === 3 || x === 4) && y < 4) return inner;           // 里面的 T 恤
+        if (x === 3 || x === 4) return seam;                       // 门襟
+        if (y === 3 && x === 1) return hex('#3a6fd8');             // 胸袋里的笔
+        if (y === 3 && x === 6) return seam;
+      }
+      return coat;
+    });
+    for (const uv of [[40, 16], [32, 48]]) c.part(uv, [4, 12, 4], (f, x, y) => (y >= 11 ? skin : y === 10 ? seam : coat));
+    for (const uv of [[0, 16], [16, 48]]) c.part(uv, [4, 12, 4], (f, x, y) => (y >= 10 ? shoe : y < 3 ? coat : pants));
+  },
+  /** 灰色连帽卫衣 + 耳机 */
+  hoodie(c) {
+    const skin = hex('#c98f6c'), grey = hex('#8a8f98'), dark = hex('#6c717a'), jeans = hex('#3d5a80'), shoe = hex('#f0f0f0'), phone = hex('#e0475b');
+    paintHead(c, { skin, hair: hex('#14110f'), eyes: hex('#2b2b2b') });
+    // 外层：头戴式耳机（头顶横梁 + 两侧耳罩）
+    c.part([32, 0], [8, 8, 8], (f, x, y) => {
+      if (f === FACE.top && (x === 3 || x === 4)) return phone;
+      if ((f === FACE.px || f === FACE.nx) && ((y < 4 && x >= 3 && x <= 4) || (y >= 3 && y <= 5 && x >= 2 && x <= 5))) return phone;
+      return null;
+    }, 0);
+    c.part([16, 16], [8, 12, 4], (f, x, y) => {
+      if (f === FACE.front && y >= 6 && y <= 9 && x >= 1 && x <= 6) return dark;   // 袋鼠兜
+      if (f === FACE.front && y < 3 && (x === 2 || x === 5)) return hex('#e9e9e9'); // 抽绳
+      if (f === FACE.back && y < 3) return dark;                                    // 帽子
+      if (y === 11) return dark;
+      return grey;
+    });
+    for (const uv of [[40, 16], [32, 48]]) c.part(uv, [4, 12, 4], (f, x, y) => (y >= 11 ? skin : y === 10 ? dark : grey));
+    for (const uv of [[0, 16], [16, 48]]) c.part(uv, [4, 12, 4], (f, x, y) => (y >= 10 ? shoe : jeans));
+  },
+  /** 海军领上衣 + 短发（细手臂模型） */
+  sailor(c) {
+    const skin = hex('#f2cdb0'), white = hex('#f5f6f8'), navy = hex('#1f3a68'), stripe = hex('#f5f6f8'), red = hex('#d0483c'), skirt = hex('#1f3a68'), sock = hex('#f0f0f0'), shoe = hex('#3a2a22');
+    paintHead(c, { skin, hair: hex('#2b1d16'), eyes: hex('#3a2a20'), ponytail: true });
+    c.part([16, 16], [8, 12, 4], (f, x, y) => {
+      if (f === FACE.front) {
+        if (y < 4 && Math.abs(x - 3.5) + y < 4.5) return navy;     // V 字海军领
+        if (y === 4 && (x === 3 || x === 4)) return red;           // 领结
+        if (y >= 8) return skirt;
+        return white;
+      }
+      if (f === FACE.back && y < 4) return y === 3 ? stripe : navy; // 背后方形领
+      return y >= 8 ? skirt : white;
+    });
+    for (const uv of [[40, 16], [32, 48]]) c.part(uv, [3, 12, 4], (f, x, y) => (y >= 5 ? skin : y === 4 ? navy : white));
+    for (const uv of [[0, 16], [16, 48]]) c.part(uv, [4, 12, 4], (f, x, y) => (y >= 10 ? shoe : y >= 5 ? sock : skin));
   }
 };
 
 export const DEFAULT_SKINS = [
   { id: 'default-uniform', name: '校服学生', slim: false, paint: 'uniform' },
   { id: 'default-track', name: '运动服学生', slim: false, paint: 'track' },
-  { id: 'default-shirt', name: '白衬衫学生', slim: false, paint: 'shirt' }
+  { id: 'default-shirt', name: '白衬衫学生', slim: false, paint: 'shirt' },
+  { id: 'default-lab', name: '实验室研究生', slim: false, paint: 'lab' },
+  { id: 'default-hoodie', name: '卫衣学生', slim: false, paint: 'hoodie' },
+  { id: 'default-sailor', name: '海军领学生', slim: true, paint: 'sailor' }
 ];
 
 /** @returns {Uint8ClampedArray} 64×64 RGBA */

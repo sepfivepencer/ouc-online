@@ -32,9 +32,10 @@ describe('skin layout', () => {
 });
 
 describe('default skins', () => {
-  it.each(DEFAULT_SKINS.map((s) => s.paint))('%s covers every base-layer face', (kind) => {
+  it.each(DEFAULT_SKINS.map((s) => [s.paint, s.slim]))('%s covers every base-layer face', (kind, slim) => {
     const px = paintDefaultSkin(kind);
-    for (const p of partsFor(false)) {
+    expect(detectSlim(px), `${kind} slim`).toBe(slim);
+    for (const p of partsFor(slim)) {
       for (const [x0, y0, x1, y1] of boxFaces(p.uv, p.size)) {
         const x = Math.min(x0, x1), y = Math.min(y0, y1);
         expect(px[(y * 64 + x) * 4 + 3], `${kind} ${p.name}`).toBe(255);

@@ -1,0 +1,125 @@
+import { describe, it, expect } from 'vitest';
+import { createProjection } from '../src/data/projection.js';
+import { parseCandidates } from '../src/data/nominatim.js';
+import { resolveBounds, buildQuery, areaIdFor } from '../src/data/overpass.js';
+import { osmToCampus, estimateLevels, classifyBuilding, parseLength } from '../src/data/osmToCampus.js';
+import { stitchRings, polygonArea } from '../src/data/geometry.js';
+import { validateCampus } from '../src/data/validateCampus.js';
+
+const origin = { lat: 40.0, lon: 116.32 };
+const proj = createProjection(origin);
+// 以原点为中心、边长 d 米的正方形（经纬度），用来造 Overpass 测试数据
+const square = (cx, cz, d) => {
+  const h = d / 2;
+  const pts = [[cx - h, cz - h], [cx + h, cz - h], [cx + h, cz + h], [cx - h, cz + h], [cx - h, cz - h]];
+  return pts.map(([x, z]) => proj.toLatLon(x, z));
+};
+
+describe('projection', () => {
+  it('round-trips lat/lon and points north to -z', () => {
+    const p = proj.toLocal(40.001, 116.321);
+    expect(p[0]).toBeGreaterThan(80);
+    expect(p[1]).toBeLessThan(-100);
+    const back = proj.toLatLon(...p);
+    expect(back.lat).toBeCloseTo(40.001, 9);
+    expect(back.lon).toBeCloseTo(116.321, 9);
+  });
+});
+
+describe('nominatim', () => {
+  it('parses candidates and puts schools first', () => {
+    const list = parseCandidates([
+      { osm_type: 'node', osm_id: 1, lat: '1', lon: '2', type: 'cafe', name: 'X 咖啡', display_name: 'X 咖啡, 城', address: { city: '城', country: '国' }, boundingbox: ['0', '1', '0', '1'] },
+      { osm_type: 'relation', osm_id: 7, lat: '40', lon: '116', type: 'university', name: 'Y 大学', display_name: 'Y 大学', address: { town: '镇', country: '国' }, boundingbox: ['39', '41', '115', '117'] }
+    ]);
+    expect(list[0]).toMatchObject({ id: 'r7', name: 'Y 大学', city: '镇', country: '国', isSchool: true });
+    expect(list[1].id).toBe('n1');
+  });
+});
+
+describe('overpass', () => {
+  it('clamps oversized areas around the centre', () => {
+    const b = resolveBounds({ lat: 40, lon: 116, bbox: { south: 39.9, north: 40.1, west: 115.9, east: 116.1 } }, 3000);
+    expect(b.clamped).toBe(true);
+    const r = resolveBounds({ lat: 40, lon: 116, bbox: { south: 39.995, north: 40.005, west: 115.995, east: 116.005 } }, 3000);
+    expect(r.clamped).toBe(false);
+  });
+  it('builds area queries for relations and bbox queries otherwise', () => {
+    expect(areaIdFor({ type: 'relation', id: 5 })).toBe(3600000005);
+    expect(areaIdFor({ type: 'node', id: 5 })).toBe(null);
+    const q = buildQuery({ areaId: 3600000005, bbox: { south: 1, west: 2, north: 3, east: 4 } });
+    expect(q).toContain('area(3600000005)->.campus');
+    expect(q).toContain('node["natural"="tree"]');
+    expect(q).toContain('out geom');
+  });
+});
+
+describe('levels and classification', () => {
+  it('prefers building:levels, then height, then estimates', () => {
+    expect(estimateLevels({ 'building:levels': '7' }, 100)).toEqual({ levels: 7, estimated: false });
+    expect(estimateLevels({ height: '21 m' }, 100)).toEqual({ levels: 6, estimated: false });
+    expect(estimateLevels({ building: 'shed' }, 5000).levels).toBe(1);
+    expect(estimateLevels({}, 3000).estimated).toBe(true);
+    expect(estimateLevels({}, 100, 'dormitory').levels).toBeGreaterThanOrEqual(6);
+  });
+  it('classifies by tags and names', () => {
+    expect(classifyBuilding({ building: 'yes', name: '老图书馆' })).toBe('library');
+    expect(classifyBuilding({ building: 'dormitory' })).toBe('dormitory');
+    expect(classifyBuilding({ building: 'yes', name: '综合体育馆' })).toBe('sports');
+    expect(classifyBuilding({ building: 'university' })).toBe('teaching');
+    expect(parseLength('40 ft')).toBeCloseTo(12.19, 1);
+  });
+});
+
+describe('geometry', () => {
+  it('stitches split multipolygon ways into one ring', () => {
+    const rings = stitchRings([[[0, 0], [10, 0], [10, 10]], [[0, 0], [0, 10], [10, 10]]]);
+    expect(rings).toHaveLength(1);
+    expect(polygonArea(rings[0])).toBeCloseTo(100);
+  });
+});
+
+describe('osmToCampus', () => {
+  const raw = {
+    elements: [
+      { type: 'way', id: 1, tags: { building: 'university', name: '主楼', 'building:levels': '5', 'roof:shape': 'hipped' }, geometry: square(0, 0, 40) },
+      { type: 'way', id: 2, tags: { building: 'yes' }, geometry: square(100, 50, 20) },
+      { type: 'way', id: 3, tags: { highway: 'footway' }, geometry: [proj.toLatLon(-50, 0), proj.toLatLon(50, 0)] },
+      { type: 'way', id: 4, tags: { leisure: 'pitch', sport: 'soccer' }, geometry: square(-100, -100, 60) },
+      { type: 'way', id: 5, tags: { natural: 'water' }, geometry: square(150, -150, 30) },
+      { type: 'node', id: 6, tags: { natural: 'tree' }, ...proj.toLatLon(10, 30) },
+      { type: 'node', id: 7, tags: { natural: 'tree' }, ...proj.toLatLon(9000, 9000) },
+      {
+        type: 'relation', id: 8, tags: { building: 'yes', name: '回字楼' },
+        members: [
+          { type: 'way', role: 'outer', geometry: square(-150, 150, 50) },
+          { type: 'way', role: 'inner', geometry: square(-150, 150, 20) }
+        ]
+      }
+    ]
+  };
+  const bbox = { south: proj.toLatLon(0, 300).lat, north: proj.toLatLon(0, -300).lat, west: proj.toLatLon(-300, 0).lon, east: proj.toLatLon(300, 0).lon };
+  const campus = osmToCampus(raw, { id: 'test-u', name: '测试大学', ...origin, osm: { type: 'relation', id: 9 } }, { bbox });
+
+  it('produces a schema-valid campus', () => {
+    const v = validateCampus(campus);
+    expect(v.errors).toEqual([]);
+    expect(v.ok).toBe(true);
+  });
+  it('projects buildings into metres', () => {
+    const main = campus.buildings.find((b) => b.name === '主楼');
+    expect(main).toMatchObject({ kind: 'teaching', levels: 5, levelsEstimated: false, roofShape: 'hipped', height: 17.5 });
+    expect(polygonArea(main.footprint)).toBeCloseTo(1600, -1);
+    expect(campus.buildings.find((b) => b.osmId === 'way/2').levelsEstimated).toBe(true);
+    expect(campus.buildings.find((b) => b.name === '回字楼').holes).toHaveLength(1);
+  });
+  it('keeps roads, areas and in-bounds trees only', () => {
+    expect(campus.roads).toHaveLength(1);
+    expect(campus.roads[0]).toMatchObject({ kind: 'path', width: 2 });
+    expect(campus.areas.map((a) => a.kind).sort()).toEqual(['pitch', 'water']);
+    expect(campus.trees).toHaveLength(1);
+  });
+  it('rejects invalid data', () => {
+    expect(validateCampus({ ...campus, buildings: [{ id: 'x' }] }).ok).toBe(false);
+  });
+});

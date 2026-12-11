@@ -1,0 +1,51 @@
+// 浏览器本地缓存（IndexedDB）：校园数据、最近访问，后面皮肤也存这里。
+const DB_NAME = 'ouc-online';
+const DB_VERSION = 1;
+export const STORES = ['campus', 'meta', 'skins'];
+
+let dbPromise = null;
+
+function openDb() {
+  if (dbPromise) return dbPromise;
+  dbPromise = new Promise((resolve, reject) => {
+    if (typeof indexedDB === 'undefined') return reject(new Error('当前环境没有 IndexedDB'));
+    const req = indexedDB.open(DB_NAME, DB_VERSION);
+    req.onupgradeneeded = () => {
+      for (const s of STORES) if (!req.result.objectStoreNames.contains(s)) req.result.createObjectStore(s);
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+  return dbPromise;
+}
+
+function tx(store, mode, fn) {
+  return openDb().then((db) => new Promise((resolve, reject) => {
+    const t = db.transaction(store, mode);
+    const req = fn(t.objectStore(store));
+    t.oncomplete = () => resolve(req?.result);
+    t.onerror = () => reject(t.error);
+    t.onabort = () => reject(t.error);
+  }));
+}
+
+export const idbGet = (store, key) => tx(store, 'readonly', (s) => s.get(key));
+export const idbSet = (store, key, value) => tx(store, 'readwrite', (s) => s.put(value, key));
+export const idbDelete = (store, key) => tx(store, 'readwrite', (s) => s.delete(key));
+export const idbKeys = (store) => tx(store, 'readonly', (s) => s.getAllKeys());
+
+// ---- 校园 ----
+export const getCachedCampus = (id) => idbGet('campus', id).catch(() => null);
+export const putCachedCampus = (campus) => idbSet('campus', campus.id, campus);
+
+// ---- 最近访问（最多 8 条） ----
+export async function getRecent() {
+  return (await idbGet('meta', 'recent').catch(() => null)) || [];
+}
+
+export async function pushRecent(entry) {
+  const list = (await getRecent()).filter((e) => e.id !== entry.id);
+  list.unshift({ id: entry.id, name: entry.name, city: entry.city || '', country: entry.country || '', at: Date.now() });
+  await idbSet('meta', 'recent', list.slice(0, 8));
+  return list;
+}

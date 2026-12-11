@@ -68,10 +68,25 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); 
 
 .busy {
   position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 20;
-  display: flex; gap: 12px; align-items: center; background: var(--panel); border: 3px solid #2b2620;
-  border-radius: 6px; padding: 14px 18px; box-shadow: 0 6px 0 rgba(0,0,0,.25); font-size: 14px;
+  width: min(380px, calc(100vw - 32px)); display: grid; gap: 10px; background: var(--panel); border: 3px solid #2b2620;
+  border-radius: 6px; padding: 14px 16px; box-shadow: 0 6px 0 rgba(0,0,0,.25); font-size: 14px;
 }
-.spinner { width: 16px; height: 16px; background: var(--accent); animation: spin 0.9s steps(4) infinite; }
+.busy-head { display: flex; gap: 10px; align-items: center; min-height: 28px; }
+.busy-title { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.busy-cancel {
+  flex: none; width: 28px; height: 28px; padding: 0; font: inherit; font-size: 20px; line-height: 1; cursor: pointer;
+  border: 2px solid #2b2620; border-radius: 4px; background: #fff; color: var(--ink); box-shadow: 0 2px 0 rgba(0,0,0,.18);
+}
+.busy-cancel:hover { background: #b0543c; color: #fff; }
+.busy-cancel:active { transform: translateY(2px); box-shadow: none; }
+.progress { position: relative; height: 12px; overflow: hidden; background: #fff; border: 2px solid #2b2620; border-radius: 3px; }
+.progress-fill { height: 100%; width: 0; background: var(--accent); transition: width .25s steps(4, end); }
+.progress.indeterminate .progress-fill { width: 30%; animation: indeterminate 1.2s steps(12) infinite; transition: none; }
+@keyframes indeterminate { from { transform: translateX(-100%); } to { transform: translateX(340%); } }
+.busy-foot { display: flex; gap: 10px; justify-content: space-between; font-size: 12px; color: var(--muted); }
+#busy-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#busy-pct { flex: none; font-variant-numeric: tabular-nums; }
+.spinner { flex: none; width: 16px; height: 16px; background: var(--accent); animation: spin 0.9s steps(4) infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 .toast {
   position: fixed; left: 50%; bottom: 44px; transform: translateX(-50%); z-index: 30; max-width: min(560px, 90vw);

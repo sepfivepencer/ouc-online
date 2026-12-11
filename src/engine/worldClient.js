@@ -1,22 +1,26 @@
 // 主线程这一侧：启动 Worker 生成世界，逐个接收区块网格。
 import { World } from './world.js';
+import { abortError } from '../data/progress.js';
 
 let seq = 0;
 
 /**
  * @param {{campus:object, landmarks:Array<{entry:object, buffer:ArrayBuffer}>, config?:object,
- *          onChunk:(msg:object)=>void, onProgress?:(m:string)=>void}} opts
- * @returns {{promise: Promise<object>, cancel: () => void}}
+ *          onChunk:(msg:object)=>void, onProgress?:(text:string, fraction?:number)=>void}} opts
+ *   onProgress 的 fraction 是 0~1（体素化约占 30%，网格 70%）
+ * @returns {{promise: Promise<object>, cancel: () => void}} cancel 会结束 Worker，promise 以 AbortError 拒绝
  */
 export function generateWorld({ campus, landmarks, config, onChunk, onProgress }) {
   const worker = new Worker(new URL('./worldWorker.js', import.meta.url), { type: 'module' });
   const id = ++seq;
   const world = new World(config?.chunkSize ?? 32);
+  let rejectJob = null;
   const promise = new Promise((resolve, reject) => {
+    rejectJob = reject;
     worker.onmessage = (e) => {
       const m = e.data;
       if (m.id !== id) return;
-      if (m.type === 'progress') onProgress?.(m.message);
+      if (m.type === 'progress') onProgress?.(m.message, m.fraction);
       else if (m.type === 'chunk') {
         const c = world.chunkAt(m.cx, m.cz, true);
         c.height = m.height; c.data = m.data;
@@ -28,5 +32,8 @@ export function generateWorld({ campus, landmarks, config, onChunk, onProgress }
   });
   // landmarks 的 ArrayBuffer 复制给 Worker（保留主线程一份以便重新生成）
   worker.postMessage({ type: 'build', id, campus, landmarks, config });
-  return { promise, cancel: () => worker.terminate() };
+  return {
+    promise,
+    cancel: () => { worker.terminate(); rejectJob(abortError()); }
+  };
 }

@@ -83,15 +83,25 @@ node scripts/fetch-school.mjs <id> "<学校名称>"        # 例如：node scrip
 
 然后在 `src/data/builtinSchools.js` 的 `BUILTIN_SCHOOLS` 里加一行。默认最大范围 3 km × 3 km，超出时以中心裁剪（`--max-extent` 可调）。Overpass 访问受限的环境可以用 `--query-only` 先生成查询，在别处下载后用 `--raw <文件>` 离线转换。
 
-## 添加地标
+## 开发者须知：添加地标
 
-完整规范见 [docs/landmark-spec.md](docs/landmark-spec.md)。简要步骤：
+自己做的模型按规范放进去就会自动生效，不用改代码。完整规范见 [docs/landmark-spec.md](docs/landmark-spec.md)。
+
+**步骤**
 
 1. 用 MagicaVoxel 打开 `data/landmarks/template.vox`（调色板已设好）。1 体素 = 1 米，正门朝 -Y，最底层 z=0 是地面层。辅助模型 `_guide` 标出了原点和正门方向，保存前可以删掉或保留（加载时会忽略）。
 2. 保存为 `data/landmarks/<学校id>/<地标id>.vox`（≤ 1 MB，单个模型 ≤ 256³，大建筑可拆成多个模型拼接）。
-3. 打开这所学校，按 **F3**，点击要替换的建筑，点「复制为地标配置」。
-4. 把复制的记录粘贴进 `data/landmarks/<学校id>/manifest.json` 的 `landmarks` 数组，改好 `file`，必要时调整 `heading`（正门不朝南时加 90/180/270）和 `offset`。
-5. 刷新页面。地标占地覆盖超过 30% 的自动生成建筑会被清除；F3 里能看到对齐框和被清除的建筑，控制台会提示不符合规范的地方。
+3. 打开这所学校，按 **F3**，点击要替换的建筑，可以看到它的中心经纬度和朝向；点「复制为地标配置」，得到一条 manifest 记录。
+4. 把这条记录粘贴进同一个文件夹的 `manifest.json` 的 `landmarks` 数组，改好 `file`，必要时调整 `heading`（正门不朝南时加 90/180/270）和 `offset`。
+5. 在 `manifest.json` 顶层写上学校的 OSM 编号，例如 `"osm": "relation/7469216"`。**在线搜索打开的学校 id 是 OSM 编号（如 `r7469216`），不是文件夹名，只有写了 `osm` 才能对上。**
+6. 刷新页面检查：F3 里能看到地标的对齐框（青色）、锚点（黄色）和被清除的建筑（红色），控制台会提示不符合规范的地方。
+
+**程序怎么处理**
+
+- **定位**：先按 OSM 数据生成体素世界，再读 manifest，用和 OSM 相同的投影（学校中心为原点）把锚点经纬度换算成世界坐标，加上 `offset`，按 `heading` 旋转模型。`heading` 是从正北顺时针的角度（模型 +Y 指向的方位），0 = 正门朝南。
+- **清场覆盖**：自动生成的建筑里，占地被地标覆盖超过 30% 的整栋删除，再写入地标的方块。阈值可以在每条记录里用 `clearOverlap` 调（0–1）。
+- **风格一致**：地标和自动生成的建筑共用同一套调色板、材质和光照。
+- **按需加载**：只有打开这所学校时才会下载它的地标文件。
 
 示例：清华大学大礼堂和前面的草坪（`data/landmarks/tsinghua/`），可以用 `npm run landmarks` 重新生成。
 

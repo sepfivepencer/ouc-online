@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { createProjection } from '../src/data/projection.js';
-import { parseCandidates } from '../src/data/nominatim.js';
-import { resolveBounds, buildQuery, areaIdFor } from '../src/data/overpass.js';
+import { parseCandidates, rankCandidates } from '../src/data/nominatim.js';
+import { resolveBounds, buildQuery, areaIdFor, fetchOverpass, OVERPASS_ENDPOINTS, baseName, pickCampusBoundary } from '../src/data/overpass.js';
 import { osmToCampus, estimateLevels, classifyBuilding, parseLength } from '../src/data/osmToCampus.js';
 import { stitchRings, polygonArea } from '../src/data/geometry.js';
 import { validateCampus } from '../src/data/validateCampus.js';
@@ -140,5 +140,56 @@ describe('minAreaRect', () => {
     const r = minAreaRect(pts);
     expect(r.angle).toBeCloseTo(30);
     expect(r.width).toBeCloseTo(40);
+  });
+});
+
+describe('online import robustness', () => {
+  const mk = (over) => ({ id: over.id, name: over.name, city: '', country: '', displayName: over.name, lat: 0, lon: 0,
+    bbox: { south: 0, north: 0, west: 0, east: 0 }, osm: { type: over.type, id: 1 }, kind: over.kind, isSchool: over.isSchool });
+
+  it('ranks matching campus polygons above transit stops', () => {
+    const list = [
+      mk({ id: 'n1', name: '重庆大学', type: 'node', kind: 'bus_stop', isSchool: false }),
+      mk({ id: 'w2', name: '某某学院', type: 'way', kind: 'college', isSchool: true }),
+      mk({ id: 'r3', name: '重庆大学（A区）', type: 'relation', kind: 'university', isSchool: true }),
+      mk({ id: 'r3', name: '重庆大学（A区）', type: 'relation', kind: 'university', isSchool: true })
+    ];
+    const r = rankCandidates(list, '重庆大学');
+    expect(r.map((c) => c.id)).toEqual(['r3', 'w2', 'n1']);
+  });
+
+  it('strips campus and stop suffixes from names', () => {
+    expect(baseName('重庆大学站')).toBe('重庆大学');
+    expect(baseName('中国海洋大学(崂山校区)')).toBe('中国海洋大学');
+    expect(baseName('兰州大学公交站')).toBe('兰州大学');
+  });
+
+  it('picks the nearby campus boundary whose name matches', () => {
+    const school = { name: '重庆大学站', lat: 29.57, lon: 106.47 };
+    const el = (id, name, lat, lon) => ({ type: 'way', id, tags: { name }, bounds: { minlat: lat - 0.003, maxlat: lat + 0.003, minlon: lon - 0.003, maxlon: lon + 0.003 } });
+    const hit = pickCampusBoundary([el(1, '四川美术学院', 29.5701, 106.4701), el(2, '重庆大学A区', 29.575, 106.468)], school);
+    expect(hit.osm).toEqual({ type: 'way', id: 2 });
+    expect(pickCampusBoundary([el(3, '别的学校', 29.6, 106.5)], school)).toBeNull();
+  });
+
+  it('falls back to the next Overpass server on errors', async () => {
+    const seen = [];
+    const fetchImpl = async (url) => {
+      seen.push(new URL(url).host);
+      if (seen.length === 1) return new Response('busy', { status: 504 });
+      if (seen.length === 2) return new Response('<html>runtime error</html>', { status: 200 });
+      return new Response(JSON.stringify({ elements: [{ type: 'node', id: 1 }] }), { status: 200 });
+    };
+    const retries = [];
+    const raw = await fetchOverpass('[out:json];', { fetchImpl, onRetry: (m) => retries.push(m) });
+    expect(raw.elements).toHaveLength(1);
+    expect(seen).toEqual(OVERPASS_ENDPOINTS.map((u) => new URL(u).host));
+    expect(retries).toHaveLength(2);
+  });
+
+  it('reports every server when all fail', async () => {
+    const fetchImpl = async () => { throw new Error('network down'); };
+    await expect(fetchOverpass('x', { fetchImpl, endpoints: ['https://a.example/api', 'https://b.example/api'] }))
+      .rejects.toThrow(/a\.example.*\n.*b\.example/);
   });
 });

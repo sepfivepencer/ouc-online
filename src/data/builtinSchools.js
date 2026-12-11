@@ -4,8 +4,7 @@ const files = import.meta.glob('/data/schools/*/campus.json', { query: '?url', i
 
 export const BUILTIN_SCHOOLS = [
   { id: 'tsinghua', name: '清华大学', city: '北京', country: '中国' },
-  { id: 'ouc-west', name: '中国海洋大学 西海岸校区', city: '青岛', country: '中国' },
-  { id: 'pku', name: '北京大学', city: '北京', country: '中国' }
+  { id: 'ouc-west', name: '中国海洋大学 西海岸校区', city: '青岛', country: '中国' }
 ].filter((s) => files[`/data/schools/${s.id}/campus.json`]);
 
 export async function loadBuiltinCampus(id) {

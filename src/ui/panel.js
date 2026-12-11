@@ -52,7 +52,6 @@ export function createPanel(buildings, { onSelect, onClose, onEnterLibrary, onCa
         : '');
     $('btn-enter-lib')?.addEventListener('click', () => onEnterLibrary(b));
 
-    $('btn-place').setAttribute('href', `#/place/${b.id}`);
 
     if (b.img) {
       cardImg.src = b.img;

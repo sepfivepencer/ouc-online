@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#071324" />
-  <meta name="description" content="中国海洋大学西海岸校区学生社区：3D 校园导览、社区帖子、校园活动日历。" />
+  <meta name="description" content="体素风格的 3D 校园游览。" />
   <!-- 加载层的样式内联在这里，保证脚本和样式表下载完成前就能显示 -->
   <style>
     html, body { margin: 0; height: 100%; background: #071324; }
@@ -50,17 +50,9 @@
       <div class="brand-badge">OUC · 3D</div>
       <div>
         <h1>中国海洋大学 · 西海岸校区</h1>
-        <p>西海岸校区学生社区 · 3D 校园导览</p>
+        <p>3D 校园导览</p>
       </div>
     </div>
-    <!-- 右上角：社区功能 -->
-    <nav class="header-actions community-nav" aria-label="社区">
-      <a class="btn" href="#/community" title="校园社区">💬<span class="label">社区</span></a>
-      <a class="btn" href="#/events" title="校园活动">📅<span class="label">活动</span></a>
-      <a class="btn" href="#/game" title="小游戏：赶海拾贝">🐚<span class="label">小游戏</span></a>
-      <a class="btn" id="btn-me" href="#/me" title="个人中心 / 登录">👤<span class="label">登录</span></a>
-      <a class="btn icon" href="#/settings" title="设置">⚙️</a>
-    </nav>
   </header>
 
   <!-- 右下角：3D 视图工具 -->
@@ -94,7 +86,6 @@
     <p id="card-desc"></p>
     <div id="card-meta" class="card-meta"></div>
     <div class="card-actions">
-      <a id="btn-place" class="btn active" href="#/place/">💬 帖子与活动</a>
       <button id="btn-share" class="btn" title="复制直达这栋建筑的链接">🔗 复制链接</button>
     </div>
     <img id="card-img" class="card-img hidden" alt="建筑实景图" />
@@ -102,7 +93,6 @@
 
   <!-- 底部操作提示 -->
   <footer class="hud-footer">
-    <span class="online" id="online">🟢 在线 -</span>
     <span class="hint-desktop">左键拖拽：旋转视角</span>
     <span class="hint-desktop">右键拖拽：平移校园</span>
     <span class="hint-desktop">滚轮：缩放</span>
@@ -111,21 +101,6 @@
     <span class="hint-touch">双指：缩放 / 平移</span>
     <span class="hint-touch">轻点建筑：查看详情</span>
   </footer>
-
-  <!-- 社区面板（社区 / 活动 / 小游戏 / 个人 / 设置） -->
-  <div id="panel-wrap" class="hidden">
-    <div class="panel-backdrop" data-close></div>
-    <section class="panel" role="dialog" aria-labelledby="panel-title">
-      <header class="panel-head">
-        <button class="icon-btn" id="panel-back" title="返回">←</button>
-        <h2 id="panel-title"></h2>
-        <button class="icon-btn" data-close title="关闭">✕</button>
-      </header>
-      <div class="panel-body" id="panel-body"></div>
-    </section>
-  </div>
-
-  <div id="toast" class="toast hidden"></div>
 
   <script type="module" src="/src/main.js"></script>
 </body>

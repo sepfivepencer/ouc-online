@@ -1,7 +1,6 @@
 // 入口：带进度地依次组装舞台、环境、建筑、界面与交互。
 import * as THREE from 'three';
 import './styles/style.css';
-import './styles/community.css';
 import { BUILDINGS } from './data/campusData.js';
 import { createStage, HOME_VIEW, homeCameraPosition } from './core/stage.js';
 import { createCameraFlight } from './core/cameraFlight.js';
@@ -12,7 +11,6 @@ import { buildCampus } from './buildings/index.js';
 import { createLoadingOverlay } from './ui/loading.js';
 import { createPanel } from './ui/panel.js';
 import { setupToolbar } from './ui/toolbar.js';
-import { startCommunity } from './community/index.js';
 
 async function init() {
   const loading = createLoadingOverlay(5);
@@ -76,13 +74,6 @@ async function init() {
   if (target) focusBuilding(target);
   else if (readBuildingId()) writeBuildingId(null);
 
-  // 右上角社区功能：地点即 3D 建筑，“传送”即飞到该建筑
-  startCommunity({
-    places: BUILDINGS,
-    teleport: (id) => { const b = BUILDINGS.find((x) => x.id === id); if (b) focusBuilding(b); },
-    setMarkers: campus.setMarkers,
-    getPos: () => ({ x: Math.round(controls.target.x), y: Math.round(controls.target.z) })
-  });
 }
 
 init().catch((err) => {

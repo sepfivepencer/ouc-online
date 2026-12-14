@@ -113,9 +113,9 @@ node scripts/fetch-school.mjs <id> "<学校名称>"        # 例如：node scrip
 
 ### GitHub Pages
 
-在线地址：https://sepfivepencer.github.io/ouc-online/
+在线地址：https://gtaschool.tech
 
-`.github/workflows/pages.yml` 在每次推送到 `main` 时自动测试、构建并发布（构建时 `BASE_PATH=/ouc-online/`）。第一次使用需要在仓库 Settings → Pages 里把 Source 设为 **GitHub Actions**。
+`.github/workflows/pages.yml` 在每次推送到 `main` 时自动测试、构建并发布（自定义域名在根路径，构建时 `BASE_PATH=/`；`public/CNAME` 写着域名）。第一次使用需要在仓库 Settings → Pages 里把 Source 设为 **GitHub Actions**，并在 Custom domain 填 `gtaschool.tech`、勾选 Enforce HTTPS。DNS 里给 `gtaschool.tech` 配置指向 GitHub Pages 的记录（根域名用 A/ALIAS 记录，见 GitHub 文档）。
 
 ### Cloudflare Pages
 

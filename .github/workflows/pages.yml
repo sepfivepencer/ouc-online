@@ -27,7 +27,8 @@ jobs:
       - run: npm test
       - run: npm run build
         env:
-          BASE_PATH: /${{ github.event.repository.name }}/
+          # 自定义域名 gtaschool.tech 部署在根路径
+          BASE_PATH: /
           # 共享缓存 Worker 的地址（仓库 Settings → Variables 里的 CACHE_URL）；没设就直接连 Overpass
           VITE_CACHE_URL: ${{ vars.CACHE_URL }}
       - uses: actions/configure-pages@v5

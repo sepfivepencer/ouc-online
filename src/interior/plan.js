@@ -242,11 +242,11 @@ function dilate(src, W, D, r) {
   const pass = (a, step, len, count, stride) => {
     const out = new Uint8Array(a.length);
     for (let c = 0; c < count; c++) {
-      let last = -1e9, next = -1e9;
+      let next = -1e9;
       for (let i = 0; i < len + r; i++) { // 每格看前后 r 格内有没有 1
         if (i < len && a[c * stride + i * step]) next = i;
         const j = i - r;
-        if (j >= 0) { last = next; if (last >= j - r) out[c * stride + j * step] = 1; }
+        if (j >= 0 && next >= j - r) out[c * stride + j * step] = 1;
       }
     }
     return out;

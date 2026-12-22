@@ -10,7 +10,6 @@ import { createCampusSearch } from './campusSearch.js';
 import { takeScreenshot } from './screenshot.js';
 import { openAvatarEditor } from './avatarEditor.js';
 import { loadAvatar } from './character/avatar.js';
-import { standHeight, collides } from '../engine/physics.js';
 import { isSolid } from '../engine/palette.js';
 import { raycastVoxels } from '../engine/raycast.js';
 import { createInterior } from '../interior/interior.js';

@@ -31,6 +31,9 @@ import { dayOfYear, localHours, guessUtcOffset } from '../weather/solar.js';
 import { isMobile } from './device.js';
 import { DESKTOP, MOBILE, LEVELS, createGovernor } from './quality.js';
 
+/** 开发时才打印，线上不打印 */
+const log = import.meta.env.DEV ? console.info : () => {};
+
 /** @param {{style?:'smooth'|'voxel', time?:number, lodDistance?:number, config?:object}} [opts] style：smooth 细腻，voxel 方块 */
 export function createCampusView(container, opts = {}) {
   const smooth = opts.style !== 'voxel';
@@ -192,9 +195,9 @@ export function createCampusView(container, opts = {}) {
       }
       for (const w of [...warnings, ...result.warnings]) console.warn(w);
       for (const lm of result.landmarks) {
-        console.info(`[地标] ${lm.name}：锚点 (${lm.anchor.x.toFixed(1)}, ${lm.anchor.z.toFixed(1)})，heading ${lm.heading}°，${lm.blockCount} 块`);
+        log(`[地标] ${lm.name}：锚点 (${lm.anchor.x.toFixed(1)}, ${lm.anchor.z.toFixed(1)})，heading ${lm.heading}°，${lm.blockCount} 块`);
       }
-      if (result.cleared.length) console.info(`[地标] 清除了 ${result.cleared.length} 栋自动生成的建筑：${result.cleared.map((c) => c.name || c.id).join('、')}`);
+      if (result.cleared.length) log(`[地标] 清除了 ${result.cleared.length} 栋自动生成的建筑：${result.cleared.map((c) => c.name || c.id).join('、')}`);
       const { bounds } = result;
       const w = bounds.x1 - bounds.x0, d = bounds.z1 - bounds.z0;
       const cx = (bounds.x0 + bounds.x1) / 2, cz = (bounds.z0 + bounds.z1) / 2;
@@ -225,7 +228,7 @@ export function createCampusView(container, opts = {}) {
       view.school = school;
       Object.assign(view, { nature, surroundings, spawn: spawn ?? null, flowers: null });
       dev.setContext({ campus, projection: createProjection(campus.origin), result });
-      console.info(`[voxel] ${result.stats.chunks} 个区块，${smooth ? `模型 ${model.stats().triangles} 个三角形` : `远景 ${result.stats.faces} 个面`}（体素化 ${result.stats.voxelizeMs} ms，网格 ${result.stats.meshMs} ms，总计 ${Math.round(performance.now() - t0)} ms）`);
+      log(`[voxel] ${result.stats.chunks} 个区块，${smooth ? `模型 ${model.stats().triangles} 个三角形` : `远景 ${result.stats.faces} 个面`}（体素化 ${result.stats.voxelizeMs} ms，网格 ${result.stats.meshMs} ms，总计 ${Math.round(performance.now() - t0)} ms）`);
       return result;
     },
     dispose() {

@@ -3,7 +3,7 @@ import { boxGeometry, modelBoxes } from '../engine/boxModel.js';
 import models from '../../data/assets/models.json';
 import { idx } from '../engine/palette.js';
 
-const WOOD = idx('wood', 4), WOOD_D = idx('wood', 3), METAL = idx('metal', 3), WHITE = idx('stone', 3), DARK = idx('metal', 2), LEAF = idx('foliage', 3), LAMP = idx('lamp', 1);
+const WOOD = idx('wood', 4), WOOD_D = idx('wood', 3), METAL = idx('metal', 3), WHITE = idx('stone', 3), DARK = idx('metal', 2), LAMP = idx('lamp', 1);
 const CLOTH = [[.06, .16, .36], [.42, .07, .06], [.08, .28, .14], [.55, .38, .10], [.24, .10, .30]];
 const legs = (w, d, h, c = METAL, t = .05) => [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => ({ at: [a * (w / 2 - t), 0, b * (d / 2 - t)], size: [t, h, t], c }));
 const move = (list, x, z, y = 0) => list.map((b) => ({ ...b, at: [b.at[0] + x, b.at[1] + y, b.at[2] + z] }));

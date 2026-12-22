@@ -1,0 +1,173 @@
+{
+  "schoolId": "ouc-west",
+  "osm": "relation/15505849",
+  "landmarks": [
+    {
+      "id": "learning-complex",
+      "name": "学习综合体（图书馆）",
+      "file": "learning-complex.vox",
+      "lat": 35.7733193,
+      "lon": 120.0267067,
+      "heading": 7.65,
+      "osmId": "way/1412220104"
+    },
+    {
+      "id": "engineering-building",
+      "name": "工程楼",
+      "file": "engineering-building.vox",
+      "lat": 35.774732,
+      "lon": 120.021652,
+      "heading": 7.5
+    },
+    {
+      "id": "materials-building",
+      "name": "材料楼",
+      "file": "materials-building.vox",
+      "lat": 35.7749003,
+      "lon": 120.019228,
+      "heading": 7.5
+    },
+    {
+      "id": "food-science-building",
+      "name": "食工楼",
+      "file": "food-science-building.vox",
+      "lat": 35.7751416,
+      "lon": 120.0180722,
+      "heading": 7.5
+    },
+    {
+      "id": "sports-center",
+      "name": "体育教学中心",
+      "file": "sports-center.vox",
+      "lat": 35.7768651,
+      "lon": 120.0227473,
+      "heading": 0
+    },
+    {
+      "id": "info-north",
+      "name": "信息北楼",
+      "file": "info-north.vox",
+      "lat": 35.7744188,
+      "lon": 120.0250848,
+      "heading": 7.6,
+      "osmId": "way/1524352143"
+    },
+    {
+      "id": "info-south",
+      "name": "信息南楼",
+      "file": "info-south.vox",
+      "lat": 35.7722661,
+      "lon": 120.0247466,
+      "heading": 7.2,
+      "osmId": "way/1524352139"
+    },
+    {
+      "id": "wanghai-dorms",
+      "name": "望海苑",
+      "file": "wanghai-dorms.vox",
+      "lat": 35.777166,
+      "lon": 120.019099,
+      "heading": 0,
+      "osmId": "way/1524718884"
+    },
+    {
+      "id": "wanghai-canteen",
+      "name": "望海餐厅",
+      "file": "wanghai-canteen.vox",
+      "lat": 35.7766764,
+      "lon": 120.0201065,
+      "heading": 0,
+      "osmId": "way/1524718889"
+    },
+    {
+      "id": "tinghai-canteen",
+      "name": "听海餐厅",
+      "file": "tinghai-canteen.vox",
+      "lat": 35.7767258,
+      "lon": 120.0267333,
+      "heading": 0,
+      "osmId": "way/1524718909"
+    },
+    {
+      "id": "tinghai-dorm-1",
+      "name": "听海苑1号楼",
+      "file": "tinghai-dorm-1.vox",
+      "lat": 35.7768022,
+      "lon": 120.0288536,
+      "heading": 0,
+      "osmId": "way/1524718906"
+    },
+    {
+      "id": "tinghai-dorm-2",
+      "name": "听海苑2号楼",
+      "file": "tinghai-dorm-2.vox",
+      "lat": 35.7765596,
+      "lon": 120.0280232,
+      "heading": 0,
+      "osmId": "way/1524718907"
+    },
+    {
+      "id": "tinghai-dorm-3",
+      "name": "听海苑3号楼",
+      "file": "tinghai-dorm-3.vox",
+      "lat": 35.7766495,
+      "lon": 120.027464,
+      "heading": 0,
+      "osmId": "way/1524718908"
+    },
+    {
+      "id": "tinghai-dorm-4",
+      "name": "听海苑4号楼",
+      "file": "tinghai-dorm-4.vox",
+      "lat": 35.7772513,
+      "lon": 120.0287872,
+      "heading": 0,
+      "osmId": "way/1524718903"
+    },
+    {
+      "id": "tinghai-dorm-5",
+      "name": "听海苑5号楼",
+      "file": "tinghai-dorm-5.vox",
+      "lat": 35.777148,
+      "lon": 120.0278903,
+      "heading": 0,
+      "osmId": "way/1524718904"
+    },
+    {
+      "id": "tinghai-dorm-6",
+      "name": "听海苑6号楼",
+      "file": "tinghai-dorm-6.vox",
+      "lat": 35.7772244,
+      "lon": 120.0269658,
+      "heading": 0,
+      "osmId": "way/1524718905"
+    },
+    {
+      "id": "tinghai-dorm-7",
+      "name": "听海苑7号楼",
+      "file": "tinghai-dorm-7.vox",
+      "lat": 35.7777409,
+      "lon": 120.0287982,
+      "heading": 0,
+      "osmId": "way/1524718901"
+    },
+    {
+      "id": "tinghai-dorm-8",
+      "name": "听海苑8号楼",
+      "file": "tinghai-dorm-8.vox",
+      "lat": 35.777723,
+      "lon": 120.0278682,
+      "heading": 0,
+      "osmId": "way/1524718902"
+    },
+    {
+      "id": "tinghai-dorm-9",
+      "name": "听海苑9号楼",
+      "file": "tinghai-dorm-9.vox",
+      "lat": 35.7777679,
+      "lon": 120.026844,
+      "heading": 0,
+      "osmId": "way/1524718910"
+    }
+  ]
+}

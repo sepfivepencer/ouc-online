@@ -6,15 +6,216 @@
       "id": "thu-auditorium",
       "name": "清华大学大礼堂及草坪",
       "file": "auditorium.vox",
-      "lat": 40.001775,
-      "lon": 116.3182701,
-      "heading": 0,
-      "offset": {
-        "east": 0,
-        "north": 0,
-        "up": 0
-      },
+      "lat": 40.0017759,
+      "lon": 116.3183161,
+      "heading": 357,
       "osmId": "way/33457842"
+    },
+    {
+      "id": "second-gate",
+      "name": "二校门",
+      "file": "second-gate.vox",
+      "lat": 39.9997213,
+      "lon": 116.3182716,
+      "heading": 0
+    },
+    {
+      "id": "tsinghua-xuetang",
+      "name": "清华学堂",
+      "file": "tsinghua-xuetang.vox",
+      "lat": 40.0011728,
+      "lon": 116.3194579,
+      "heading": 355.1,
+      "osmId": "way/83805067"
+    },
+    {
+      "id": "science-hall",
+      "name": "科学馆",
+      "file": "science-hall.vox",
+      "lat": 40.0015658,
+      "lon": 116.3177728,
+      "heading": 356,
+      "osmId": "way/79701310"
+    },
+    {
+      "id": "teaching-1",
+      "name": "第一教学楼",
+      "file": "teaching-1.vox",
+      "lat": 40.000197,
+      "lon": 116.3179189,
+      "heading": 357.5,
+      "osmId": "way/79701306"
+    },
+    {
+      "id": "teaching-2",
+      "name": "第二教学楼",
+      "file": "teaching-2.vox",
+      "lat": 40.0010342,
+      "lon": 116.3177902,
+      "heading": 357,
+      "osmId": "way/79701309"
+    },
+    {
+      "id": "hydraulics-hall",
+      "name": "新水利馆",
+      "file": "hydraulics-hall.vox",
+      "lat": 40.0022676,
+      "lon": 116.3193851,
+      "heading": 357,
+      "osmId": "way/85379557"
+    },
+    {
+      "id": "west-lecture-hall",
+      "name": "西阶梯教室",
+      "file": "west-lecture-hall.vox",
+      "lat": 40.0019666,
+      "lon": 116.3176892,
+      "heading": 356,
+      "osmId": "way/80716732"
+    },
+    {
+      "id": "tongfang-hall",
+      "name": "同方部",
+      "file": "tongfang-hall.vox",
+      "lat": 40.0013865,
+      "lon": 116.3191208,
+      "heading": 355.5,
+      "osmId": "way/226633636"
+    },
+    {
+      "id": "gate-office-west",
+      "name": "本科招生办公室",
+      "file": "gate-office-west.vox",
+      "lat": 39.999723,
+      "lon": 116.3179312,
+      "heading": 356.5,
+      "osmId": "way/937833951"
+    },
+    {
+      "id": "gate-office-east",
+      "name": "研究生招生办公室",
+      "file": "gate-office-east.vox",
+      "lat": 39.9997932,
+      "lon": 116.3185765,
+      "heading": 0,
+      "osmId": "way/937833952"
+    },
+    {
+      "id": "library-old",
+      "name": "图书馆老馆",
+      "file": "library-old.vox",
+      "lat": 40.0034733,
+      "lon": 116.3186685,
+      "heading": 356,
+      "osmId": "relation/20779765"
+    },
+    {
+      "id": "library-yifu",
+      "name": "图书馆逸夫馆",
+      "file": "library-yifu.vox",
+      "lat": 40.0036183,
+      "lon": 116.317509,
+      "heading": 356,
+      "osmId": "relation/20779764"
+    },
+    {
+      "id": "library-north",
+      "name": "图书馆李文正馆（北馆）",
+      "file": "library-north.vox",
+      "lat": 40.0042266,
+      "lon": 116.3176005,
+      "heading": 356,
+      "osmId": "way/852646108"
+    },
+    {
+      "id": "west-gymnasium",
+      "name": "西体育馆",
+      "file": "west-gymnasium.vox",
+      "lat": 40.0037372,
+      "lon": 116.3150897,
+      "heading": 355.6,
+      "osmId": "way/226623363"
+    },
+    {
+      "id": "observatory",
+      "name": "清华天文台",
+      "file": "observatory.vox",
+      "lat": 40.0031439,
+      "lon": 116.3129417,
+      "heading": 0,
+      "osmId": "way/1070554922"
+    },
+    {
+      "id": "gongzi-hall",
+      "name": "工字厅",
+      "file": "gongzi-hall.vox",
+      "lat": 40.0014674,
+      "lon": 116.3167767,
+      "heading": 356,
+      "osmId": "way/659826161"
+    },
+    {
+      "id": "main-building",
+      "name": "主楼",
+      "file": "main-building.vox",
+      "lat": 40.0006274,
+      "lon": 116.3263309,
+      "heading": 358,
+      "osmId": "way/79699845"
+    },
+    {
+      "id": "main-west",
+      "name": "西主楼",
+      "file": "main-west.vox",
+      "lat": 40.0004737,
+      "lon": 116.3251235,
+      "heading": 358,
+      "osmId": "way/79699846"
+    },
+    {
+      "id": "main-east",
+      "name": "东主楼",
+      "file": "main-east.vox",
+      "lat": 40.0005567,
+      "lon": 116.3275545,
+      "heading": 358,
+      "osmId": "way/84653294"
+    },
+    {
+      "id": "annex-west",
+      "name": "西配楼",
+      "file": "annex-west.vox",
+      "lat": 39.9996403,
+      "lon": 116.3245454,
+      "heading": 358,
+      "osmId": "way/743595593"
+    },
+    {
+      "id": "annex-east",
+      "name": "东配楼",
+      "file": "annex-east.vox",
+      "lat": 39.9997764,
+      "lon": 116.3282883,
+      "heading": 358,
+      "osmId": "way/84653292"
+    },
+    {
+      "id": "xin-xuetang",
+      "name": "新清华学堂、校史馆、音乐厅",
+      "file": "xin-xuetang.vox",
+      "lat": 40.0004115,
+      "lon": 116.3230222,
+      "heading": 356.5,
+      "osmId": "way/158112141"
+    },
+    {
+      "id": "art-museum",
+      "name": "清华大学艺术博物馆",
+      "file": "art-museum.vox",
+      "lat": 40.0005811,
+      "lon": 116.3294749,
+      "heading": 358.2,
+      "osmId": "way/451335313"
     }
   ]
 }

@@ -33,7 +33,7 @@ data/landmarks/
 
 ## 调色板
 
-所有地标必须使用 `palette.png` / `template.vox` 里的调色板。颜色编号所在的段决定方块类型，加载器按类型选择材质图集里的纹理、是否透明、夜间是否发光，所以地标和自动生成的建筑光照、风格一致。每段第 0 个是主色，后面是深浅变化。
+所有地标必须使用 `palette.png` / `template.vox` 里的调色板。颜色编号所在的段决定方块类型，加载器按类型选择材质图集里的纹理、是否透明、夜间是否发光，所以地标和自动生成的建筑光照、风格一致。每段第 0 个是主色，后面是深浅变化；部分靠后的编号换成了真实建筑常见的材料色（红瓦、青砖、粉色花岗岩、陶板等），名字和颜色见 `scripts/landmarks/palette.py` 的 `SPECIALS`。
 
 | 编号 | 类型 | 用途 |
 |---|---|---|
@@ -68,9 +68,9 @@ data/landmarks/
       "id": "thu-auditorium",
       "name": "清华大学大礼堂及草坪",
       "file": "auditorium.vox",
-      "lat": 40.001775,
-      "lon": 116.3182701,
-      "heading": 0,
+      "lat": 40.001776,
+      "lon": 116.3183162,
+      "heading": 357,
       "offset": { "east": 0, "north": 0, "up": 0 },
       "clearOverlap": 0.3,
       "osmId": "way/33457842"
@@ -106,11 +106,31 @@ data/landmarks/
 - 点击任意建筑：显示中心经纬度、主轴朝向（最小外接矩形，相对正北顺时针）、占地尺寸、高度。
 - 「复制为地标配置」：生成一条可以直接粘贴进 `manifest.json` 的记录。正门不朝南时，把 `heading` 加 90、180 或 270。
 
-## 重新生成示例和模板
+## 用脚本建模
+
+两所内置学校的地标都是 Python 脚本生成的：
+
+```
+scripts/landmarks/
+  make.py          入口：调色板、模板、两所学校的全部地标和 manifest
+  kit.py           建模工具：按平面轮廓立墙、开窗、盖坡屋顶，写 .vox 和 manifest 记录
+  tsinghua.py      清华大学
+  ouc_west.py      中国海洋大学西海岸校区
+  lawn.py          大礼堂前的草坪和日晷
+  palette.py       共享调色板
+  voxio.py         .vox 读写
+```
 
 ```bash
 pip install numpy pillow
-python3 scripts/landmarks/make.py
+npm run landmarks
 ```
 
-会重新生成 `palette.json`、`palette.png`、`template.vox` 和清华大礼堂示例。
+加一栋楼的步骤：
+
+1. 平面轮廓优先用 `Campus.poly(osm_id, heading)` 从 `campus.json` 取；OSM 里没有的，在卫星影像上量，用 `ouc_west.py` 里的 `Trace` 换算。
+2. `heading` 填建筑的朝向，轮廓会先转正，墙就和格子对齐；`save()` 会算好锚点经纬度，放置时再转回去。
+3. `Scene.walls(plan, z0, z1, style)` 沿轮廓立墙，`style(t, L, h, edge, x, y)` 决定每一格的材料：`t` 是沿这面墙的位置，`L` 是墙长，`h` 是高度，`edge["n"]` 是朝外的方向。
+4. 在 `build()` 里加上这栋楼，运行 `npm run landmarks`。
+
+参考照片只用来看外观，不要提交到仓库。

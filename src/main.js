@@ -11,14 +11,19 @@ import { clearShareLink, readShareLink } from './app/shareLink.js';
 import { BUILTIN_SCHOOLS } from './data/builtinSchools.js';
 import { account, takeLoginResult } from './app/account.js';
 import { setupAccountPanel } from './app/accountPanel.js';
+import { setupLoginPopup } from './app/loginPopup.js';
 
 watchTouch();
 
 const home = setupHome({ onOpen: open });
 setupAccountPanel({ account, onSynced: home.refreshRecent });
+const loginPopup = setupLoginPopup({ account });
 const loginResult = takeLoginResult();
-if (loginResult === 'failed') toast('登录没有成功，请再试一次', 6000);
-account.start({ fresh: loginResult === 'ok' });
+account.start({ fresh: loginResult === 'ok' }).then(() => {
+  if (loginResult === 'failed') loginPopup.retry('登录没有成功，请再试一次');
+  // 从分享链接直接进了校园的人先不打扰，回到首页再弹；刚在 GitHub 点了取消的人这次不再弹
+  else if (loginResult !== 'cancelled' && !loading && !view) loginPopup.offer();
+});
 /** 正在进行的打开流程；× 按钮或 Esc 会 abort 它 */
 let loading = null;
 let view = null;
@@ -155,6 +160,7 @@ function goHome() {
   shared = null;
   clearShareLink();
   home.show();
+  loginPopup.offer();
 }
 
 $('btn-home').addEventListener('click', () => {

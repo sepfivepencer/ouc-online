@@ -4,11 +4,13 @@ import { raycastVoxels } from '../engine/raycast.js';
 
 /** 眼睛高度（米），角色身高 1.8 */
 const EYE = 1.62;
+/** 第三人称默认距离（米），滚轮可调 */
+const DIST = 4.3;
 /** 冲刺时视野最多加宽多少度 */
 const SPRINT_FOV = 12;
 
 export function createThirdPersonCamera(camera, dom) {
-  const state = { yaw: Math.PI, pitch: 0.35, dist: 7, minDist: 1.5, maxDist: 24, actual: 7, firstPerson: false };
+  const state = { yaw: Math.PI, pitch: 0.32, dist: DIST, minDist: 1.5, maxDist: 24, actual: DIST, firstPerson: false };
   const baseNear = camera.near, baseFov = camera.fov;
   const calm = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
   const setFov = (v) => {
@@ -68,7 +70,7 @@ export function createThirdPersonCamera(camera, dom) {
     /** 第一人称：镜头放到眼睛高度，近裁剪面调小以免贴墙时穿帮 */
     setFirstPerson(v) {
       state.firstPerson = v;
-      state.pitch = v ? 0 : 0.35;
+      state.pitch = v ? 0 : 0.32;
       camera.near = v ? Math.min(baseNear, 0.1) : baseNear;
       camera.updateProjectionMatrix();
     },
@@ -84,9 +86,11 @@ export function createThirdPersonCamera(camera, dom) {
         return;
       }
       target.set(focus.x, focus.y + 1.55 - 0.5 * low, focus.z);
-      let want = state.dist;
+      // 冲刺时视野变宽会让人物显小，镜头按比例靠近，人物在画面里的大小不变
+      const dist = state.dist * Math.tan(THREE.MathUtils.degToRad(baseFov / 2)) / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+      let want = dist;
       if (world) {
-        const hit = raycastVoxels(world, target, dir, state.dist + 0.5);
+        const hit = raycastVoxels(world, target, dir, dist + 0.5);
         if (hit) want = Math.max(0.4, hit.dist - 0.35);
       }
       // 拉近立即生效（不穿模），拉远平滑

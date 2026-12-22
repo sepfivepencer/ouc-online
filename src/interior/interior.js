@@ -4,6 +4,7 @@ import { furnitureModels } from './furniture.js';
 import { PropField } from '../engine/props.js';
 import { meshChunk } from '../engine/mesher.js';
 import { idx } from '../engine/palette.js';
+import { rasterMask } from '../engine/raster.js';
 
 const SOLID = idx('wood', 0);
 
@@ -36,6 +37,15 @@ export function applyEdits(world, edits) {
 
 const nextFrame = () => new Promise((r) => setTimeout(r, 0));
 
+/** 判断某一列方块属不属于这栋楼（地标看模型占地，普通楼看轮廓） */
+function columnsOf(view, b) {
+  const s = view.config.voxelSize;
+  const bd = view.campus.buildings.find((x) => x.id === b.id);
+  if (!bd || view.result.landmarks.some((l) => l.id === b.id)) return () => true;
+  const m = rasterMask([bd.footprint, ...(bd.holes || [])], s);
+  return (x, z) => { const i = x - m.x0, j = z - m.z0; return i >= 0 && j >= 0 && i < m.w && j < m.h && m.mask[j * m.w + i] === 1; };
+}
+
 export function createInterior(view) {
   const field = new PropField(view.scene, Object.fromEntries(Object.entries(furnitureModels()).map(([k, m]) => [k, { ...m, material: view.materials.indoor }])));
   let current = null;
@@ -56,6 +66,14 @@ export function createInterior(view) {
         const plan = planInterior(world, b, from);
         if (!plan) return null;
         const patch = applyEdits(world, plan.edits);
+        if (view.model) { // 细腻画风：整栋换成室内布局的磨圆方块
+          const undo = view.model.enter(b.id, world, b.box, columnsOf(view, b));
+          field.setItems(plan.items);
+          current = { ...plan, name: b.name, world: withColliders(world, plan.colliders), undo() { undo(); patch.restore(); field.clear(); } };
+          view.heightMap.invalidate();
+          view.env.setIndoor(true);
+          return current;
+        }
         const meshes = [];
         for (const key of patch.dirty) {
           const [cx, cz] = key.split(',').map(Number);

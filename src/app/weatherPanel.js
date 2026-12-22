@@ -62,5 +62,5 @@ export function createWeatherPanel(host, env, campus, { onTime } = {}) {
   queueMicrotask(() => onTime?.());
   refresh();
 
-  return { button, close() { panel.classList.add('hidden'); }, setMode, setSeason, syncTime, refresh, dispose() { disposed = true; clearInterval(timer); panel.remove(); } };
+  return { button, get choice() { return { mode, season }; }, close() { panel.classList.add('hidden'); }, setMode, setSeason, syncTime, refresh, dispose() { disposed = true; clearInterval(timer); panel.remove(); } };
 }

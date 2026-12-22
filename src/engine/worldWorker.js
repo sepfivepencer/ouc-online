@@ -2,13 +2,15 @@
 import { buildWorld } from './buildWorld.js';
 import { meshChunk } from './mesher.js';
 import { downsampleWorld, mergeRegion, REGION } from './lod.js';
+import { buildSmooth } from '../smooth/build.js';
 
 self.onmessage = (e) => {
-  const { type, id, campus, landmarks, config, surroundings } = e.data;
+  const { type, id, campus, landmarks, config, surroundings, style } = e.data;
   if (type !== 'build') return;
   try {
     const t0 = performance.now();
     self.postMessage({ type: 'progress', id, message: '正在体素化…', fraction: 0 });
+    if (style === 'smooth') { smoothJob(id, { campus, landmarks, config, surroundings }, t0); return; }
     const result = buildWorld(campus, { landmarks, config, surroundings });
     const { world } = result;
     const lodWorld = downsampleWorld(world, 2);
@@ -42,7 +44,7 @@ self.onmessage = (e) => {
       done += chunks.length;
       self.postMessage({ type: 'progress', id, message: `正在生成网格 ${done}/${total}`, fraction: 0.6 + 0.4 * (done / total) });
     }
-    const { world: _w, ...meta } = result;
+    const { world: _w, trees: _t, volumes: _v, ...meta } = result;
     self.postMessage({
       type: 'done', id, ...meta,
       stats: { chunks: total, faces, voxelizeMs: Math.round(t1 - t0), meshMs: Math.round(performance.now() - t1) }
@@ -51,3 +53,21 @@ self.onmessage = (e) => {
     self.postMessage({ type: 'error', id, message: err.message, stack: err.stack });
   }
 };
+
+/** 细腻画风：不做方块网格，只发方块数据（碰撞、室内、小地图要用）和平滑模型 */
+function smoothJob(id, { campus, landmarks, config, surroundings }, t0) {
+  const result = buildWorld(campus, { landmarks, config: { ...config, bridges: true }, surroundings, keepVolumes: true });
+  const { world, trees: _t, volumes: _v, ...meta } = result;
+  const t1 = performance.now();
+  self.postMessage({ type: 'progress', id, message: '正在搭建建筑…', fraction: 0.4 });
+  const model = buildSmooth(campus, result, { surroundings, onProgress: (f) => self.postMessage({ type: 'progress', id, message: '正在搭建建筑…', fraction: 0.4 + f * 0.55 }) });
+  const chunks = [...world.chunks.values()].map((c) => ({ key: `${c.cx},${c.cz}`, cx: c.cx, cz: c.cz, height: c.height, data: c.data }));
+  self.postMessage({ type: 'region', id, chunks }, chunks.map((c) => c.data.buffer));
+  const transfer = new Set();
+  const collect = (o) => { if (ArrayBuffer.isView(o)) transfer.add(o.buffer); else if (o && typeof o === 'object') for (const v of Object.values(o)) collect(v); };
+  collect(model);
+  self.postMessage({
+    type: 'done', id, ...meta, model,
+    stats: { chunks: chunks.length, faces: 0, voxelizeMs: Math.round(t1 - t0), meshMs: Math.round(performance.now() - t1) }
+  }, [...transfer]);
+}

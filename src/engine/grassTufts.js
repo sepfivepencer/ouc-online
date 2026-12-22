@@ -15,11 +15,14 @@ const flower = (rgb, seed) => [...blades(.2, 4, seed), ...[0, 1, 2].flatMap((i) 
   return [{ at: [x, 0, z], size: [.03, h, .03], c: G[1], tile: 'grass_top' }, { at: [x, h, z], size: [.1, .07, .1], c: rgb }];
 })];
 
-/** R：草丛的半径（米） */
-export function createGrassTufts(parent, material, R = 30) {
+/**
+ * @param {number} [R] 草丛的半径（米）
+ * @param {THREE.BufferGeometry[]} [shapes] 换用别的草丛模型（细腻画风），顺序同下面的 defs
+ */
+export function createGrassTufts(parent, material, R = 30, shapes) {
   const defs = [blades(.24, 7, 1), blades(.4, 8, 2), flower([.85, .7, .08], 3), flower([.78, .78, .85], 4), flower([.5, .16, .6], 5)];
-  const meshes = defs.map((d) => {
-    const m = new THREE.InstancedMesh(boxGeometry(d), material, MAX);
+  const meshes = defs.map((d, i) => {
+    const m = new THREE.InstancedMesh(shapes?.[i] ?? boxGeometry(d), material, MAX);
     m.frustumCulled = false; m.receiveShadow = true; m.count = 0;
     parent.add(m);
     return m;

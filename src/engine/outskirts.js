@@ -5,10 +5,10 @@ import models from '../../data/assets/models.json';
 import { TILE_ID } from './tiles.js';
 import { idx } from './palette.js';
 import { hash3 } from './rng.js';
+import { hexRgb } from '../smooth/builder.js';
 import { seaDistance } from './coast.js';
 
 const CELL = 32;         // 地形格子（米）
-const FLAT_Y = 0.45;     // 平地比校园地面略低，避免重叠闪烁
 const SEA_Y = -0.55;
 
 function decodeHeights(t) {
@@ -23,7 +23,14 @@ function decodeHeights(t) {
   };
 }
 
-export function createOutskirts(parent, material, shared, { surroundings, bounds, voxelSize: s }) {
+/** 地形没有需要磨圆的棱：把边距属性填成很远 */
+function farEdges(g, n) {
+  for (const k of ['bev', 'occ']) g.setAttribute(k, new THREE.BufferAttribute(new Uint16Array(n * 4).fill(25600), 4));
+  g.setAttribute('uvm', new THREE.BufferAttribute(new Float32Array(n * 2), 2));
+}
+
+export function createOutskirts(parent, material, shared, { surroundings, bounds, voxelSize: s, smooth = false }) {
+  const FLAT_Y = smooth ? 0.97 : 0.45; // 平地比校园地面略低，避免重叠闪烁
   const group = new THREE.Group();
   group.name = 'outskirts';
   group.scale.setScalar(1 / s);
@@ -36,15 +43,16 @@ export function createOutskirts(parent, material, shared, { surroundings, bounds
   const HALF = 3840;
   const N = (HALF * 2) / CELL;
 
+  // 离校园 250 米内压平，再往外逐渐过渡到真实高度
+  const landHeight = (x, z) => FLAT_Y + Math.max(0, rawHeight(x, z) - 8) * THREE.MathUtils.smoothstep(outside(x, z), 180, 900);
+
   // ---- 地形：每格一个方柱，只画顶面和高出邻居的侧面 ----
   const H = new Float32Array(N * N);
   for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
     const x = -HALF + (i + 0.5) * CELL, z = -HALF + (j + 0.5) * CELL;
     if (coast && seaDistance(coast, x, z) < 30) { H[j * N + i] = -9; continue; }
-    // 离校园 250 米内压平，再往外逐渐过渡到真实高度
-    const k = THREE.MathUtils.smoothstep(outside(x, z), 180, 900);
-    const h = Math.max(0, rawHeight(x, z) - 8) * k;
-    H[j * N + i] = h < 3 ? FLAT_Y : FLAT_Y + Math.round(h / 4) * 4;
+    const h = landHeight(x, z) - FLAT_Y;
+    H[j * N + i] = smooth ? h + FLAT_Y : h < 3 ? FLAT_Y : FLAT_Y + Math.round(h / 4) * 4;
   }
   const pos = [], nrm = [], col = [], tile = [], index = [];
   const quad = (a, b, c, d, n, rgb, t) => {
@@ -53,8 +61,37 @@ export function createOutskirts(parent, material, shared, { surroundings, bounds
     for (let q = 0; q < 4; q++) { nrm.push(...n); col.push(...rgb); tile.push(t); }
     index.push(k, k + 1, k + 2, k, k + 2, k + 3);
   };
-  const GRASS = paletteRgb(idx('grass', 1)), WOODS = paletteRgb(idx('foliage', 0)), ROCK = paletteRgb(idx('stone', 15));
-  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+  const GRASS = smooth ? hexRgb('#69a548') : paletteRgb(idx('grass', 1)), WOODS = paletteRgb(idx('foliage', 0)), ROCK = paletteRgb(idx('stone', 15));
+  if (smooth) { // 细腻画风：连续起伏的地面，颜色随高度和坡度渐变
+    const HILL = hexRgb('#4f8a45'), STONE = hexRgb('#8f8c80');
+    const V = (i, j) => {
+      const x = -HALF + i * CELL, z = -HALF + j * CELL, y = landHeight(x, z);
+      const n = new THREE.Vector3(landHeight(x - 24, z) - landHeight(x + 24, z), 48, landHeight(x, z - 24) - landHeight(x, z + 24)).normalize();
+      const up = THREE.MathUtils.smoothstep(y, 6, 45), rock = THREE.MathUtils.smoothstep(y, 170, 260) * THREE.MathUtils.smoothstep(1 - n.y, 0.05, 0.2);
+      const f = 0.92 + hash3(i, 1, j) * 0.14;
+      return { p: [x, y, z], n: n.toArray(), c: GRASS.map((g, k) => ((g + (HILL[k] - g) * up) * (1 - rock) + STONE[k] * rock) * f) };
+    };
+    const id = new Map();
+    const vert = (i, j) => {
+      const k = j * (N + 1) + i;
+      if (!id.has(k)) { const v = V(i, j); id.set(k, pos.length / 3); pos.push(...v.p); nrm.push(...v.n); col.push(...v.c); tile.push(TILE_ID.grass_top); }
+      return id.get(k);
+    };
+    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+      if (H[j * N + i] < 0) continue;
+      const x0 = -HALF + i * CELL, z0 = -HALF + j * CELL;
+      if (x0 >= B.x0 && x0 + CELL <= B.x1 && z0 >= B.z0 && z0 + CELL <= B.z1) continue;
+      if (x0 + CELL > B.x0 && x0 < B.x1 && z0 + CELL > B.z0 && z0 < B.z1) { // 压着校园边线：只画外面的部分
+        const X = [x0, ...[B.x0, B.x1].filter((v) => v > x0 && v < x0 + CELL), x0 + CELL], Z = [z0, ...[B.z0, B.z1].filter((v) => v > z0 && v < z0 + CELL), z0 + CELL];
+        for (let q = 0; q < Z.length - 1; q++) for (let p = 0; p < X.length - 1; p++) {
+          if (outside((X[p] + X[p + 1]) / 2, (Z[q] + Z[q + 1]) / 2) > 0) quad([X[p], FLAT_Y, Z[q + 1]], [X[p + 1], FLAT_Y, Z[q + 1]], [X[p + 1], FLAT_Y, Z[q]], [X[p], FLAT_Y, Z[q]], [0, 1, 0], GRASS, TILE_ID.grass_top);
+        }
+        continue;
+      }
+      const a = vert(i, j + 1), b = vert(i + 1, j + 1), c = vert(i + 1, j), d = vert(i, j);
+      index.push(a, b, c, a, c, d);
+    }
+  } else for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
     const y = H[j * N + i];
     if (y < 0) continue;
     const x0 = -HALF + i * CELL, z0 = -HALF + j * CELL, x1 = x0 + CELL, z1 = z0 + CELL;
@@ -77,7 +114,7 @@ export function createOutskirts(parent, material, shared, { surroundings, bounds
   if (coast) {
     const dir = coast.sea === 'west' ? -1 : 1;
     const profile = [[-74, 0.62, GRASS, 'grass_top'], [-coast.beach, 0.7, GRASS, 'grass_top'], [-coast.beach, 0.7, null, 'sand'], [-4, 0.35, null, 'sand'], [9, -0.85, null, 'sand'], [70, -7, null, 'sand']];
-    const SAND = paletteRgb(idx('wall', 9)), WETSAND = SAND.map((v) => v * 0.62);
+    const SAND = smooth ? hexRgb('#ecd9a8') : paletteRgb(idx('wall', 9)), WETSAND = SAND.map((v) => v * 0.62);
     const L = coast.line;
     // 折点处用相邻两段法线的平均，带子不会断开
     const nr = L.map((_, i) => {
@@ -105,6 +142,7 @@ export function createOutskirts(parent, material, shared, { surroundings, bounds
   g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
   g.setAttribute('tile', new THREE.Float32BufferAttribute(tile, 1));
   g.setAttribute('glow', new THREE.BufferAttribute(new Float32Array(tile.length), 1));
+  if (smooth) farEdges(g, tile.length);
   g.setIndex(index);
   const land = new THREE.Mesh(g, material);
   land.receiveShadow = true;
@@ -122,13 +160,14 @@ export function createOutskirts(parent, material, shared, { surroundings, bounds
     if (outside(x, z) < 8 || Math.sin(x * 0.012) + Math.sin(z * 0.015 + x * 0.004) < 0.1) continue;
     if (coast && seaDistance(coast, x, z) < coast.beach + 14) continue;
     const i = Math.floor((x + HALF) / CELL), j = Math.floor((z + HALF) / CELL);
-    const y = i >= 0 && j >= 0 && i < N && j < N ? H[j * N + i] : -9;
+    const y = i >= 0 && j >= 0 && i < N && j < N ? (smooth && H[j * N + i] >= 0 ? landHeight(x, z) : H[j * N + i]) : -9;
     if (y >= 0) spots.push([x, y, z, 0.7 + hash3(k, 3, 7) * 0.7]);
   }
   const trees = new THREE.InstancedMesh(treeGeo, material, Math.max(1, spots.length));
   const m = new THREE.Matrix4();
   spots.forEach(([x, y, z, k], n) => trees.setMatrixAt(n, m.makeScale(k, k, k).setPosition(x, y, z)));
   trees.count = spots.length;
+  trees.visible = !smooth;
   trees.frustumCulled = false;
   group.add(trees);
   disposables.push(treeGeo, trees);
@@ -164,9 +203,10 @@ export function createOutskirts(parent, material, shared, { surroundings, bounds
         float h2(vec2 p){ p = fract(p * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
         float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(h2(i), h2(i+vec2(1,0)), f.x), mix(h2(i+vec2(0,1)), h2(i+vec2(1,1)), f.x), f.y); }
         void main(){
+          if (vDepth < -12.0) discard; // 陆地底下的部分不画
           float dist = distance(vW, cameraPosition);
           float px = dist < 90.0 ? 0.25 : dist < 260.0 ? 1.0 : 3.0;           // 像素化的水纹，远处用大格子防闪
-          vec2 q = floor(vW.xz / px) * px;
+          vec2 q = ${smooth ? 'vW.xz' : 'floor(vW.xz / px) * px'};
           float gust = clamp(length(uWind) * 0.09, 0.15, 1.0);
           float w = vn(q * 0.11 + uTime * vec2(-0.32, 0.12)) * 0.6 + vn(q * 0.42 - uTime * vec2(0.5, -0.22)) * 0.4;
           vec3 deep = vec3(0.012, 0.085, 0.135), shallow = vec3(0.07, 0.30, 0.31);
@@ -250,6 +290,8 @@ export function createOutskirts(parent, material, shared, { surroundings, bounds
 
   return {
     group,
+    /** 细腻画风：外围的树交给统一的树模型画 */
+    trees: smooth ? spots.map(([x, y, z, k], n) => ({ x: x / s, y: y / s, z: z / s, h: Math.round(2 + k * 2), r: 1.6 + k, kind: hash3(n, 5, 7) < (y > 12 ? 0.55 : 0.2) ? 'evergreen' : 'plain', seed: n % 997 })) : [],
     update(env) {
       const t = shared.uTime.value;
       for (const f of movers) f(t);

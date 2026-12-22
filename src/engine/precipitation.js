@@ -16,8 +16,8 @@ vec3 wrapBox(vec3 seed, vec3 drift){
   return mod(p - uCam + box * 0.5, box) + uCam - box * 0.5;
 }`;
 
-/** density：粒子数量的比例，手机上少画一些 */
-export function createPrecipitation(scene, heightMap, shared, density = 1) {
+/** density：粒子数量的比例，手机上少画一些；round：雪花和水花画成圆的（细腻画风） */
+export function createPrecipitation(scene, heightMap, shared, density = 1, round = false) {
   const rng = mulberry32(20261222);
   const uniforms = {
     uTime: shared.uTime, uWind: shared.uWind, uCam: { value: new THREE.Vector3() },
@@ -50,6 +50,8 @@ export function createPrecipitation(scene, heightMap, shared, density = 1) {
     scene.add(obj);
     return { obj, set(v) { amount.value = v; obj.visible = v > 0.01; } };
   };
+  const dot = round ? 'if (length(gl_PointCoord - 0.5) > 0.5) discard; ' : '';
+  const leaf = round ? 'vec2 lq = gl_PointCoord - 0.5; float la = vKind * 6.283; lq = mat2(cos(la), sin(la), -sin(la), cos(la)) * lq; if (abs(lq.y) > 0.26 * (1.0 - lq.x * lq.x * 4.0)) discard; ' : '';
   const HIDE = 'gl_Position = vec4(2.0, 2.0, 2.0, 1.0); gl_PointSize = 0.0; vFade = 0.0; vKind = 0.0; return;';
 
   const rain = layer(THREE.LineSegments, seeds(11000, 2), `
@@ -72,7 +74,7 @@ export function createPrecipitation(scene, heightMap, shared, density = 1) {
     vFade = (1.0 - life) * (1.0 - smoothstep(10.0, 24.0, distance(p.xz, uCam.xz))); vKind = 0.0;
     vec4 mv = viewMatrix * vec4(p, 1.0);
     gl_PointSize = 34.0 / max(1.0, -mv.z); gl_Position = projectionMatrix * mv;`,
-  'gl_FragColor = vec4(uTint * 1.2 + 0.12, vFade * 0.55);');
+  `${dot}gl_FragColor = vec4(uTint * 1.2 + 0.12, vFade * 0.55);`);
 
   const snow = layer(THREE.Points, seeds(6500), `
     if (rank > uAmount) { ${HIDE} }
@@ -83,7 +85,7 @@ export function createPrecipitation(scene, heightMap, shared, density = 1) {
     vFade = 1.0 - smoothstep(14.0, 28.0, distance(p.xz, uCam.xz)); vKind = 0.0;
     vec4 mv = viewMatrix * vec4(p, 1.0);
     gl_PointSize = clamp((46.0 + rank * 40.0) / max(1.0, -mv.z), 1.5, 14.0); gl_Position = projectionMatrix * mv;`,
-  'gl_FragColor = vec4(vec3(0.55) + uTint * 0.45, vFade * 0.9);');
+  `${dot}gl_FragColor = vec4(vec3(0.55) + uTint * 0.45, vFade * 0.9);`);
 
   // 秋天落叶（黄）、春天花瓣（粉），数量很少，只做气氛
   const leaves = layer(THREE.Points, seeds(420), `
@@ -95,7 +97,7 @@ export function createPrecipitation(scene, heightMap, shared, density = 1) {
     vFade = 1.0 - smoothstep(16.0, 28.0, distance(p.xz, uCam.xz)); vKind = fract(rank * 37.0);
     vec4 mv = viewMatrix * vec4(p, 1.0);
     gl_PointSize = (62.0 + sin(uTime * 5.0 + rank * 99.0) * 26.0) / max(1.0, -mv.z); gl_Position = projectionMatrix * mv;`,
-  'gl_FragColor = vec4(uTint * (0.75 + vKind * 0.5), vFade);');
+  `${leaf}gl_FragColor = vec4(uTint * (0.75 + vKind * 0.5), vFade);`);
   leaves.obj.material.uniforms.uTint = { value: new THREE.Color() };
 
   return {

@@ -18,6 +18,7 @@ import { guessKind } from '../engine/scenery.js';
 import { createWeatherPanel } from './weatherPanel.js';
 import { createTouchControls } from './touchControls.js';
 import { isTouch } from './device.js';
+import { STYLES } from './visualStyle.js';
 
 /** 找一个适合出生的位置：从 (x, z) 向外螺旋，优先路面和铺装 */
 export function findSpawn(world, x0, z0, maxR = 120) {
@@ -47,7 +48,11 @@ export function footprintHeading(footprint) {
   return best - Math.round(best / 90) * 90;
 }
 
-export async function startTour(view, root) {
+/**
+ * @param {{onSwitchStyle?:()=>void, resume?:ReturnType<Awaited<ReturnType<typeof startTour>>['snapshot']>}} [opts]
+ *   onSwitchStyle：点了画风按钮；resume：换画风后接着原来的位置、时间和天气
+ */
+export async function startTour(view, root, { onSwitchStyle, resume } = {}) {
   const { camera, controls, renderer, scene, result, campus } = view;
   const world = view.world;
   const player = createPlayer(scene, await loadAvatar());
@@ -88,8 +93,9 @@ export async function startTour(view, root) {
   const lm = result.landmarks[0];
   const b = result.bounds;
   const start = lm ? findSpawn(world, lm.anchor.x, lm.box.z1 + 4) : findSpawn(world, (b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2);
-  player.teleport(start.x, start.z, Math.PI);
-  tpc.state.yaw = 0;
+  if (resume) player.teleport(resume.x, resume.z, resume.yaw, resume.y);
+  else player.teleport(start.x, start.z, Math.PI);
+  tpc.state.yaw = resume?.look ?? 0;
   view.chunks.updateLod(player.position, Infinity); // 趁加载面板还在，先把出生点周围的近景做完
 
   // ---- 进楼 ----
@@ -241,10 +247,12 @@ export async function startTour(view, root) {
   btnBloom.classList.toggle('active', view.post.enabled);
   const btnLabels = btn('🏷 标签', '显示 / 隐藏建筑名称', () => { labels.setVisible(!labels.visible); btnLabels.classList.toggle('active', labels.visible); });
   btnLabels.classList.add('active');
+  const other = view.style === 'smooth' ? 'voxel' : 'smooth';
+  const btnStyle = btn(`🎨 ${STYLES[other]}画风`, `换成${STYLES[other]}画风（要重新生成几秒钟）`, () => onSwitchStyle?.(other));
   const btnAvatar = btn('🧑 形象', '捏脸、换发型和衣服', () => openAvatarEditor({ onChange: (a) => player.setAvatar(a) }));
   const btnShot = btn('📷 截图', '保存截图（P）', () => takeScreenshot(view, campus.name));
   // 手机上按钮收进右上角菜单
-  const tools = el('div', { class: 'tool-row' }, btnView, btnMode, btnMap, weather.button, btnDay, btnCycle, btnBloom, btnLabels, btnAvatar, btnShot);
+  const tools = el('div', { class: 'tool-row' }, btnView, btnMode, btnMap, weather.button, btnDay, btnCycle, btnBloom, btnLabels, btnStyle, btnAvatar, btnShot);
   const btnMenu = el('button', { class: 'btn menu-btn', type: 'button', 'aria-label': '菜单', onclick: () => { const open = !tools.classList.contains('open'); closeSheets(); hideToast(); tools.classList.toggle('open', open); } }, '☰');
   const closeSheets = () => { tools.classList.remove('open'); weather.close(); };
   tools.addEventListener('click', () => tools.classList.remove('open'));
@@ -285,7 +293,14 @@ export async function startTour(view, root) {
     toast('左下角摇杆移动，拖动画面转视角，双指缩放', 6000);
   }
 
-  setMode('walk');
+  setMode(resume?.mode ?? 'walk');
+  if (resume) {
+    weather.setMode(resume.weather.mode, true);
+    weather.setSeason(resume.weather.season);
+    view.env.setTime(resume.time);
+    if (resume.cycle) btnCycle.click();
+    if (resume.firstPerson) setFirstPerson(true);
+  }
   const off = view.onFrame((dt) => {
     interior.update(player.position);
     if ((promptTimer -= dt) <= 0) { promptTimer = 0.2; updatePrompt(); }
@@ -305,6 +320,11 @@ export async function startTour(view, root) {
   return {
     player, goTo, setMode, setFirstPerson, minimap, interior, weather, useDoor, enterable,
     get mode() { return mode; },
+    /** 换画风前记下位置、时间和天气 */
+    snapshot() {
+      const at = interior.current ? { ...interior.current.outside, y: 2 } : player.position;
+      return { x: at.x, y: at.y + 0.5, z: at.z, yaw: player.yaw, look: tpc.state.yaw, mode, firstPerson: tpc.firstPerson && !interior.current, time: view.env.time, cycle: view.env.cycle, weather: weather.choice };
+    },
     dispose() {
       off();
       window.removeEventListener('keydown', onKey);

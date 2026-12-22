@@ -9,6 +9,7 @@ import { openAvatarEditor } from './app/avatarEditor.js';
 import { isAbortError, scaleProgress } from './data/progress.js';
 import { watchTouch } from './app/device.js';
 import { isOutdated, reloadInto, takePendingSchool } from './app/siteVersion.js';
+import { STYLES, currentStyle, saveStyle } from './app/visualStyle.js';
 
 watchTouch();
 
@@ -17,24 +18,18 @@ const home = setupHome({ onOpen: open });
 let loading = null;
 let view = null;
 let tour = null;
+/** 当前打开的学校（首页列表里的那一项） */
+let current = null;
 
-// 进度划分：获取校园数据（缓存 / 内置 / 联网下载）占前 60%，生成体素世界占后 40%
+// 进度划分：获取校园数据（缓存 / 内置 / 联网下载）占前 60%，生成校园占后 40%
 const DATA_SHARE = 0.6;
 
 /**
  * @param {object} school
  * @param {{checkVersion?:boolean}} [opts] 刷新后接着打开时不再检查版本，避免反复刷新
  */
-async function open(school, { checkVersion = true } = {}) {
-  if (loading) return;
-  const controller = new AbortController();
-  loading = controller;
-  const { signal } = controller;
-  busyStart(`正在打开 ${school.name}`, { onCancel: () => controller.abort() });
-  // 和读取校园数据同时进行，不拖慢打开
-  const outdated = checkVersion ? isOutdated() : Promise.resolve(false);
-  const updated = async () => await outdated && !signal.aborted && reloadInto(school);
-  try {
+function open(school, { checkVersion = true } = {}) {
+  run(`正在打开 ${school.name}`, school, async (signal, updated) => {
     const campus = await openSchool(school, {
       signal,
       onProgress: scaleProgress(busy, 0, DATA_SHARE),
@@ -43,6 +38,41 @@ async function open(school, { checkVersion = true } = {}) {
     if (await updated()) return;
     signal.throwIfAborted();
     await showCampus(campus, { signal, onProgress: scaleProgress(busy, DATA_SHARE, 1) });
+    current = school;
+  }, { checkVersion });
+}
+
+/** 换画风：重新生成当前学校，人还站在原来的地方 */
+function switchStyle(style) {
+  if (loading || !view?.campus) return;
+  const { campus } = view, resume = tour.snapshot();
+  saveStyle(style);
+  run(`正在换成${STYLES[style]}画风`, current, async (signal, updated) => {
+    // 重新生成时要再下载一遍地标模型，网站更新后旧文件已经不在了
+    if (await updated()) return;
+    signal.throwIfAborted();
+    await showCampus(campus, { signal, resume });
+  });
+}
+
+/**
+ * 带加载面板和取消按钮地执行一次打开流程；失败或取消都回到首页。
+ * @param {string} title
+ * @param {object} school 网站已经更新时，刷新后接着打开它
+ * @param {(signal:AbortSignal, updated:()=>Promise<boolean>)=>Promise<void>} task updated() 为 true 表示页面正在刷新到新版本
+ * @param {{checkVersion?:boolean}} [opts]
+ */
+async function run(title, school, task, { checkVersion = true } = {}) {
+  if (loading) return;
+  const controller = new AbortController();
+  loading = controller;
+  const { signal } = controller;
+  busyStart(title, { onCancel: () => controller.abort() });
+  // 和任务同时进行，不拖慢打开
+  const outdated = checkVersion ? isOutdated() : Promise.resolve(false);
+  const updated = async () => await outdated && !signal.aborted && reloadInto(school);
+  try {
+    await task(signal, updated);
   } catch (err) {
     if (isAbortError(err) || signal.aborted) {
       goHome();
@@ -60,20 +90,20 @@ async function open(school, { checkVersion = true } = {}) {
 
 /**
  * @param {object} campus
- * @param {{signal?:AbortSignal, onProgress?:(text:string, fraction?:number)=>void}} [opts]
+ * @param {{signal?:AbortSignal, onProgress?:(text:string, fraction?:number)=>void, resume?:object}} [opts] resume：换画风前的位置和天气
  */
-async function showCampus(campus, { signal, onProgress = busy } = {}) {
+async function showCampus(campus, { signal, onProgress = busy, resume } = {}) {
   home.hide();
   $('topbar').classList.remove('hidden');
   $('campus-name').textContent = campus.name;
   $('campus-meta').textContent = ` ${campus.buildings.length} 栋建筑 · ${campus.roads.length} 条道路`;
   closeCampus();
-  view = createCampusView($('viewport'));
+  view = createCampusView($('viewport'), { style: currentStyle() });
   if (import.meta.env.DEV) window.__view = view;
-  onProgress('正在生成体素世界…', 0);
+  onProgress('正在生成校园…', 0);
   await view.load(campus, { onProgress, signal });
   signal?.throwIfAborted();
-  tour = await startTour(view, document.body);
+  tour = await startTour(view, document.body, { onSwitchStyle: switchStyle, resume });
   if (import.meta.env.DEV) window.__tour = tour;
 }
 if (import.meta.env.DEV) window.__showCampus = (c) => showCampus(c).finally(() => busy(null));

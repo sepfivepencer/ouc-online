@@ -52,6 +52,19 @@ const PAINTERS = {
   wood_top: () => grid((x, y) => { const d = Math.hypot(x - 7.5, y - 7.5); return 0.82 + Math.sin(d * 1.6) * 0.08; }),
   metal: (r) => grid((x, y) => 0.86 + Math.sin(y * 1.7) * 0.03 + (r() - 0.5) * 0.04),
   leaves: (r) => grid(() => { const v = r(); return v < 0.12 ? 0.55 : v > 0.9 ? 1.08 : 0.84 + (r() - 0.5) * 0.12; }),
+  planks: (r) => { // 横向错缝木地板
+    const g = Array.from({ length: 8 }, () => (r() - 0.5) * 0.12);
+    return grid((x, y) => {
+      const row = y >> 2;
+      if (y % 4 === 3 || (x + row * 6) % 16 === 0) return 0.74;
+      return 0.9 + g[row + ((x + row * 6) % 16 > 8 ? 4 : 0)] + (r() - 0.5) * 0.03;
+    });
+  },
+  floor_tile: (r) => {
+    const t = Array.from({ length: 4 }, () => (r() - 0.5) * 0.05);
+    return grid((x, y) => (x % 8 === 7 || y % 8 === 7 ? 0.74 : 0.92 + t[(x >> 3) + 2 * (y >> 3)] + (r() - 0.5) * 0.02));
+  },
+  glass_clear: () => grid((x, y) => (x === 0 || y === 0 || x === 15 || y === 15 ? 0.6 : 1)),
   bark: (r) => {
     const c = Array.from({ length: 16 }, () => (r() - 0.5) * 0.2);
     return grid((x, y) => 0.82 + c[x] + (r() - 0.5) * 0.06);
@@ -75,7 +88,7 @@ export function buildAtlasPixels(seed = 1337) {
   const px = new Uint8Array(W * H * 4);
   TILE_NAMES.forEach((name, i) => {
     const r = mulberry32(seed + i * 7919);
-    const lum = (PAINTERS[name] || PAINTERS.plaster)(r);
+    const lum = (PAINTERS[name] || (name.startsWith('leaves') ? PAINTERS.leaves : PAINTERS.plaster))(r);
     const ox = (i % ATLAS_COLS) * TILE, oy = Math.floor(i / ATLAS_COLS) * TILE;
     for (let y = 0; y < TILE; y++) for (let x = 0; x < TILE; x++) {
       // 亮度 0-1.15 映射到 0-255（着色器里再乘 1.15 还原）

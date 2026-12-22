@@ -192,3 +192,23 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); 
 .bigmap-stage:active { cursor: grabbing; }
 .bigmap-stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 @media (max-width: 640px) { .bigmap-hint { display: none; } }
+
+/* 天气和季节 */
+.weather-panel {
+  position: absolute; right: 12px; bottom: 118px; width: min(330px, calc(100vw - 24px)); padding: 12px 14px;
+  background: var(--panel); border: 3px solid #2b2620; border-radius: 6px; box-shadow: var(--shadow);
+}
+.weather-panel h4 { margin: 10px 0 6px; font-size: 13px; }
+.weather-now { margin: 0; font-size: 14px; font-weight: 600; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chips + .chips { margin-top: 10px; }
+.chip { font: inherit; font-size: 13px; padding: 5px 9px; cursor: pointer; background: #fff; color: var(--ink); border: 2px solid var(--line); border-radius: 4px; }
+.chip:hover { border-color: var(--accent); }
+.chip.active { border-color: var(--accent); background: #eef5e6; }
+
+/* 进出建筑的提示 */
+.enter-prompt {
+  position: absolute; left: 50%; bottom: 96px; transform: translateX(-50%); font: inherit; font-size: 15px; font-weight: 600; cursor: pointer;
+  color: var(--accent-ink); background: var(--accent); border: 2px solid #2b2620; border-radius: 4px; padding: 9px 16px; box-shadow: var(--shadow);
+}
+.enter-prompt.quiet { font-size: 13px; font-weight: 400; background: var(--panel); color: var(--ink); padding: 6px 10px; }

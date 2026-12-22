@@ -60,6 +60,22 @@ export class ChunkMeshes {
     this._apply(e, 0);
   }
 
+  /** 临时换掉一个区块的近景网格（进楼时用），返回还原函数 */
+  swapNear(key, arrays) {
+    const e = this.entries.get(key);
+    if (!e) return () => {};
+    const old = e.near;
+    for (const m of old) m.visible = false;
+    const fresh = e.near = this._meshes(arrays, e.cx, e.cz, 1, key, true);
+    for (const m of fresh) m.visible = e.lod === 0;
+    return () => {
+      for (const m of fresh) { this.group.remove(m); m.geometry.dispose(); }
+      if (this.entries.get(key) !== e) return;
+      e.near = old;
+      for (const m of old) m.visible = e.lod === 0;
+    };
+  }
+
   _apply(e, lod) {
     if (e.lod === lod) return;
     e.lod = lod;

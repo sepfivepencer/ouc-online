@@ -5,12 +5,12 @@ import { abortError } from '../data/progress.js';
 let seq = 0;
 
 /**
- * @param {{campus:object, landmarks:Array<{entry:object, buffer:ArrayBuffer}>, config?:object,
+ * @param {{campus:object, landmarks:Array<{entry:object, buffer:ArrayBuffer}>, config?:object, surroundings?:object,
  *          onChunk:(msg:object)=>void, onProgress?:(text:string, fraction?:number)=>void}} opts
  *   onProgress 的 fraction 是 0~1（体素化约占 30%，网格 70%）
  * @returns {{promise: Promise<object>, cancel: () => void}} cancel 会结束 Worker，promise 以 AbortError 拒绝
  */
-export function generateWorld({ campus, landmarks, config, onChunk, onProgress }) {
+export function generateWorld({ campus, landmarks, config, surroundings, onChunk, onProgress }) {
   const worker = new Worker(new URL('./worldWorker.js', import.meta.url), { type: 'module' });
   const id = ++seq;
   const world = new World(config?.chunkSize ?? 32);
@@ -31,7 +31,7 @@ export function generateWorld({ campus, landmarks, config, onChunk, onProgress }
     worker.onerror = (e) => { worker.terminate(); reject(new Error(e.message || 'Worker 出错')); };
   });
   // landmarks 的 ArrayBuffer 复制给 Worker（保留主线程一份以便重新生成）
-  worker.postMessage({ type: 'build', id, campus, landmarks, config });
+  worker.postMessage({ type: 'build', id, campus, landmarks, config, surroundings });
   return {
     promise,
     cancel: () => { worker.terminate(); rejectJob(abortError()); }

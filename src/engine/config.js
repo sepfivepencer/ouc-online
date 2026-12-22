@@ -6,6 +6,8 @@ export const DEFAULT_CONFIG = Object.freeze({
   storeyMax: 4,          // 每层最多格数
   maxRoofRise: 6,        // 坡屋顶最大高度（格）
   treeDensity: { forest: 1 / 30, garden: 1 / 90, grass: 1 / 260 }, // 每平方米棵数
+  streetTreeGap: 9,      // 行道树间距（米）
+  scatterDensity: 1 / 520, // 校园空地上零散的树（每平方米棵数）
   landmarkOverlap: 0.3   // 地标清场阈值：自动建筑被覆盖超过这个比例就删除
 });
 

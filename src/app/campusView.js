@@ -12,6 +12,16 @@ import { makeConfig } from '../engine/config.js';
 import { createProjection } from '../data/projection.js';
 import { loadLandmarksFor } from '../landmarks/loader.js';
 import { createDevMode } from './devMode.js';
+import { createHeightMap } from '../engine/heightMap.js';
+import { createPrecipitation } from '../engine/precipitation.js';
+import { PropField } from '../engine/props.js';
+import { sceneryModels } from '../engine/sceneryModels.js';
+import { placeScenery } from '../engine/scenery.js';
+import { createGrassTufts } from '../engine/grassTufts.js';
+import { createLampLights } from '../engine/lampLights.js';
+import { createOutskirts } from '../engine/outskirts.js';
+import { loadSurroundings } from '../data/surroundings.js';
+import { dayOfYear, localHours, guessUtcOffset } from '../weather/solar.js';
 
 export function createCampusView(container, opts = {}) {
   const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true, powerPreference: 'high-performance' });
@@ -29,8 +39,16 @@ export function createCampusView(container, opts = {}) {
   const atlas = createAtlasTexture();
   const materials = {
     opaque: createVoxelMaterial(atlas, env.shared),
-    transparent: createVoxelMaterial(atlas, env.shared, { transparent: true, opacity: 0.72, roughness: 0.15 })
+    transparent: createVoxelMaterial(atlas, env.shared, { transparent: true, opacity: 0.72, roughness: 0.15 }),
+    sway: createVoxelMaterial(atlas, env.shared, { sway: true }),
+    indoor: createVoxelMaterial(atlas, env.shared, { indoor: true, roughness: 0.75 })
   };
+  const heightMap = createHeightMap();
+  const precipitation = createPrecipitation(scene, heightMap, env.shared);
+  const props = new PropField(scene, Object.fromEntries(Object.entries(sceneryModels()).map(([k, m]) => [k, { ...m, material: m.sway ? materials.sway : materials.opaque }])));
+  const tufts = createGrassTufts(scene, materials.sway);
+  const lampLights = createLampLights(scene);
+  let outskirts = null;
   const cfg = makeConfig(opts.config);
   const chunks = new ChunkMeshes(scene, materials, { chunkSize: cfg.chunkSize, lodDistance: opts.lodDistance ?? 200 });
   const post = createPostFX(renderer, scene, camera);
@@ -49,20 +67,29 @@ export function createCampusView(container, opts = {}) {
   const frameHooks = new Set();
   let job = null;
   let fps = 60;
-  renderer.setAnimationLoop(() => {
-    const dt = Math.min(clock.getDelta(), 0.1);
+  /** 推进并画一帧 */
+  const frame = (dt) => {
     fps = fps * 0.95 + (1 / Math.max(dt, 1e-3)) * 0.05;
     for (const f of frameHooks) f(dt);
     if (controls.enabled) controls.update();
     env.update(dt, controls.target);
     chunks.updateLod(camera.position);
+    const focus = controls.target;
+    heightMap.update(camera.position.x, camera.position.z);
+    precipitation.update(camera, env);
+    props.update(focus);
+    tufts.update(focus.x, focus.z, { flowers: env.season === 'winter' ? 0 : env.season === 'autumn' ? 0.35 : 1, cover: env.params.snowCover });
+    lampLights.update(dt, focus, env.night);
+    outskirts?.update(env);
     post.render(env.night);
-  });
+  };
+  renderer.setAnimationLoop(() => frame(Math.min(clock.getDelta(), 0.1)));
 
   const view = {
-    renderer, scene, camera, controls, dev, env, post, chunks, config: cfg,
+    renderer, scene, camera, controls, dev, env, post, chunks, materials, heightMap, config: cfg,
     world: null, result: null, campus: null,
     get fps() { return fps; },
+    frame,
     onFrame(fn) { frameHooks.add(fn); return () => frameHooks.delete(fn); },
     /**
      * 生成并显示一所学校（含地标）。onProgress(text, fraction)，fraction 是 0~1。
@@ -75,10 +102,10 @@ export function createCampusView(container, opts = {}) {
       chunks.clear();
       const t0 = performance.now();
       onProgress?.('加载地标…', 0);
-      const { landmarks, warnings } = await loadLandmarksFor(campus, { signal });
+      const [{ landmarks, warnings }, surroundings] = await Promise.all([loadLandmarksFor(campus, { signal }), loadSurroundings(campus, { signal })]);
       signal?.throwIfAborted();
       const current = job = generateWorld({
-        campus, landmarks, config: cfg,
+        campus, landmarks, surroundings, config: cfg,
         onProgress: scaleProgress(onProgress, 0.05, 1),
         onChunk: (m) => chunks.set(m.key, m.cx, m.cz, m.near, m.far)
       });
@@ -101,6 +128,17 @@ export function createCampusView(container, opts = {}) {
       const cx = (bounds.x0 + bounds.x1) / 2, cz = (bounds.z0 + bounds.z1) / 2;
       controls.target.set(cx, 0, cz);
       camera.position.set(cx - w * 0.15, Math.min(700, Math.max(w, d) * 0.5), cz + Math.min(800, d * 0.6));
+      // 太阳和季节按学校所在地的真实日期、时间
+      const utcOffset = guessUtcOffset(campus), now = new Date();
+      env.setPlace({ lat: campus.origin.lat, lon: campus.origin.lon, utcOffset, day: dayOfYear(now, utcOffset) });
+      env.setTime(localHours(now, utcOffset));
+      outskirts?.dispose();
+      outskirts = createOutskirts(scene, materials.opaque, env.shared, { surroundings, bounds, voxelSize: cfg.voxelSize });
+      const items = placeScenery({ campus, world: result.world, result, voxelSize: cfg.voxelSize, surroundings });
+      props.setItems(items);
+      lampLights.setItems(items);
+      tufts.setWorld(result.world);
+      heightMap.setWorld(result.world);
       view.world = result.world;
       view.result = result;
       view.campus = campus;
@@ -115,6 +153,13 @@ export function createCampusView(container, opts = {}) {
       window.removeEventListener('resize', onResize);
       dev.dispose();
       chunks.clear();
+      outskirts?.dispose();
+      props.dispose();
+      tufts.dispose();
+      lampLights.dispose();
+      precipitation.dispose();
+      heightMap.dispose();
+      for (const m of Object.values(materials)) m.dispose();
       post.dispose();
       atlas.dispose();
       renderer.dispose();

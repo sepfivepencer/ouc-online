@@ -124,10 +124,14 @@ export class Room {
   }
 
   webSocketClose(ws) {
-    this.broadcast({ type: 'people', ...this.people(ws) }, ws);
+    ws.close(1000); // 对方先说了再见，这边也要回一声，不然浏览器会一直等到超时
+    this.gone(ws);
   }
   webSocketError(ws) {
-    this.webSocketClose(ws);
+    this.gone(ws);
+  }
+  gone(ws) {
+    this.broadcast({ type: 'people', ...this.people(ws) }, ws);
   }
 
   async say(person, { text }) {

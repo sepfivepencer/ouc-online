@@ -4,7 +4,12 @@ import { stepBody, collides, standHeight } from '../engine/physics.js';
 import { createCharacter, animateCharacter } from './character/model.js';
 import { textureFromPixels } from './character/skins.js';
 
-const WALK = 4.3, RUN = 8.5, JUMP = 8.6;
+const JUMP = 8.6;
+/** 移动速度（米/秒）：室内空间小，冲刺慢一些 */
+export const SPEED = { walk: 4.3, sprint: 14, sprintIndoor: 8.5 };
+
+/** 按住 Shift 时的目标速度 */
+export const moveSpeed = (sprinting, indoors) => (!sprinting ? SPEED.walk : indoors ? SPEED.sprintIndoor : SPEED.sprint);
 
 export function createPlayer(scene, skin) {
   const object = new THREE.Group();
@@ -22,11 +27,12 @@ export function createPlayer(scene, skin) {
   let jumpBuffer = 0;
 
   const onKey = (e) => {
-    if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
     const k = e.code;
-    if (e.type === 'keydown') keys.add(k); else keys.delete(k);
-    if (k === 'Space' && e.type === 'keydown' && !e.repeat) jumpBuffer = 0.2; // 按得很快也不会丢
-    if (['Space', 'ArrowUp', 'ArrowDown'].includes(k) && e.type === 'keydown') e.preventDefault();
+    if (e.type === 'keyup') { keys.delete(k); return; } // 焦点在输入框里松开也要算，否则会一直跑
+    if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+    keys.add(k);
+    if (k === 'Space' && !e.repeat) jumpBuffer = 0.2; // 按得很快也不会丢
+    if (['Space', 'ArrowUp', 'ArrowDown'].includes(k)) e.preventDefault();
   };
   const onBlur = () => keys.clear();
   window.addEventListener('keydown', onKey);
@@ -40,6 +46,8 @@ export function createPlayer(scene, skin) {
     get position() { return object.position; },
     get yaw() { return yaw; },
     get speed() { return Math.hypot(body.vel.x, body.vel.z); },
+    /** 冲刺程度 0~1（走路为 0），镜头用它拉宽视野 */
+    get sprint() { return THREE.MathUtils.clamp((this.speed - SPEED.walk) / (SPEED.sprint - SPEED.walk), 0, 1); },
     /** 在室内卡住时只往上抬几格，不会被送到楼顶 */
     setWorld(w, { indoor = false } = {}) { world = w; indoors = indoor; },
     setEnabled(v) { enabled = v; if (!v) keys.clear(); },
@@ -70,7 +78,7 @@ export function createPlayer(scene, skin) {
         if (keys.has('KeyD') || keys.has('ArrowRight')) move.x += 1;
       }
       const running = keys.has('ShiftLeft') || keys.has('ShiftRight');
-      const target = move.lengthSq() ? (running ? RUN : WALK) : 0;
+      const target = move.lengthSq() ? moveSpeed(running, indoors) : 0;
       if (move.lengthSq()) {
         move.normalize().applyAxisAngle(new THREE.Vector3(0, 1, 0), cameraYaw);
         const want = Math.atan2(move.x, move.z);
@@ -79,7 +87,8 @@ export function createPlayer(scene, skin) {
         yaw += d * Math.min(1, dt * 12);
       }
       // 平滑加减速
-      const k = 1 - Math.exp(-dt * (body.onGround ? 14 : 3));
+      const rate = !body.onGround ? 3 : target > SPEED.walk && this.speed < target ? 5 : 14; // 起跑有个加速过程，松手很快停下
+      const k = 1 - Math.exp(-dt * rate);
       body.vel.x += (move.x * target - body.vel.x) * k;
       body.vel.z += (move.z * target - body.vel.z) * k;
       jumpBuffer -= dt;

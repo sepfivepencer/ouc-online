@@ -4,10 +4,18 @@ import { raycastVoxels } from '../engine/raycast.js';
 
 /** 眼睛高度（米），角色身高 1.8 */
 const EYE = 1.62;
+/** 冲刺时视野最多加宽多少度 */
+const SPRINT_FOV = 12;
 
 export function createThirdPersonCamera(camera, dom) {
   const state = { yaw: Math.PI, pitch: 0.35, dist: 7, minDist: 1.5, maxDist: 24, actual: 7, firstPerson: false };
-  const baseNear = camera.near;
+  const baseNear = camera.near, baseFov = camera.fov;
+  const calm = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  const setFov = (v) => {
+    if (Math.abs(camera.fov - v) < 0.01) return;
+    camera.fov = v;
+    camera.updateProjectionMatrix();
+  };
   let dragging = false, lastX = 0, lastY = 0, enabled = true;
   const target = new THREE.Vector3();
 
@@ -28,7 +36,8 @@ export function createThirdPersonCamera(camera, dom) {
   const onWheel = (e) => {
     if (!enabled || state.firstPerson) return;
     e.preventDefault();
-    state.dist = THREE.MathUtils.clamp(state.dist * Math.exp(e.deltaY * 0.001), state.minDist, state.maxDist);
+    // 按住 Shift 时浏览器会把滚轮变成横向滚动
+    state.dist = THREE.MathUtils.clamp(state.dist * Math.exp((e.deltaY || e.deltaX) * 0.001), state.minDist, state.maxDist);
   };
   const onContext = (e) => e.preventDefault();
   dom.addEventListener('pointerdown', onDown);
@@ -42,7 +51,7 @@ export function createThirdPersonCamera(camera, dom) {
     state,
     get yaw() { return state.yaw; },
     get firstPerson() { return state.firstPerson; },
-    setEnabled(v) { enabled = v; dragging = false; },
+    setEnabled(v) { enabled = v; dragging = false; if (!v) setFov(baseFov); },
     /** 第一人称：镜头放到眼睛高度，近裁剪面调小以免贴墙时穿帮 */
     setFirstPerson(v) {
       state.firstPerson = v;
@@ -50,8 +59,9 @@ export function createThirdPersonCamera(camera, dom) {
       camera.near = v ? Math.min(baseNear, 0.1) : baseNear;
       camera.updateProjectionMatrix();
     },
-    /** 每帧：focus = 角色脚底位置 */
-    update(dt, focus, world) {
+    /** 每帧：focus = 角色脚底位置，sprint = 冲刺程度 0~1 */
+    update(dt, focus, world, sprint = 0) {
+      if (!calm) setFov(THREE.MathUtils.lerp(camera.fov, baseFov + SPRINT_FOV * sprint, 1 - Math.exp(-dt * 6)));
       // 镜头在角色身后：方向 = (sin yaw, ·, cos yaw) 的反方向
       dir.set(Math.sin(state.yaw) * Math.cos(state.pitch), Math.sin(state.pitch), Math.cos(state.yaw) * Math.cos(state.pitch));
       if (state.firstPerson) {
@@ -72,6 +82,7 @@ export function createThirdPersonCamera(camera, dom) {
       camera.lookAt(target);
     },
     dispose() {
+      setFov(baseFov);
       dom.removeEventListener('pointerdown', onDown);
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);

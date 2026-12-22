@@ -48,6 +48,7 @@ export function createPlayer(scene, avatar) {
     object, body,
     get position() { return object.position; },
     get yaw() { return yaw; },
+    get avatar() { return ch.avatar; },
     get speed() { return Math.hypot(body.vel.x, body.vel.z); },
     /** 冲刺程度 0~1（走路为 0），镜头用它拉宽视野 */
     get sprint() { return THREE.MathUtils.clamp((this.speed - SPEED.walk) / (SPEED.sprint - SPEED.walk), 0, 1); },

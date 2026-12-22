@@ -7,6 +7,8 @@ import { isAbortError, orAbort, scaleProgress } from './data/progress.js';
 import { watchTouch } from './app/device.js';
 import { isOutdated, reloadInto, takePendingSchool } from './app/siteVersion.js';
 import { STYLES, currentStyle, saveStyle } from './app/visualStyle.js';
+import { clearShareLink, readShareLink } from './app/shareLink.js';
+import { BUILTIN_SCHOOLS } from './data/builtinSchools.js';
 
 watchTouch();
 
@@ -17,6 +19,8 @@ let view = null;
 let tour = null;
 /** 当前打开的学校（首页列表里的那一项） */
 let current = null;
+/** 从分享链接打开的学校里，朋友的角色和站的位置；回到首页就清掉 */
+let shared = null;
 
 // 进度划分：获取校园数据（缓存 / 内置 / 联网下载）占前 60%，生成校园占后 40%
 const DATA_SHARE = 0.6;
@@ -39,7 +43,7 @@ async function loadEngine() {
  * @param {{checkVersion?:boolean}} [opts] 刷新后接着打开时不再检查版本，避免反复刷新
  */
 function open(school, { checkVersion = true } = {}) {
-  run(`正在打开 ${school.name}`, school, async (signal, updated) => {
+  run(`正在打开${school.name ? ` ${school.name}` : '朋友分享的学校'}`, school, async (signal, updated) => {
     busy('正在下载 3D 引擎…', 0);
     const { openSchool } = await orAbort(loadEngine(), signal);
     const campus = await openSchool(school, {
@@ -116,7 +120,7 @@ async function showCampus(campus, { signal, onProgress = busy, resume } = {}) {
   onProgress('正在生成校园…', 0);
   await view.load(campus, { onProgress, signal });
   signal?.throwIfAborted();
-  tour = await startTour(view, document.body, { onSwitchStyle: switchStyle, resume });
+  tour = await startTour(view, document.body, { onSwitchStyle: switchStyle, resume, shared });
   if (import.meta.env.DEV) window.__tour = tour;
 }
 if (import.meta.env.DEV) window.__showCampus = (c) => showCampus(c).finally(() => busy(null));
@@ -132,6 +136,8 @@ function closeCampus() {
 function goHome() {
   $('topbar').classList.add('hidden');
   closeCampus();
+  shared = null;
+  clearShareLink();
   home.show();
 }
 
@@ -158,7 +164,11 @@ $('btn-avatar').addEventListener('click', async ({ currentTarget: button }) => {
 });
 
 const pending = takePendingSchool();
-if (pending) {
+shared = readShareLink();
+if (shared) {
+  const id = shared.schoolId;
+  open(BUILTIN_SCHOOLS.find((s) => s.id === id) ?? { id }, { checkVersion: !pending });
+} else if (pending) {
   open(pending, { checkVersion: false });
   toast('网站刚更新，已换到新版本');
 }

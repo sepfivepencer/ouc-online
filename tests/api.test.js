@@ -5,7 +5,8 @@ import { DAILY, readEmail } from '../api/email.js';
 
 // Vite 还不认识 node:sqlite 这个内置模块，直接 import 会报错
 const { DatabaseSync } = process.getBuiltinModule('node:sqlite');
-const SITE = 'https://gtaschool.tech', API = 'https://api.gtaschool.tech';
+const SITE = 'https://gtaschool.tech',
+  API = 'https://api.gtaschool.tech';
 
 /** 用 Node 自带的 SQLite 冒充 D1：SQL 是真的在跑，表也是用真正的迁移文件建的 */
 function memoryD1() {
@@ -16,25 +17,44 @@ function memoryD1() {
     bind: (...values) => prepare(sql, values),
     first: async () => sqlite.prepare(sql).get(...args) ?? null,
     all: async () => ({ results: sqlite.prepare(sql).all(...args) }),
-    run: async () => sqlite.prepare(sql).run(...args)
+    run: async () => sqlite.prepare(sql).run(...args),
   });
   return {
-    sqlite, prepare,
+    sqlite,
+    prepare,
     async batch(list) {
       sqlite.exec('BEGIN');
-      try { for (const s of list) await s.run(); sqlite.exec('COMMIT'); } catch (err) { sqlite.exec('ROLLBACK'); throw err; }
+      try {
+        for (const s of list) await s.run();
+        sqlite.exec('COMMIT');
+      } catch (err) {
+        sqlite.exec('ROLLBACK');
+        throw err;
+      }
     },
-    count: (table) => sqlite.prepare(`SELECT count(*) AS n FROM ${table}`).get().n
+    count: (table) => sqlite.prepare(`SELECT count(*) AS n FROM ${table}`).get().n,
   };
 }
 
 let env, github, mails;
 beforeEach(() => {
-  env = { DB: memoryD1(), SITE, API, GITHUB_CLIENT_ID: 'cid', GITHUB_CLIENT_SECRET: 'shh', EMAIL_KEY: 'pepper', RESEND_API_KEY: 're_x', MAIL_FROM: 'Site <login@mail.gtaschool.tech>' };
+  env = {
+    DB: memoryD1(),
+    SITE,
+    API,
+    GITHUB_CLIENT_ID: 'cid',
+    GITHUB_CLIENT_SECRET: 'shh',
+    EMAIL_KEY: 'pepper',
+    RESEND_API_KEY: 're_x',
+    MAIL_FROM: 'Site <login@mail.gtaschool.tech>',
+  };
   mails = [];
   github = { user: { id: 7, login: 'benson' }, token: { access_token: 'gho_x' }, calls: [] };
 });
-afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); });
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
 const fakeServices = async (url, init) => {
   if (url === 'https://api.resend.com/emails') {
     if (mails.broken) return new Response('{"name":"daily_quota_exceeded"}', { status: 429 });
@@ -42,7 +62,9 @@ const fakeServices = async (url, init) => {
     return new Response('{"id":"1"}');
   }
   github.calls.push([String(url), init]);
-  return new Response(JSON.stringify(String(url).includes('access_token') ? github.token : github.user), { status: github.status ?? 200 });
+  return new Response(JSON.stringify(String(url).includes('access_token') ? github.token : github.user), {
+    status: github.status ?? 200,
+  });
 };
 
 /** 一个浏览器：记得住 Cookie。origin 默认是自己的网站 */
@@ -53,19 +75,32 @@ function browser(ip = '1.2.3.4') {
     async call(method, path, body, { origin = SITE } = {}) {
       const headers = { 'CF-Connecting-IP': ip, Cookie: [...jar].map(([k, v]) => `${k}=${v}`).join('; ') };
       if (origin) headers.Origin = origin;
-      const res = await handle(new Request(API + path, { method, headers, body: body === undefined ? undefined : typeof body === 'string' ? body : JSON.stringify(body) }), env, fakeServices);
+      const res = await handle(
+        new Request(API + path, {
+          method,
+          headers,
+          body: body === undefined ? undefined : typeof body === 'string' ? body : JSON.stringify(body),
+        }),
+        env,
+        fakeServices,
+      );
       for (const line of res.headers.getSetCookie()) {
         const [, k, v, attrs] = /^([^=]+)=([^;]*); (.*)$/.exec(line);
         expect(attrs).toMatch(/^Path=\/; Secure; HttpOnly; SameSite=Lax; Max-Age=\d+$/);
-        if (attrs.endsWith('Max-Age=0')) jar.delete(k); else jar.set(k, v);
+        if (attrs.endsWith('Max-Age=0')) jar.delete(k);
+        else jar.set(k, v);
       }
       return res;
     },
     async login() {
       const go = new URL((await this.call('GET', '/auth/github')).headers.get('Location'));
-      return this.call('GET', `/auth/github/callback?code=abc&state=${go.searchParams.get('state')}`, undefined, { origin: null });
+      return this.call('GET', `/auth/github/callback?code=abc&state=${go.searchParams.get('state')}`, undefined, {
+        origin: null,
+      });
     },
-    me() { return this.call('GET', '/me').then((r) => r.json()); }
+    me() {
+      return this.call('GET', '/me').then((r) => r.json());
+    },
   };
 }
 const school = (id, at, more) => ({ id, name: `学校 ${id}`, city: '青岛', country: '中国', at, ...more });
@@ -88,7 +123,8 @@ describe('GitHub login', () => {
     expect(await b.me()).toEqual({ user: { name: 'benson' }, avatar: null, schools: [] });
   });
   it('recognises the same person on another device, even after a rename', async () => {
-    const a = browser(), b = browser();
+    const a = browser(),
+      b = browser();
     await a.login();
     github.user = { id: 7, login: 'benson-new' };
     await b.login();
@@ -103,13 +139,17 @@ describe('GitHub login', () => {
     expect(res.headers.get('Location')).toBe(`${SITE}/?login=failed`);
     const b = browser();
     await b.call('GET', '/auth/github');
-    expect((await b.call('GET', '/auth/github/callback?code=abc&state=')).headers.get('Location')).toBe(`${SITE}/?login=failed`);
+    expect((await b.call('GET', '/auth/github/callback?code=abc&state=')).headers.get('Location')).toBe(
+      `${SITE}/?login=failed`,
+    );
     expect(github.calls).toHaveLength(0);
     expect(env.DB.count('users')).toBe(0);
   });
   it('goes back to the site when cancelled, broken or not configured', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
-    expect((await browser().call('GET', '/auth/github/callback?error=access_denied&state=x')).headers.get('Location')).toBe(`${SITE}/?login=cancelled`);
+    expect(
+      (await browser().call('GET', '/auth/github/callback?error=access_denied&state=x')).headers.get('Location'),
+    ).toBe(`${SITE}/?login=cancelled`);
     github.token = { error: 'bad_verification_code' };
     expect((await browser().login()).headers.get('Location')).toBe(`${SITE}/?login=failed`);
     github.status = 503;
@@ -152,11 +192,15 @@ describe('email login', () => {
   const answer = (b, email, code) => b.call('POST', '/auth/email/verify', { email, code });
   const lastCode = () => /\d{6}/.exec(mails.at(-1).text)[0];
   const wrong = () => String((Number(lastCode()) + 1) % 1_000_000).padStart(6, '0');
-  const at = (seconds) => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(Date.UTC(2026, 11, 22) + seconds * 1000); };
+  const at = (seconds) => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(Date.UTC(2026, 11, 22) + seconds * 1000);
+  };
 
   it('mails a code and logs the same address into the same account on any device', async () => {
     at(0);
-    const a = browser(), b = browser();
+    const a = browser(),
+      b = browser();
     expect((await ask(a, ' Someone@QQ.com ')).status).toBe(200);
     expect(mails[0]).toMatchObject({ from: env.MAIL_FROM, to: ['someone@qq.com'] });
     expect(a.jar.size).toBe(0);
@@ -173,7 +217,9 @@ describe('email login', () => {
     await ask(a, 'someone@qq.com');
     const code = lastCode();
     await answer(a, 'someone@qq.com', code);
-    const dump = JSON.stringify(['users', 'identities', 'sessions', 'email_codes'].map((t) => env.DB.sqlite.prepare(`SELECT * FROM ${t}`).all()));
+    const dump = JSON.stringify(
+      ['users', 'identities', 'sessions', 'email_codes'].map((t) => env.DB.sqlite.prepare(`SELECT * FROM ${t}`).all()),
+    );
     for (const secret of ['someone', 'qq.com', '9.8.7.6', `"${code}"`]) expect(dump).not.toContain(secret);
   });
   it('allows five guesses, ten minutes and a single use', async () => {
@@ -202,7 +248,10 @@ describe('email login', () => {
     at(30);
     const soon = await ask(browser(), 'a@qq.com');
     expect([soon.status, (await soon.json()).error]).toEqual([429, '刚刚发过了，请等 30 秒再试']);
-    for (let i = 1; i < 8; i++) { at(i * 100); await ask(browser(`1.1.1.${i}`), 'a@qq.com'); }
+    for (let i = 1; i < 8; i++) {
+      at(i * 100);
+      await ask(browser(`1.1.1.${i}`), 'a@qq.com');
+    }
     expect(mails).toHaveLength(DAILY.email);
 
     for (let i = 0; i < 40; i++) await ask(browser('5.5.5.5'), `u${i}@qq.com`);
@@ -224,22 +273,43 @@ describe('email login', () => {
   });
   it('accepts normal addresses only', () => {
     expect(readEmail(' Zhang.San+x@stu.ouc.edu.cn ')).toBe('zhang.san+x@stu.ouc.edu.cn');
-    for (const bad of ['', 'a', 'a@b', 'a@b.', 'a@qq.com,b@qq.com', 'a <a@qq.com>', 'a@qq.com\nBcc: b@qq.com', `${'a'.repeat(65)}@qq.com`, null, ['a@qq.com'], {}]) expect(() => readEmail(bad), String(bad)).toThrow();
+    for (const bad of [
+      '',
+      'a',
+      'a@b',
+      'a@b.',
+      'a@qq.com,b@qq.com',
+      'a <a@qq.com>',
+      'a@qq.com\nBcc: b@qq.com',
+      `${'a'.repeat(65)}@qq.com`,
+      null,
+      ['a@qq.com'],
+      {},
+    ])
+      expect(() => readEmail(bad), String(bad)).toThrow();
   });
 });
 
 describe('cloud save', () => {
   it('keeps the character and schools for the next device', async () => {
-    const a = browser(), b = browser();
+    const a = browser(),
+      b = browser();
     await a.login();
     expect((await a.call('PUT', '/me/avatar', { avatar: 'QAEAAIICHX' })).status).toBe(204);
-    expect((await a.call('POST', '/me/schools', [school('ouc-west', 1000), school('r7469216', 2000)])).status).toBe(204);
+    expect((await a.call('POST', '/me/schools', [school('ouc-west', 1000), school('r7469216', 2000)])).status).toBe(
+      204,
+    );
     await a.call('POST', '/me/schools', [school('ouc-west', 3000), school('r7469216', 1500, { name: '旧名字' })]);
     await b.login();
-    expect(await b.me()).toEqual({ user: { name: 'benson' }, avatar: 'QAEAAIICHX', schools: [school('ouc-west', 3000), school('r7469216', 2000)] });
+    expect(await b.me()).toEqual({
+      user: { name: 'benson' },
+      avatar: 'QAEAAIICHX',
+      schools: [school('ouc-west', 3000), school('r7469216', 2000)],
+    });
   });
   it('shows nobody the data of others', async () => {
-    const a = browser(), b = browser();
+    const a = browser(),
+      b = browser();
     await a.login();
     await a.call('PUT', '/me/avatar', { avatar: 'QAEAAIICHX' });
     github.user = { id: 8, login: 'someone' };
@@ -251,7 +321,11 @@ describe('cloud save', () => {
   it(`keeps the latest ${MAX_SCHOOLS} schools and does not trust the clock of the device`, async () => {
     const b = browser();
     await b.login();
-    await b.call('POST', '/me/schools', Array.from({ length: MAX_SCHOOLS }, (_, i) => school(`r${i}`, i + 1)));
+    await b.call(
+      'POST',
+      '/me/schools',
+      Array.from({ length: MAX_SCHOOLS }, (_, i) => school(`r${i}`, i + 1)),
+    );
     await b.call('POST', '/me/schools', [school('new', Date.now() * 2)]);
     const { schools } = await b.me();
     expect(schools).toHaveLength(MAX_SCHOOLS);
@@ -262,14 +336,34 @@ describe('cloud save', () => {
   it('rejects bad input without saving any of it', async () => {
     const b = browser();
     await b.login();
-    for (const body of ['not json', '{}', { avatar: 5 }, { avatar: 1234567890 }, {}, { avatar: '<script>alert(1)</script>' }, 'null']) expect((await b.call('PUT', '/me/avatar', body)).status).toBe(400);
-    for (const body of ['not json', {}, [], [school('../x', 1)], [school(undefined, 1)], [school('ok', 1), school('ok2', 'now')], [school('ok', 1, { name: ' ' })], [null], 'x'.repeat(30_000)]) {
+    for (const body of [
+      'not json',
+      '{}',
+      { avatar: 5 },
+      { avatar: 1234567890 },
+      {},
+      { avatar: '<script>alert(1)</script>' },
+      'null',
+    ])
+      expect((await b.call('PUT', '/me/avatar', body)).status).toBe(400);
+    for (const body of [
+      'not json',
+      {},
+      [],
+      [school('../x', 1)],
+      [school(undefined, 1)],
+      [school('ok', 1), school('ok2', 'now')],
+      [school('ok', 1, { name: ' ' })],
+      [null],
+      'x'.repeat(30_000),
+    ]) {
       expect((await b.call('POST', '/me/schools', body)).status).toBe(400);
     }
     expect(await b.me()).toMatchObject({ avatar: null, schools: [] });
   });
   it('deletes everything about a person, and only that person', async () => {
-    const a = browser(), b = browser();
+    const a = browser(),
+      b = browser();
     await a.login();
     await a.call('POST', '/me/schools', [school('ouc-west', 1)]);
     github.user = { id: 8, login: 'someone' };
@@ -285,7 +379,11 @@ describe('cloud save', () => {
 describe('who may call', () => {
   it('needs a login to write', async () => {
     const b = browser();
-    for (const [m, p, body] of [['PUT', '/me/avatar', { avatar: 'QAEAAIICHX' }], ['POST', '/me/schools', [school('a', 1)]], ['DELETE', '/me']]) {
+    for (const [m, p, body] of [
+      ['PUT', '/me/avatar', { avatar: 'QAEAAIICHX' }],
+      ['POST', '/me/schools', [school('a', 1)]],
+      ['DELETE', '/me'],
+    ]) {
       expect((await b.call(m, p, body)).status).toBe(401);
     }
   });
@@ -294,7 +392,9 @@ describe('who may call', () => {
     await b.login();
     for (const origin of ['https://evil.example', 'https://gtaschool.tech.evil.example', 'null', null]) {
       expect((await b.call('DELETE', '/me', undefined, { origin })).status).toBe(403);
-      expect((await b.call('GET', '/me', undefined, { origin })).headers.has('Access-Control-Allow-Origin')).toBe(false);
+      expect((await b.call('GET', '/me', undefined, { origin })).headers.has('Access-Control-Allow-Origin')).toBe(
+        false,
+      );
     }
     const res = await b.call('GET', '/me');
     expect(res.headers.get('Access-Control-Allow-Origin')).toBe(SITE);
@@ -314,7 +414,12 @@ describe('who may call', () => {
     expect(await (await b.call('GET', '/health')).json()).toEqual({ ok: true, db: true, github: true, email: true });
     env.GITHUB_CLIENT_ID = env.EMAIL_KEY = undefined;
     env.DB.sqlite.exec('DROP TABLE visits; DROP TABLE sessions; DROP TABLE identities; DROP TABLE users');
-    expect(await (await b.call('GET', '/health')).json()).toEqual({ ok: false, db: false, github: false, email: false });
+    expect(await (await b.call('GET', '/health')).json()).toEqual({
+      ok: false,
+      db: false,
+      github: false,
+      email: false,
+    });
     b.jar.set('__Host-session', 'x');
     const res = await b.call('GET', '/me');
     expect(res.status).toBe(500);

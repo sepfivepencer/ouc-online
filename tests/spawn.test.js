@@ -22,7 +22,8 @@ describe('spawn point', () => {
   it('uses the spot and direction from the manifest', () => {
     const view = { world: plaza(), campus: { origin }, config, result: { landmarks: [], bounds: {} } };
     const west = startPoint({ ...view, spawn: at(20.5, -10.5, 270) });
-    expect(west.x).toBeCloseTo(20.5); expect(west.z).toBeCloseTo(-10.5);
+    expect(west.x).toBeCloseTo(20.5);
+    expect(west.z).toBeCloseTo(-10.5);
     expect(Math.sin(west.yaw)).toBeCloseTo(-1); // 朝西 = -x
     expect(Math.cos(startPoint({ ...view, spawn: at(0, 0, 0) }).yaw)).toBeCloseTo(-1); // 朝北 = -z
   });
@@ -30,7 +31,13 @@ describe('spawn point', () => {
   it('moves to the nearest free spot when something stands there', () => {
     const world = plaza();
     for (let z = -3; z <= 3; z++) for (let x = -3; x <= 3; x++) world.set(x, 1, z, idx('wall', 0));
-    const p = startPoint({ world, campus: { origin }, config, result: { landmarks: [], bounds: {} }, spawn: at(0, 0, 0) });
+    const p = startPoint({
+      world,
+      campus: { origin },
+      config,
+      result: { landmarks: [], bounds: {} },
+      spawn: at(0, 0, 0),
+    });
     expect(world.get(Math.floor(p.x), 1, Math.floor(p.z))).toBe(0);
     expect(Math.hypot(p.x, p.z)).toBeLessThan(8);
   });

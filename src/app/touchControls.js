@@ -32,7 +32,10 @@ export function createTouchControls(host, { onStick, onJump, onSlide, onRun }) {
   const layer = el('div', { class: 'touch-controls' }, zone, slide, run, jump);
   host.append(layer);
 
-  let id = null, ox = 0, oy = 0, running = false;
+  let id = null,
+    ox = 0,
+    oy = 0,
+    running = false;
 
   const release = () => {
     if (id == null) return;
@@ -44,7 +47,9 @@ export function createTouchControls(host, { onStick, onJump, onSlide, onRun }) {
   zone.addEventListener('pointerdown', (e) => {
     if (id != null) return;
     e.preventDefault();
-    id = e.pointerId; ox = e.clientX; oy = e.clientY;
+    id = e.pointerId;
+    ox = e.clientX;
+    oy = e.clientY;
     zone.setPointerCapture(id);
     // 摇杆跟着手指落点走，不用低头找
     const r = base.getBoundingClientRect();
@@ -57,11 +62,20 @@ export function createTouchControls(host, { onStick, onJump, onSlide, onRun }) {
     knob.style.transform = `translate(${v.kx}px, ${v.ky}px)`;
     onStick(v.x, v.z);
   });
-  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) zone.addEventListener(type, (e) => { if (e.pointerId === id) release(); });
+  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'])
+    zone.addEventListener(type, (e) => {
+      if (e.pointerId === id) release();
+    });
 
   // 按下就响应，不等松手
-  jump.addEventListener('pointerdown', (e) => { e.preventDefault(); onJump(); });
-  slide.addEventListener('pointerdown', (e) => { e.preventDefault(); onSlide(); });
+  jump.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    onJump();
+  });
+  slide.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    onSlide();
+  });
   run.addEventListener('pointerdown', (e) => {
     e.preventDefault();
     running = !running;
@@ -72,7 +86,13 @@ export function createTouchControls(host, { onStick, onJump, onSlide, onRun }) {
   });
 
   return {
-    setVisible(v) { layer.classList.toggle('hidden', !v); if (!v) release(); },
-    dispose() { release(); layer.remove(); }
+    setVisible(v) {
+      layer.classList.toggle('hidden', !v);
+      if (!v) release();
+    },
+    dispose() {
+      release();
+      layer.remove();
+    },
   };
 }

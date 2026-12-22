@@ -9,7 +9,8 @@ export function findSpawn(world, x0, z0, maxR = 120) {
     const n = Math.max(1, Math.round((2 * Math.PI * r) / 2));
     for (let i = 0; i < n; i++) {
       const a = (i / n) * Math.PI * 2;
-      const x = Math.floor(x0 + Math.cos(a) * r) + 0.5, z = Math.floor(z0 + Math.sin(a) * r) + 0.5;
+      const x = Math.floor(x0 + Math.cos(a) * r) + 0.5,
+        z = Math.floor(z0 + Math.sin(a) * r) + 0.5;
       if (world.get(Math.floor(x), 1, Math.floor(z))) continue;
       const t = typeName(world.get(Math.floor(x), 0, Math.floor(z)));
       if (t === 'road' || t === 'paving') return { x, z };
@@ -42,7 +43,8 @@ export function startPoint({ world, result, campus, config, spawn }) {
     const { x, z, yaw } = toWorld({ campus, config }, spawn);
     return { ...findSpawn(world, x, z), yaw };
   }
-  const lm = result.landmarks[0], b = result.bounds;
+  const lm = result.landmarks[0],
+    b = result.bounds;
   const at = lm ? findSpawn(world, lm.anchor.x, lm.box.z1 + 4) : findSpawn(world, (b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2);
   return { ...at, yaw: Math.PI };
 }

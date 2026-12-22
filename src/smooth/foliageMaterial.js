@@ -5,28 +5,55 @@ let leafTex = null;
 /** 叶簇贴图：一簇圆头叶片。R = 明暗，A = 形状；正中间一块是实心的，给球团内核用 */
 function leafTexture() {
   if (leafTex) return leafTex;
-  const N = 128, px = new Uint8Array(N * N * 4);
+  const N = 128,
+    px = new Uint8Array(N * N * 4);
   const leaves = [];
-  let a = 77; const r = () => { a = (a * 16807) % 2147483647; return a / 2147483647; };
+  let a = 77;
+  const r = () => {
+    a = (a * 16807) % 2147483647;
+    return a / 2147483647;
+  };
   for (let i = 0; i < 26; i++) {
-    const t = i * 2.39996, d = Math.sqrt((i + 0.3) / 26) * 0.37;
-    leaves.push({ x: 0.5 + Math.cos(t) * d, y: 0.5 + Math.sin(t) * d, rot: t + (r() - 0.5) * 1.2, l: 0.12 + r() * 0.035, w: 0.062 + r() * 0.02, v: 0.72 + r() * 0.28 });
+    const t = i * 2.39996,
+      d = Math.sqrt((i + 0.3) / 26) * 0.37;
+    leaves.push({
+      x: 0.5 + Math.cos(t) * d,
+      y: 0.5 + Math.sin(t) * d,
+      rot: t + (r() - 0.5) * 1.2,
+      l: 0.12 + r() * 0.035,
+      w: 0.062 + r() * 0.02,
+      v: 0.72 + r() * 0.28,
+    });
   }
-  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
-    let v = 0.62, cover = 0;
-    const u = (x + 0.5) / N, w = (y + 0.5) / N;
-    for (const f of leaves) {
-      const dx = u - f.x, dy = w - f.y, c = Math.cos(f.rot), s = Math.sin(f.rot);
-      const p = (dx * c + dy * s) / f.l, q = (-dx * s + dy * c) / f.w;
-      const k = Math.abs(p) < 1 ? 1 - Math.abs(q) / Math.max(0.02, Math.sqrt(1 - p * p) * (1 - 0.35 * p)) : -1;
-      const e = Math.max(0, Math.min(1, k * 4 + 0.5));
-      if (e > 0) { v = v * (1 - e) + f.v * (0.86 + 0.14 * Math.min(1, Math.abs(q) * 4)) * e; cover = Math.max(cover, e); }
+  for (let y = 0; y < N; y++)
+    for (let x = 0; x < N; x++) {
+      let v = 0.62,
+        cover = 0;
+      const u = (x + 0.5) / N,
+        w = (y + 0.5) / N;
+      for (const f of leaves) {
+        const dx = u - f.x,
+          dy = w - f.y,
+          c = Math.cos(f.rot),
+          s = Math.sin(f.rot);
+        const p = (dx * c + dy * s) / f.l,
+          q = (-dx * s + dy * c) / f.w;
+        const k = Math.abs(p) < 1 ? 1 - Math.abs(q) / Math.max(0.02, Math.sqrt(1 - p * p) * (1 - 0.35 * p)) : -1;
+        const e = Math.max(0, Math.min(1, k * 4 + 0.5));
+        if (e > 0) {
+          v = v * (1 - e) + f.v * (0.86 + 0.14 * Math.min(1, Math.abs(q) * 4)) * e;
+          cover = Math.max(cover, e);
+        }
+      }
+      const i = (y * N + x) * 4;
+      px[i] = px[i + 1] = px[i + 2] = Math.round(v * 255);
+      px[i + 3] = Math.round(cover * 255);
     }
-    const i = (y * N + x) * 4;
-    px[i] = px[i + 1] = px[i + 2] = Math.round(v * 255); px[i + 3] = Math.round(cover * 255);
-  }
   const t = new THREE.DataTexture(px, N, N, THREE.RGBAFormat);
-  t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.needsUpdate = true;
+  t.magFilter = THREE.LinearFilter;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.generateMipmaps = true;
+  t.needsUpdate = true;
   return (leafTex = t);
 }
 
@@ -54,10 +81,17 @@ export function createTreeDepthMaterial(shared, nearRadius) {
   const mat = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide });
   mat.onBeforeCompile = (sh) => {
     for (const k of ['uTime', 'uWind', 'uTreeFocus', 'uLeafGone']) sh.uniforms[k] = shared[k];
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>
-attribute vec2 part; attribute vec4 tree; uniform float uTime; uniform vec2 uWind, uTreeFocus; uniform vec3 uLeafGone;`)
-      .replace('#include <begin_vertex>', `${deform(nearRadius)}
-if (part.x < 0.5 || (part.x < 1.5 && tree.z < 2.5 && (tree.z > 0.5 && tree.z < 1.5 ? uLeafGone.y : uLeafGone.x) > 0.5)) transformed = vec3(0.0);`);
+    sh.vertexShader = sh.vertexShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+attribute vec2 part; attribute vec4 tree; uniform float uTime; uniform vec2 uWind, uTreeFocus; uniform vec3 uLeafGone;`,
+      )
+      .replace(
+        '#include <begin_vertex>',
+        `${deform(nearRadius)}
+if (part.x < 0.5 || (part.x < 1.5 && tree.z < 2.5 && (tree.z > 0.5 && tree.z < 1.5 ? uLeafGone.y : uLeafGone.x) > 0.5)) transformed = vec3(0.0);`,
+      );
   };
   return mat;
 }
@@ -65,24 +99,49 @@ if (part.x < 0.5 || (part.x < 1.5 && tree.z < 2.5 && (tree.z > 0.5 && tree.z < 1
 export function createFoliageMaterial(shared, nearRadius, { far = false } = {}) {
   const mat = new THREE.MeshLambertMaterial({ side: far ? THREE.FrontSide : THREE.DoubleSide, alphaToCoverage: !far });
   mat.onBeforeCompile = (sh) => {
-    for (const k of ['uTime', 'uWind', 'uSnow', 'uLeafGone', 'uLeafTurn', 'uBlossom', 'uTreeFocus', 'uSkyTop', 'uSunColor', 'uSunDirW']) sh.uniforms[k] = shared[k];
+    for (const k of [
+      'uTime',
+      'uWind',
+      'uSnow',
+      'uLeafGone',
+      'uLeafTurn',
+      'uBlossom',
+      'uTreeFocus',
+      'uSkyTop',
+      'uSunColor',
+      'uSunDirW',
+    ])
+      sh.uniforms[k] = shared[k];
     sh.uniforms.uLeaf = { value: leafTexture() };
     const defs = far ? '#define TREE_FAR\n' : '';
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>
+    sh.vertexShader = sh.vertexShader
+      .replace(
+        '#include <common>',
+        `#include <common>
 ${defs}attribute vec2 part; attribute vec4 tree;
 uniform float uTime; uniform vec2 uWind, uTreeFocus;
-varying vec2 vLeafUv; varying vec2 vPart; varying vec2 vKind; varying vec3 vWN; varying vec3 vWP;`)
-      .replace('#include <begin_vertex>', `${deform(nearRadius)}
+varying vec2 vLeafUv; varying vec2 vPart; varying vec2 vKind; varying vec3 vWN; varying vec3 vWP;`,
+      )
+      .replace(
+        '#include <begin_vertex>',
+        `${deform(nearRadius)}
 vLeafUv = uv; vPart = part; vKind = tree.zw;
 vWN = normalize(mat3(modelMatrix) * mat3(instanceMatrix) * normal);
-vWP = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;`);
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+vWP = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;`,
+      );
+    sh.fragmentShader = sh.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
 ${defs}uniform sampler2D uLeaf;
 uniform vec3 uLeafGone, uLeafTurn, uSkyTop, uSunColor, uSunDirW; uniform float uBlossom, uSnow;
 varying vec2 vLeafUv; varying vec2 vPart; varying vec2 vKind; varying vec3 vWN; varying vec3 vWP;
 float th(vec3 p){ p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yzx + 33.33); return fract((p.x + p.y) * p.z); }
-float th3(vec3 p){ vec3 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(mix(th(i), th(i+vec3(1,0,0)), f.x), mix(th(i+vec3(0,1,0)), th(i+vec3(1,1,0)), f.x), f.y), mix(mix(th(i+vec3(0,0,1)), th(i+vec3(1,0,1)), f.x), mix(th(i+vec3(0,1,1)), th(i+vec3(1,1,1)), f.x), f.y), f.z); }`)
-      .replace('#include <color_fragment>', `
+float th3(vec3 p){ vec3 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(mix(th(i), th(i+vec3(1,0,0)), f.x), mix(th(i+vec3(0,1,0)), th(i+vec3(1,1,0)), f.x), f.y), mix(mix(th(i+vec3(0,0,1)), th(i+vec3(1,0,1)), f.x), mix(th(i+vec3(0,1,1)), th(i+vec3(1,1,1)), f.x), f.y), f.z); }`,
+      )
+      .replace(
+        '#include <color_fragment>',
+        `
 float bark = step(1.5, vPart.x);
 float shade = vPart.y;
 {
@@ -127,17 +186,24 @@ float shade = vPart.y;
     if (vPart.x < 0.5) { if (a < 0.02) discard; diffuseColor.a = clamp(a, 0.0, 1.0); }
 #endif
   }
-}`)
-      .replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
-normal = normalize((viewMatrix * vec4(vWN, 0.0)).xyz);`)
-      .replace('#include <opaque_fragment>', `
+}`,
+      )
+      .replace(
+        '#include <normal_fragment_begin>',
+        `#include <normal_fragment_begin>
+normal = normalize((viewMatrix * vec4(vWN, 0.0)).xyz);`,
+      )
+      .replace(
+        '#include <opaque_fragment>',
+        `
 { // 逆光透光和天空色的边缘光
   vec3 V = normalize(cameraPosition - vWP);
   float rim = pow(1.0 - clamp(dot(vWN, V), 0.0, 1.0), 3.0);
   float back = pow(clamp(dot(-V, uSunDirW), 0.0, 1.0), 3.0) * 0.5 + 0.12;
   outgoingLight += (1.0 - bark) * diffuseColor.rgb * uSunColor * (back * shade + rim * 0.25 * max(vWN.y, 0.0));
 }
-#include <opaque_fragment>`);
+#include <opaque_fragment>`,
+      );
   };
   mat.customProgramCacheKey = () => `tree-${far ? 'far' : 'near'}`;
   return mat;

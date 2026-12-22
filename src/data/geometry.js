@@ -14,12 +14,16 @@ export function signedArea(ring) {
 export const polygonArea = (ring) => Math.abs(signedArea(ring));
 
 export function centroid(ring) {
-  let a = 0, cx = 0, cz = 0;
+  let a = 0,
+    cx = 0,
+    cz = 0;
   for (let i = 0, n = ring.length; i < n; i++) {
     const [x1, z1] = ring[i];
     const [x2, z2] = ring[(i + 1) % n];
     const f = x1 * z2 - x2 * z1;
-    a += f; cx += (x1 + x2) * f; cz += (z1 + z2) * f;
+    a += f;
+    cx += (x1 + x2) * f;
+    cz += (z1 + z2) * f;
   }
   if (Math.abs(a) < 1e-9) {
     const n = ring.length;
@@ -29,10 +33,15 @@ export function centroid(ring) {
 }
 
 export function ringBounds(ring) {
-  let minX = Infinity, minZ = Infinity, maxX = -Infinity, maxZ = -Infinity;
+  let minX = Infinity,
+    minZ = Infinity,
+    maxX = -Infinity,
+    maxZ = -Infinity;
   for (const [x, z] of ring) {
-    if (x < minX) minX = x; if (x > maxX) maxX = x;
-    if (z < minZ) minZ = z; if (z > maxZ) maxZ = z;
+    if (x < minX) minX = x;
+    if (x > maxX) maxX = x;
+    if (z < minZ) minZ = z;
+    if (z > maxZ) maxZ = z;
   }
   return { minX, minZ, maxX, maxZ };
 }
@@ -43,7 +52,7 @@ export function pointInRing(x, z, ring) {
   for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
     const [xi, zi] = ring[i];
     const [xj, zj] = ring[j];
-    if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) inside = !inside;
+    if (zi > z !== zj > z && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) inside = !inside;
   }
   return inside;
 }
@@ -52,8 +61,10 @@ export function pointInRing(x, z, ring) {
 export function openRing(points) {
   const r = points.slice();
   while (r.length > 1) {
-    const a = r[0], b = r[r.length - 1];
-    if (a[0] === b[0] && a[1] === b[1]) r.pop(); else break;
+    const a = r[0],
+      b = r[r.length - 1];
+    if (a[0] === b[0] && a[1] === b[1]) r.pop();
+    else break;
   }
   return r;
 }
@@ -92,9 +103,17 @@ export function convexHull(points) {
   const p = points.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]);
   if (p.length < 3) return p;
   const cross = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
-  const lower = [], upper = [];
-  for (const q of p) { while (lower.length >= 2 && cross(lower[lower.length - 2], lower[lower.length - 1], q) <= 0) lower.pop(); lower.push(q); }
-  for (let i = p.length - 1; i >= 0; i--) { const q = p[i]; while (upper.length >= 2 && cross(upper[upper.length - 2], upper[upper.length - 1], q) <= 0) upper.pop(); upper.push(q); }
+  const lower = [],
+    upper = [];
+  for (const q of p) {
+    while (lower.length >= 2 && cross(lower[lower.length - 2], lower[lower.length - 1], q) <= 0) lower.pop();
+    lower.push(q);
+  }
+  for (let i = p.length - 1; i >= 0; i--) {
+    const q = p[i];
+    while (upper.length >= 2 && cross(upper[upper.length - 2], upper[upper.length - 1], q) <= 0) upper.pop();
+    upper.push(q);
+  }
   return lower.slice(0, -1).concat(upper.slice(0, -1));
 }
 
@@ -106,18 +125,28 @@ export function minAreaRect(points) {
   const hull = convexHull(points);
   let best = null;
   for (let i = 0; i < hull.length; i++) {
-    const [x1, z1] = hull[i], [x2, z2] = hull[(i + 1) % hull.length];
+    const [x1, z1] = hull[i],
+      [x2, z2] = hull[(i + 1) % hull.length];
     const len = Math.hypot(x2 - x1, z2 - z1);
     if (len < 1e-9) continue;
-    const ux = (x2 - x1) / len, uz = (z2 - z1) / len;
-    let a0 = Infinity, a1 = -Infinity, b0 = Infinity, b1 = -Infinity;
+    const ux = (x2 - x1) / len,
+      uz = (z2 - z1) / len;
+    let a0 = Infinity,
+      a1 = -Infinity,
+      b0 = Infinity,
+      b1 = -Infinity;
     for (const [x, z] of hull) {
-      const a = x * ux + z * uz, b = -x * uz + z * ux;
-      if (a < a0) a0 = a; if (a > a1) a1 = a; if (b < b0) b0 = b; if (b > b1) b1 = b;
+      const a = x * ux + z * uz,
+        b = -x * uz + z * ux;
+      if (a < a0) a0 = a;
+      if (a > a1) a1 = a;
+      if (b < b0) b0 = b;
+      if (b > b1) b1 = b;
     }
     const area = (a1 - a0) * (b1 - b0);
     if (!best || area < best.area) {
-      const ca = (a0 + a1) / 2, cb = (b0 + b1) / 2;
+      const ca = (a0 + a1) / 2,
+        cb = (b0 + b1) / 2;
       best = { area, ux, uz, w: a1 - a0, d: b1 - b0, cx: ca * ux - cb * uz, cz: ca * uz + cb * ux };
     }
   }
@@ -126,8 +155,9 @@ export function minAreaRect(points) {
   let angle = (Math.atan2(best.ux, -best.uz) * 180) / Math.PI;
   angle = ((angle % 90) + 90) % 90;
   // 让 width 对应东西向（heading=0 时的 X 轴）
-  let width = best.w, depth = best.d;
+  let width = best.w,
+    depth = best.d;
   const deg = (Math.atan2(best.ux, -best.uz) * 180) / Math.PI;
-  if (Math.round(((deg - angle) % 180 + 180) % 180) === 0) [width, depth] = [depth, width];
+  if (Math.round((((deg - angle) % 180) + 180) % 180) === 0) [width, depth] = [depth, width];
   return { center: [best.cx, best.cz], angle, width, depth };
 }

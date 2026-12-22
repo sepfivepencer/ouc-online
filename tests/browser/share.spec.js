@@ -2,7 +2,10 @@ import { expect, test } from '@playwright/test';
 
 test('打开分享链接，看到朋友的角色站在校园里', async ({ page, baseURL }) => {
   // 内置学校不用联网也能打开，断开外部网络免得受别的服务影响
-  await page.route((url) => url.origin !== baseURL, (route) => route.abort());
+  await page.route(
+    (url) => url.origin !== baseURL,
+    (route) => route.abort(),
+  );
   const errors = [];
   page.on('pageerror', (err) => errors.push(err.message));
 

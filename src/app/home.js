@@ -18,16 +18,26 @@ export function setupHome({ onOpen }) {
   let searching = false;
   if (isTouch()) $('search-input').placeholder = '例如：武汉大学';
 
-  const item = (s, extra) => el('li', {},
-    el('button', { class: 'item', type: 'button', onclick: () => onOpen(s) },
-      el('span', { class: 'item-name' }, s.name),
-      el('span', { class: 'item-sub' }, [s.city, s.country].filter(Boolean).join(' · ') + (extra || ''))));
+  const item = (s, extra) =>
+    el(
+      'li',
+      {},
+      el(
+        'button',
+        { class: 'item', type: 'button', onclick: () => onOpen(s) },
+        el('span', { class: 'item-name' }, s.name),
+        el('span', { class: 'item-sub' }, [s.city, s.country].filter(Boolean).join(' · ') + (extra || '')),
+      ),
+    );
 
   $('search-form').addEventListener('submit', async (e) => {
     e.preventDefault();
     if (searching) return;
     const q = $('search-input').value.trim();
-    if (q.length < 2 && !parseOsmRef(q)) { status.textContent = '请输入至少 2 个字'; return; }
+    if (q.length < 2 && !parseOsmRef(q)) {
+      status.textContent = '请输入至少 2 个字';
+      return;
+    }
     searching = true;
     if (isTouch()) $('search-input').blur(); // 收起键盘，露出结果
     const show = (list) => results.replaceChildren(...list.map((s) => item(s, s.isSchool ? '' : ' · 非学校')));
@@ -37,7 +47,11 @@ export function setupHome({ onOpen }) {
     show(local);
     status.textContent = local.length ? '正在搜索更多结果…（可以直接选择下面的学校）' : '正在搜索…';
     try {
-      const list = await searchSchools(q, { onStatus: (t) => { status.textContent = t; } });
+      const list = await searchSchools(q, {
+        onStatus: (t) => {
+          status.textContent = t;
+        },
+      });
       status.textContent = list.length ? `找到 ${list.length} 个结果，请选择：` : `没有找到。${SEARCH_HINT}`;
       show(list);
     } catch (err) {
@@ -56,7 +70,15 @@ export function setupHome({ onOpen }) {
     const rows = recent.map((s) => item(s));
     $('recent-list').replaceChildren(...rows.slice(0, RECENT_SHOWN));
     if (rows.length > RECENT_SHOWN) {
-      const more = el('li', {}, el('button', { type: 'button', class: 'btn', onclick: () => more.replaceWith(...rows.slice(RECENT_SHOWN)) }, `显示全部 ${rows.length} 所`));
+      const more = el(
+        'li',
+        {},
+        el(
+          'button',
+          { type: 'button', class: 'btn', onclick: () => more.replaceWith(...rows.slice(RECENT_SHOWN)) },
+          `显示全部 ${rows.length} 所`,
+        ),
+      );
       $('recent-list').append(more);
     }
   }
@@ -66,8 +88,15 @@ export function setupHome({ onOpen }) {
   sky.start();
 
   return {
-    show() { $('home').classList.remove('hidden'); sky.start(); refreshRecent(); },
-    hide() { $('home').classList.add('hidden'); sky.stop(); },
-    refreshRecent
+    show() {
+      $('home').classList.remove('hidden');
+      sky.start();
+      refreshRecent();
+    },
+    hide() {
+      $('home').classList.add('hidden');
+      sky.stop();
+    },
+    refreshRecent,
   };
 }

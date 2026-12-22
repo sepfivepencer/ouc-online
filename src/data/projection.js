@@ -18,7 +18,7 @@ export function createProjection(origin) {
     /** @returns {{lat:number, lon:number}} */
     toLatLon(x, z) {
       return { lat: origin.lat - z / (DEG * R), lon: origin.lon + x / (DEG * R * k) };
-    }
+    },
   };
 }
 

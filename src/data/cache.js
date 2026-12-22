@@ -20,13 +20,16 @@ function openDb() {
 }
 
 function tx(store, mode, fn) {
-  return openDb().then((db) => new Promise((resolve, reject) => {
-    const t = db.transaction(store, mode);
-    const req = fn(t.objectStore(store));
-    t.oncomplete = () => resolve(req?.result);
-    t.onerror = () => reject(t.error);
-    t.onabort = () => reject(t.error);
-  }));
+  return openDb().then(
+    (db) =>
+      new Promise((resolve, reject) => {
+        const t = db.transaction(store, mode);
+        const req = fn(t.objectStore(store));
+        t.oncomplete = () => resolve(req?.result);
+        t.onerror = () => reject(t.error);
+        t.onabort = () => reject(t.error);
+      }),
+  );
 }
 
 export const idbGet = (store, key) => tx(store, 'readonly', (s) => s.get(key));
@@ -47,7 +50,13 @@ export async function getRecent() {
 
 export async function pushRecent(entry) {
   const list = (await getRecent()).filter((e) => e.id !== entry.id);
-  list.unshift({ id: entry.id, name: entry.name, city: entry.city || '', country: entry.country || '', at: Date.now() });
+  list.unshift({
+    id: entry.id,
+    name: entry.name,
+    city: entry.city || '',
+    country: entry.country || '',
+    at: Date.now(),
+  });
   await putRecent(list);
   return list;
 }

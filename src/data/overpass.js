@@ -98,7 +98,7 @@ export const OVERPASS_ENDPOINTS = [
   'https://overpass-api.de/api/interpreter',
   'https://overpass.private.coffee/api/interpreter',
   'https://overpass.kumi.systems/api/interpreter',
-  'https://maps.mail.ru/osm/tools/overpass/api/interpreter'
+  'https://maps.mail.ru/osm/tools/overpass/api/interpreter',
 ];
 
 /** 每轮都失败后，下一轮之前等待的秒数（指数退避，Overpass 官方建议这样重试） */
@@ -118,10 +118,20 @@ class FatalOverpassError extends Error {}
  *   timeoutMs?:number, onRetry?:(msg:string)=>void, onBytes?:(n:number)=>void, sleep?:(ms:number, signal?:AbortSignal)=>Promise<void>}} [opts]
  *   onBytes 在下载过程中收到已下载的字节数。
  */
-export async function fetchOverpass(query, {
-  fetchImpl = fetch, signal, endpoints = OVERPASS_ENDPOINTS, rounds = RETRY_DELAYS_S.length + 1, delaysS = RETRY_DELAYS_S,
-  timeoutMs = REQUEST_TIMEOUT_MS, onRetry, onBytes, sleep = abortableSleep
-} = {}) {
+export async function fetchOverpass(
+  query,
+  {
+    fetchImpl = fetch,
+    signal,
+    endpoints = OVERPASS_ENDPOINTS,
+    rounds = RETRY_DELAYS_S.length + 1,
+    delaysS = RETRY_DELAYS_S,
+    timeoutMs = REQUEST_TIMEOUT_MS,
+    onRetry,
+    onBytes,
+    sleep = abortableSleep,
+  } = {},
+) {
   const lastError = new Map();
   for (let round = 0; round < rounds; round++) {
     if (round > 0) {
@@ -160,20 +170,28 @@ async function requestOnce(url, query, { fetchImpl, signal, timeoutMs, onBytes }
       // 排队期间被取消的话就不再发请求
       if (signal?.aborted) throw abortError();
       // 从真正发出请求开始计时（排队等限速的时间不算）
-      timer = setTimeout(() => { timedOut = true; ctrl.abort(); }, timeoutMs);
+      timer = setTimeout(() => {
+        timedOut = true;
+        ctrl.abort();
+      }, timeoutMs);
       return fetchImpl(url, {
         method: 'POST',
         headers: { ...defaultHeaders(), 'Content-Type': 'application/x-www-form-urlencoded' },
         body: `data=${encodeURIComponent(query)}`,
-        signal: ctrl.signal
+        signal: ctrl.signal,
       });
     });
     const text = await readText(res, res.ok ? onBytes : null);
     if (res.status === 400) throw new FatalOverpassError(`查询有误：${overpassErrorText(text) || 'HTTP 400'}`);
     if (!res.ok) throw new Error(describeStatus(res.status, text));
     let json;
-    try { json = JSON.parse(text); } catch { throw new Error(overpassErrorText(text) ? `服务器出错（${overpassErrorText(text)}）` : '返回的不是 JSON'); }
-    if (/runtime error|timed out|out of memory|too busy/i.test(json.remark || '')) throw new Error(`服务器出错（${shorten(json.remark)}）`);
+    try {
+      json = JSON.parse(text);
+    } catch {
+      throw new Error(overpassErrorText(text) ? `服务器出错（${overpassErrorText(text)}）` : '返回的不是 JSON');
+    }
+    if (/runtime error|timed out|out of memory|too busy/i.test(json.remark || ''))
+      throw new Error(`服务器出错（${shorten(json.remark)}）`);
     return json;
   } catch (e) {
     if (signal?.aborted) throw signal.reason ?? abortError();
@@ -199,14 +217,23 @@ export function overpassErrorText(text) {
   return m ? shorten(m[1]) : '';
 }
 
-const shorten = (s) => { s = String(s).replace(/\s+/g, ' ').trim(); return s.length > 80 ? `${s.slice(0, 80)}…` : s; };
+const shorten = (s) => {
+  s = String(s).replace(/\s+/g, ' ').trim();
+  return s.length > 80 ? `${s.slice(0, 80)}…` : s;
+};
 
 /** 可被取消的等待 */
 export function abortableSleep(ms, signal) {
   return new Promise((resolve, reject) => {
     if (signal?.aborted) return reject(signal.reason ?? abortError());
-    const t = setTimeout(() => { signal?.removeEventListener('abort', onAbort); resolve(); }, ms);
-    const onAbort = () => { clearTimeout(t); reject(signal.reason ?? abortError()); };
+    const t = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+    const onAbort = () => {
+      clearTimeout(t);
+      reject(signal.reason ?? abortError());
+    };
     signal?.addEventListener('abort', onAbort, { once: true });
   });
 }
@@ -237,7 +264,10 @@ function needsCampusLookup(school) {
 
 /** 名称的主干：去掉括号里的校区名和「站」「公交站」之类的后缀 */
 export function baseName(name) {
-  return String(name || '').replace(/[（(].*?[)）]/g, '').replace(/(公交站|地铁站|站|校区|东门|西门|南门|北门|正门)$/u, '').trim();
+  return String(name || '')
+    .replace(/[（(].*?[)）]/g, '')
+    .replace(/(公交站|地铁站|站|校区|东门|西门|南门|北门|正门)$/u, '')
+    .trim();
 }
 
 /**
@@ -246,18 +276,25 @@ export function baseName(name) {
  */
 export function pickCampusBoundary(elements, school) {
   const want = baseName(school.name);
-  const cand = (elements || []).filter((e) => e.bounds && (e.type === 'way' || e.type === 'relation')).map((e) => {
-    const b = e.bounds;
-    const lat = (b.minlat + b.maxlat) / 2, lon = (b.minlon + b.maxlon) / 2;
-    const name = e.tags?.name || '';
-    return {
-      osm: { type: e.type, id: e.id }, name, lat, lon,
-      bbox: { south: b.minlat, north: b.maxlat, west: b.minlon, east: b.maxlon },
-      match: want && name.includes(want) ? 1 : 0,
-      inside: school.lat >= b.minlat && school.lat <= b.maxlat && school.lon >= b.minlon && school.lon <= b.maxlon ? 1 : 0,
-      dist: distanceMeters(school, { lat, lon })
-    };
-  });
+  const cand = (elements || [])
+    .filter((e) => e.bounds && (e.type === 'way' || e.type === 'relation'))
+    .map((e) => {
+      const b = e.bounds;
+      const lat = (b.minlat + b.maxlat) / 2,
+        lon = (b.minlon + b.maxlon) / 2;
+      const name = e.tags?.name || '';
+      return {
+        osm: { type: e.type, id: e.id },
+        name,
+        lat,
+        lon,
+        bbox: { south: b.minlat, north: b.maxlat, west: b.minlon, east: b.maxlon },
+        match: want && name.includes(want) ? 1 : 0,
+        inside:
+          school.lat >= b.minlat && school.lat <= b.maxlat && school.lon >= b.minlon && school.lon <= b.maxlon ? 1 : 0,
+        dist: distanceMeters(school, { lat, lon }),
+      };
+    });
   if (!cand.length) return null;
   cand.sort((a, b) => b.match - a.match || b.inside - a.inside || a.dist - b.dist);
   const best = cand[0];
@@ -299,9 +336,10 @@ export async function fetchCampusRaw(input, { maxExtent, fetchImpl, signal, onPr
   const direct = (q) => {
     download('正在下载校园数据…', 0);
     return fetchOverpass(q, {
-      fetchImpl, signal,
+      fetchImpl,
+      signal,
       onRetry: (m) => download(m, 0),
-      onBytes: (n) => download(`正在下载校园数据… 已下载 ${formatBytes(n)}`, downloadFraction(n))
+      onBytes: (n) => download(`正在下载校园数据… 已下载 ${formatBytes(n)}`, downloadFraction(n)),
     });
   };
   // 先问共享缓存，失败了再直连 Overpass
@@ -309,7 +347,11 @@ export async function fetchCampusRaw(input, { maxExtent, fetchImpl, signal, onPr
     if (cacheUrl) {
       try {
         download('正在从共享缓存读取…', 0);
-        return await fetchFromCache(cacheUrl, params, { fetchImpl, signal, onBytes: (n) => download(`正在从共享缓存读取… 已下载 ${formatBytes(n)}`, downloadFraction(n)) });
+        return await fetchFromCache(cacheUrl, params, {
+          fetchImpl,
+          signal,
+          onBytes: (n) => download(`正在从共享缓存读取… 已下载 ${formatBytes(n)}`, downloadFraction(n)),
+        });
       } catch (e) {
         if (signal?.aborted) throw e;
         download(`共享缓存不可用（${e.message}），改为直接下载…`, 0);
@@ -334,7 +376,11 @@ export async function fetchCampusRaw(input, { maxExtent, fetchImpl, signal, onPr
  * @param {string} base Worker 地址
  * @param {{areaId?:number|null, bbox:{south:number,north:number,west:number,east:number}}} params
  */
-export async function fetchFromCache(base, { areaId, bbox }, { fetchImpl = fetch, signal, onBytes, timeoutMs = REQUEST_TIMEOUT_MS } = {}) {
+export async function fetchFromCache(
+  base,
+  { areaId, bbox },
+  { fetchImpl = fetch, signal, onBytes, timeoutMs = REQUEST_TIMEOUT_MS } = {},
+) {
   const url = new URL('/osm', base);
   const cell = snapBbox(bbox);
   url.searchParams.set('bbox', [cell.south, cell.west, cell.north, cell.east].map((n) => n.toFixed(3)).join(','));

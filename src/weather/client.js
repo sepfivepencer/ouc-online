@@ -2,13 +2,27 @@
 // 同一所学校 15 分钟内只请求一次；失败时返回 null，画面用默认的晴天。
 
 const ENDPOINT = 'https://api.open-meteo.com/v1/forecast';
-const FIELDS = ['temperature_2m', 'weather_code', 'cloud_cover', 'precipitation', 'visibility', 'snow_depth', 'wind_speed_10m', 'wind_direction_10m'];
+const FIELDS = [
+  'temperature_2m',
+  'weather_code',
+  'cloud_cover',
+  'precipitation',
+  'visibility',
+  'snow_depth',
+  'wind_speed_10m',
+  'wind_direction_10m',
+];
 export const REFRESH_MS = 15 * 60e3;
 const cache = new Map();
 
 export function weatherUrl(lat, lon) {
   // 保留两位小数（约 1 公里）足够，天气模型的格点比这粗
-  const q = new URLSearchParams({ latitude: lat.toFixed(2), longitude: lon.toFixed(2), current: FIELDS.join(','), timezone: 'auto' });
+  const q = new URLSearchParams({
+    latitude: lat.toFixed(2),
+    longitude: lon.toFixed(2),
+    current: FIELDS.join(','),
+    timezone: 'auto',
+  });
   return `${ENDPOINT}?${q}`;
 }
 

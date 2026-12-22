@@ -16,18 +16,53 @@ const pick = (key) => STYLE_LIST.map((s) => `st < ${s.id}.5 ? ${f1(s[key])}`).jo
 
 export function createSmoothMaterial(shared, opts = {}) {
   const mat = new (opts.simple ? THREE.MeshLambertMaterial : THREE.MeshStandardMaterial)({
-    vertexColors: true, ...(opts.simple ? {} : { roughness: opts.roughness ?? 0.82, metalness: 0 }),
-    transparent: Boolean(opts.transparent), opacity: opts.opacity ?? 1, depthWrite: !opts.transparent, side: opts.side ?? THREE.FrontSide
+    vertexColors: true,
+    ...(opts.simple ? {} : { roughness: opts.roughness ?? 0.82, metalness: 0 }),
+    transparent: Boolean(opts.transparent),
+    opacity: opts.opacity ?? 1,
+    depthWrite: !opts.transparent,
+    side: opts.side ?? THREE.FrontSide,
   });
-  if (opts.offset) Object.assign(mat, { polygonOffset: true, polygonOffsetFactor: opts.offset * 0.12, polygonOffsetUnits: opts.offset * 2 });
+  if (opts.offset)
+    Object.assign(mat, {
+      polygonOffset: true,
+      polygonOffsetFactor: opts.offset * 0.12,
+      polygonOffsetUnits: opts.offset * 2,
+    });
   // 地面各层和室内地板几乎在同一平面，贴着镜头时光靠深度分不清上下。
   // 上层先画，在模板缓冲里记下层号；下层的号小，就不会再盖上去。
   const rank = opts.sheltered ? 255 : opts.offset ? 255 - opts.offset : 0;
-  if (rank) Object.assign(mat, { stencilWrite: true, stencilRef: rank, stencilFunc: THREE.GreaterEqualStencilFunc, stencilZPass: THREE.ReplaceStencilOp });
-  const defines = ['indoor', 'sway', 'transparent', 'sheltered'].filter((k) => opts[k]).map((k) => `#define SM_${k.toUpperCase()}`).join('\n');
+  if (rank)
+    Object.assign(mat, {
+      stencilWrite: true,
+      stencilRef: rank,
+      stencilFunc: THREE.GreaterEqualStencilFunc,
+      stencilZPass: THREE.ReplaceStencilOp,
+    });
+  const defines = ['indoor', 'sway', 'transparent', 'sheltered']
+    .filter((k) => opts[k])
+    .map((k) => `#define SM_${k.toUpperCase()}`)
+    .join('\n');
   mat.onBeforeCompile = (shader) => {
-    for (const k of ['uNight', 'uGlowColor', 'uTime', 'uSnow', 'uWet', 'uWind', 'uSkyHor', 'uSkyTop', 'uDry', 'uHide', 'uSunDirW', 'uSunColor']) shader.uniforms[k] = shared[k];
-    shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>
+    for (const k of [
+      'uNight',
+      'uGlowColor',
+      'uTime',
+      'uSnow',
+      'uWet',
+      'uWind',
+      'uSkyHor',
+      'uSkyTop',
+      'uDry',
+      'uHide',
+      'uSunDirW',
+      'uSunColor',
+    ])
+      shader.uniforms[k] = shared[k];
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        '#include <common>',
+        `#include <common>
 ${defines}
 attribute float tile, glow, bid;
 attribute vec2 uvm;
@@ -40,8 +75,11 @@ varying vec4 vBev, vOcc;
 flat varying vec4 vFac;
 flat varying vec2 vTG;
 #define vTile vTG.x
-#define vGlow vTG.y`)
-      .replace('#include <begin_vertex>', `#include <begin_vertex>
+#define vGlow vTG.y`,
+      )
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
 vP = position; vUvm = uvm; vBev = bev * ${EDGE_SCALE}; vOcc = occ * ${EDGE_SCALE}; vFac = fac * vec4(${FAC_SCALE}, ${FAC_SCALE}, 1.0, 1.0); vTG = vec2(tile, glow);
 {
   mat4 wm = modelMatrix;
@@ -55,8 +93,12 @@ vP = position; vUvm = uvm; vBev = bev * ${EDGE_SCALE}; vOcc = occ * ${EDGE_SCALE
     transformed.x += sw; transformed.z += sw * 0.6;
   #endif
   if (bid > 0.5 && abs(bid - uHide) < 0.5) transformed = vec3(0.0, -900.0, 0.0);
-}`);
-    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>
+}`,
+      );
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
 ${defines}
 uniform float uNight, uTime, uSnow, uWet, uDry;
 uniform vec3 uGlowColor, uSkyHor, uSkyTop, uSunDirW, uSunColor;
@@ -94,8 +136,11 @@ vec3 smStone(vec3 c, vec2 p, float fw){
   c *= 1.0 + (id - 0.5) * 0.12 * fade;
   return mix(c, c * 0.72, j * fade * 0.6);
 }
-vec3 smPlaster(vec3 c, vec2 p){ return c * (0.955 + fbm2(p * 0.35) * 0.09); }`)
-      .replace('#include <color_fragment>', `#include <color_fragment>
+vec3 smPlaster(vec3 c, vec2 p){ return c * (0.955 + fbm2(p * 0.35) * 0.09); }`,
+      )
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
 {
   vec3 wn = normalize(vN);
   vec3 c = diffuseColor.rgb;
@@ -328,25 +373,39 @@ vec3 smPlaster(vec3 c, vec2 p){ return c * (0.955 + fbm2(p * 0.35) * 0.09); }`)
 #endif
   if (${is('glass_clear')}) diffuseColor.a = 0.14 + 0.3 * pow(1.0 - ndv, 3.0);
   diffuseColor.rgb = c;
-}`)
-      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
-if (smRough >= 0.0) roughnessFactor = smRough;`)
-      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-if (dot(smBend, smBend) > 1e-6) normal = unit(normal + (viewMatrix * vec4(smBend, 0.0)).xyz * faceDirection);`)
-      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+}`,
+      )
+      .replace(
+        '#include <roughnessmap_fragment>',
+        `#include <roughnessmap_fragment>
+if (smRough >= 0.0) roughnessFactor = smRough;`,
+      )
+      .replace(
+        '#include <normal_fragment_maps>',
+        `#include <normal_fragment_maps>
+if (dot(smBend, smBend) > 1e-6) normal = unit(normal + (viewMatrix * vec4(smBend, 0.0)).xyz * faceDirection);`,
+      )
+      .replace(
+        '#include <emissivemap_fragment>',
+        `#include <emissivemap_fragment>
 #ifdef SM_INDOOR
 totalEmissiveRadiance += diffuseColor.rgb * vGlow * 1.3;
 #else
 totalEmissiveRadiance += smEmit;
 if (!(${is('glass', 'window')}) && vTile < ${FACADE}.0 - 0.5) totalEmissiveRadiance += uGlowColor * vGlow * uNight * 1.3;
-#endif`)
-      .replace('#include <opaque_fragment>', `
+#endif`,
+      )
+      .replace(
+        '#include <opaque_fragment>',
+        `
 { // 天空色的边缘光，把轮廓从背景里托出来
   float rim = pow(1.0 - clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0), 4.0);
   outgoingLight += uSkyHor * rim * 0.10 * (1.0 - uNight * 0.8) * clamp(vN.y * 0.5 + 0.7, 0.0, 1.0);
 }
-#include <opaque_fragment>`);
+#include <opaque_fragment>`,
+      );
   };
-  mat.customProgramCacheKey = () => `smooth-${['transparent', 'indoor', 'sway', 'simple', 'sheltered'].map((k) => (opts[k] ? 1 : 0)).join('')}`;
+  mat.customProgramCacheKey = () =>
+    `smooth-${['transparent', 'indoor', 'sway', 'simple', 'sheltered'].map((k) => (opts[k] ? 1 : 0)).join('')}`;
   return mat;
 }

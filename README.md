@@ -67,6 +67,7 @@
 npm install
 npm run dev       # http://localhost:5173
 npm run lint      # 代码检查（ESLint）
+npm run format    # 自动排版（Prettier）；提交前跑一次，不然 PR 的检查会不通过
 npm test          # 单元测试（vitest）
 npm run build     # 打包静态站点到 dist/
 
@@ -179,7 +180,7 @@ node scripts/fetch-school.mjs <id> "<学校名称>"        # 例如：node scrip
 
 ## 技术栈
 
-Three.js · Vite · Web Worker · IndexedDB · ajv（JSON Schema）· vitest · Playwright · ESLint · MagicaVoxel `.vox` · Python（numpy、Pillow，生成地标）
+Three.js · Vite · Web Worker · IndexedDB · ajv（JSON Schema）· vitest · Playwright · ESLint · Prettier · MagicaVoxel `.vox` · Python（numpy、Pillow，生成地标）
 
 ## 数据来源和许可
 

@@ -3,7 +3,8 @@ export function takeScreenshot(view, campusName) {
   view.post.render(view.env.night); // 确保缓冲区是最新一帧
   const src = view.renderer.domElement;
   const c = document.createElement('canvas');
-  c.width = src.width; c.height = src.height;
+  c.width = src.width;
+  c.height = src.height;
   const g = c.getContext('2d');
   g.drawImage(src, 0, 0);
   const s = Math.max(1, src.width / 1400);

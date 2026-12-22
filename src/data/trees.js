@@ -6,8 +6,16 @@
  */
 export function decodeTrees(raw) {
   if (!raw) return null;
-  const bytes = Uint8Array.from(atob(raw.data), (c) => c.charCodeAt(0)), view = new DataView(bytes.buffer), n = raw.count;
-  const out = { count: n, x: new Float32Array(n), z: new Float32Array(n), height: new Float32Array(n), crown: new Float32Array(n) };
+  const bytes = Uint8Array.from(atob(raw.data), (c) => c.charCodeAt(0)),
+    view = new DataView(bytes.buffer),
+    n = raw.count;
+  const out = {
+    count: n,
+    x: new Float32Array(n),
+    z: new Float32Array(n),
+    height: new Float32Array(n),
+    crown: new Float32Array(n),
+  };
   for (let i = 0; i < n; i++) {
     out.x[i] = raw.x0 + view.getUint16(i * 6, true) / 10;
     out.z[i] = raw.z0 + view.getUint16(i * 6 + 2, true) / 10;
@@ -22,7 +30,8 @@ export function decodeTrees(raw) {
  * 卫星推算的树高偏差有两三米，树太矮配不上冠幅时稍微抬高一点，保住树荫面积。
  */
 export function treeShape(height, crown, conifer) {
-  if (conifer) return { h: Math.max(1.5, (height - 5.85) / 1.525), r: Math.max(1.2, Math.min(crown, height * 0.28) / 1.22) };
+  if (conifer)
+    return { h: Math.max(1.5, (height - 5.85) / 1.525), r: Math.max(1.2, Math.min(crown, height * 0.28) / 1.22) };
   const R = Math.max(1.2, Math.min(crown, height * 0.5));
   return { h: Math.max(2, height - 0.9 - 1.6 * R), r: R / 1.22 };
 }

@@ -1,4 +1,4 @@
-// 打开一所学校：缓存优先，其次内置数据，最后联网导入。
+// 打开一所学校：内置学校读网站上的文件（断网时用本地缓存），其他学校缓存优先，最后联网导入。
 import { getCachedCampus, putCachedCampus, pushRecent, getCachedRaw, putCachedRaw } from '../data/cache.js';
 import { osmToCampus, CONVERTER_VERSION } from '../data/osmToCampus.js';
 import { loadBuiltinCampus } from '../data/builtinSchools.js';
@@ -13,8 +13,13 @@ import { validateCampus } from '../data/validateCampus.js';
 export async function openSchool(school, opts = {}) {
   const say = opts.onProgress || (() => {});
   const { signal } = opts;
-  let campus = opts.forceRefresh ? null : await getCachedCampus(school.id);
-  if (campus) say('从本地缓存读取…', 1);
+  // 内置学校不能先看缓存，否则打开过的人永远拿不到更新后的数据。不是内置学校时这里直接返回 null，不联网
+  let campus = await loadBuiltinCampus(school.id, { signal }).catch(() => null);
+  if (campus) say('读取内置数据…', 1);
+  if (!campus && !opts.forceRefresh) {
+    campus = await getCachedCampus(school.id);
+    if (campus) say('从本地缓存读取…', 1);
+  }
   // 转换规则升级过：用本地存的原始数据重算，不用重新下载
   if (campus && (campus.converterVersion ?? 1) < CONVERTER_VERSION) {
     const saved = await getCachedRaw(school.id).catch(() => null);
@@ -24,10 +29,6 @@ export async function openSchool(school, opts = {}) {
       campus = osmToCampus(saved.raw, saved.school, saved.bounds);
       if (fetchedAt) campus.fetchedAt = fetchedAt;
     }
-  }
-  if (!campus) {
-    campus = await loadBuiltinCampus(school.id).catch(() => null);
-    if (campus) say('读取内置数据…', 1);
   }
   signal?.throwIfAborted();
   if (!campus) {

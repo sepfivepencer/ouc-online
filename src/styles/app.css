@@ -305,8 +305,9 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); 
 .touch-btn.active { background: var(--accent); color: var(--accent-ink); }
 .touch-btn.jump { right: calc(22px + var(--right)); bottom: calc(44px + var(--bottom)); }
 .touch-btn.run { right: calc(98px + var(--right)); bottom: calc(38px + var(--bottom)); width: 56px; height: 56px; font-size: 17px; }
+.touch-btn.slide { right: calc(26px + var(--right)); bottom: calc(122px + var(--bottom)); width: 56px; height: 56px; font-size: 14px; }
 .touch .enter-prompt {
-  bottom: calc(176px + var(--bottom)); min-height: 46px; max-width: calc(100vw - 32px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; touch-action: manipulation;
+  bottom: calc(190px + var(--bottom)); min-height: 46px; max-width: calc(100vw - 32px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; touch-action: manipulation;
 }
 .touch .bird .enter-prompt { bottom: calc(44px + var(--bottom)); }
 

@@ -43,7 +43,7 @@ export function stepBody(world, body, dt, opts = {}) {
   body.onGround = false;
   if (collides(world, p, size)) {
     if (dy < 0) { p.y = Math.floor(p.y) + 1; body.onGround = true; }
-    else p.y = Math.ceil(p.y + size.height) - size.height - 1e-3;
+    else p.y = Math.floor(p.y + size.height) - size.height - 1e-3; // 头顶到方块：退回到它下面
     // 极少数情况下仍然卡住：往上抬
     let guard = 0;
     while (collides(world, p, size) && guard++ < 4) p.y = Math.floor(p.y) + 1;

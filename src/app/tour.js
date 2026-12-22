@@ -254,11 +254,12 @@ export async function startTour(view, root) {
   const touchControls = createTouchControls(hud, {
     onStick: (x, z) => player.setStick(x, z),
     onJump: () => player.jump(),
+    onSlide: () => player.slide(),
     onRun: (on) => player.setRun(on)
   });
   hud.append(
     tools,
-    el('div', { class: 'help' }, 'WASD 移动 · 按住 Shift 加速跑 · 空格 跳 · E 进出建筑 · 拖动鼠标 转视角 · 滚轮 远近 · V 第一人称 · B 鸟瞰 · M 地图 · F3 开发者模式')
+    el('div', { class: 'help' }, 'WASD 移动 · 按住 Shift 加速跑 · 奔跑时 C 滑铲 · 空格 跳 · E 进出建筑 · 拖动鼠标 转视角 · 滚轮 远近 · V 第一人称 · B 鸟瞰 · M 地图 · F3 开发者模式')
   );
 
   const onKey = (e) => {
@@ -290,7 +291,7 @@ export async function startTour(view, root) {
     if ((promptTimer -= dt) <= 0) { promptTimer = 0.2; updatePrompt(); }
     if (mode === 'walk') {
       player.update(dt, tpc.yaw);
-      tpc.update(dt, player.position, world, player.sprint);
+      tpc.update(dt, player.position, world, player.sprint, player.low);
       controls.target.copy(player.position);
       labels.update(dt, player.position, 70, isTouch() ? 6 : 14);
     } else {

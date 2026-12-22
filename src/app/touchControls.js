@@ -1,4 +1,4 @@
-// 触屏操作：左下角虚拟摇杆，右下角「跳」和「跑」。拖动画面转视角、双指缩放在 thirdPersonCamera.js。
+// 触屏操作：左下角虚拟摇杆，右下角「跳」「跑」，跑起来之后多一个「滑铲」。拖动画面转视角、双指缩放在 thirdPersonCamera.js。
 import { el } from './ui.js';
 
 const RADIUS = 52; // 摇杆行程（像素）
@@ -20,15 +20,16 @@ export function stickVector(dx, dy, radius = RADIUS) {
 
 /**
  * @param {HTMLElement} host
- * @param {{onStick:(x:number, z:number)=>void, onJump:()=>void, onRun:(on:boolean)=>void}} handlers
+ * @param {{onStick:(x:number, z:number)=>void, onJump:()=>void, onSlide:()=>void, onRun:(on:boolean)=>void}} handlers
  */
-export function createTouchControls(host, { onStick, onJump, onRun }) {
+export function createTouchControls(host, { onStick, onJump, onSlide, onRun }) {
   const knob = el('div', { class: 'stick-knob' });
   const base = el('div', { class: 'stick-base' }, knob);
   const zone = el('div', { class: 'stick-zone', 'aria-label': '移动摇杆' }, base);
   const jump = el('button', { class: 'touch-btn jump', type: 'button' }, '跳');
   const run = el('button', { class: 'touch-btn run', type: 'button', 'aria-pressed': 'false' }, '跑');
-  const layer = el('div', { class: 'touch-controls' }, zone, run, jump);
+  const slide = el('button', { class: 'touch-btn slide hidden', type: 'button' }, '滑铲');
+  const layer = el('div', { class: 'touch-controls' }, zone, slide, run, jump);
   host.append(layer);
 
   let id = null, ox = 0, oy = 0, running = false;
@@ -60,10 +61,12 @@ export function createTouchControls(host, { onStick, onJump, onRun }) {
 
   // 按下就响应，不等松手
   jump.addEventListener('pointerdown', (e) => { e.preventDefault(); onJump(); });
+  slide.addEventListener('pointerdown', (e) => { e.preventDefault(); onSlide(); });
   run.addEventListener('pointerdown', (e) => {
     e.preventDefault();
     running = !running;
     run.classList.toggle('active', running);
+    slide.classList.toggle('hidden', !running);
     run.setAttribute('aria-pressed', String(running));
     onRun(running);
   });

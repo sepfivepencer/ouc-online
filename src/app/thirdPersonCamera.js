@@ -72,18 +72,18 @@ export function createThirdPersonCamera(camera, dom) {
       camera.near = v ? Math.min(baseNear, 0.1) : baseNear;
       camera.updateProjectionMatrix();
     },
-    /** 每帧：focus = 角色脚底位置，sprint = 冲刺程度 0~1 */
-    update(dt, focus, world, sprint = 0) {
+    /** 每帧：focus = 角色脚底位置，sprint = 冲刺程度 0~1，low = 身体压低程度 0~1（滑铲） */
+    update(dt, focus, world, sprint = 0, low = 0) {
       if (!calm) setFov(THREE.MathUtils.lerp(camera.fov, baseFov + SPRINT_FOV * sprint, 1 - Math.exp(-dt * 6)));
       // 镜头在角色身后：方向 = (sin yaw, ·, cos yaw) 的反方向
       dir.set(Math.sin(state.yaw) * Math.cos(state.pitch), Math.sin(state.pitch), Math.cos(state.yaw) * Math.cos(state.pitch));
       if (state.firstPerson) {
-        camera.position.set(focus.x, focus.y + EYE, focus.z);
+        camera.position.set(focus.x, focus.y + EYE - 0.85 * low, focus.z);
         target.copy(camera.position).sub(dir);
         camera.lookAt(target);
         return;
       }
-      target.set(focus.x, focus.y + 1.55, focus.z);
+      target.set(focus.x, focus.y + 1.55 - 0.5 * low, focus.z);
       let want = state.dist;
       if (world) {
         const hit = raycastVoxels(world, target, dir, state.dist + 0.5);

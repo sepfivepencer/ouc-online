@@ -8,6 +8,7 @@ from palette import idx, named as C
 from kit import Campus, Scene, noise, rect, rotate, save
 
 SCHOOL, OSM = 'ouc-west', 'relation/15505849'
+SPAWN = dict(lat=35.7730803, lon=120.0289014, facing=277.65)  # 图书馆东侧广场，正对大台阶
 FLOOR = 4  # 层高（格）
 
 

@@ -11,6 +11,16 @@ export const manifestSchema = {
   properties: {
     schoolId: { type: 'string', pattern: '^[a-z0-9][a-z0-9-]*$' },
     osm: { type: 'string', pattern: '^(node|way|relation)/\\d+$' },
+    spawn: {
+      type: 'object',
+      required: ['lat', 'lon', 'facing'],
+      additionalProperties: false,
+      properties: {
+        lat: { type: 'number', minimum: -90, maximum: 90 },
+        lon: { type: 'number', minimum: -180, maximum: 180 },
+        facing: { type: 'number', minimum: 0, exclusiveMaximum: 360 }
+      }
+    },
     landmarks: {
       type: 'array',
       items: {

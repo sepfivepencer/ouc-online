@@ -11,7 +11,7 @@ import { takeScreenshot } from './screenshot.js';
 import { openAvatarEditor } from './avatarEditor.js';
 import { loadAvatar } from './character/avatar.js';
 import { standHeight, collides } from '../engine/physics.js';
-import { typeName, isSolid } from '../engine/palette.js';
+import { isSolid } from '../engine/palette.js';
 import { raycastVoxels } from '../engine/raycast.js';
 import { createInterior } from '../interior/interior.js';
 import { guessKind } from '../engine/scenery.js';
@@ -19,23 +19,7 @@ import { createWeatherPanel } from './weatherPanel.js';
 import { createTouchControls } from './touchControls.js';
 import { isTouch } from './device.js';
 import { STYLES } from './visualStyle.js';
-
-/** 找一个适合出生的位置：从 (x, z) 向外螺旋，优先路面和铺装 */
-export function findSpawn(world, x0, z0, maxR = 120) {
-  let fallback = null;
-  for (let r = 0; r <= maxR; r += 2) {
-    const n = Math.max(1, Math.round((2 * Math.PI * r) / 2));
-    for (let i = 0; i < n; i++) {
-      const a = (i / n) * Math.PI * 2;
-      const x = Math.floor(x0 + Math.cos(a) * r) + 0.5, z = Math.floor(z0 + Math.sin(a) * r) + 0.5;
-      if (world.get(Math.floor(x), 1, Math.floor(z))) continue;
-      const t = typeName(world.get(Math.floor(x), 0, Math.floor(z)));
-      if (t === 'road' || t === 'paving') return { x, z };
-      if (!fallback && t === 'grass') fallback = { x, z };
-    }
-  }
-  return fallback || { x: x0, z: z0 };
-}
+import { findSpawn, startPoint } from './spawn.js';
 
 /** 建筑朝向（度）：最长那条边的方向，折算到 -45~45 */
 export function footprintHeading(footprint) {
@@ -89,13 +73,10 @@ export async function startTour(view, root, { onSwitchStyle, resume } = {}) {
   const search = createCampusSearch(searchHost, { onPick: (b) => goTo(b) });
   search.setItems(named);
 
-  // 出生点：有地标就站在第一个地标正前方，否则校园中心附近的路上
-  const lm = result.landmarks[0];
-  const b = result.bounds;
-  const start = lm ? findSpawn(world, lm.anchor.x, lm.box.z1 + 4) : findSpawn(world, (b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2);
+  const start = startPoint(view);
   if (resume) player.teleport(resume.x, resume.z, resume.yaw, resume.y);
-  else player.teleport(start.x, start.z, Math.PI);
-  tpc.state.yaw = resume?.look ?? 0;
+  else player.teleport(start.x, start.z, start.yaw);
+  tpc.state.yaw = resume?.look ?? start.yaw + Math.PI; // 镜头在身后
   view.chunks.updateLod(player.position, Infinity); // 趁加载面板还在，先把出生点周围的近景做完
 
   // ---- 进楼 ----

@@ -1,6 +1,11 @@
 {
   "schoolId": "ouc-west",
   "osm": "relation/15505849",
+  "spawn": {
+    "lat": 35.7730803,
+    "lon": 120.0289014,
+    "facing": 277.65
+  },
   "landmarks": [
     {
       "id": "learning-complex",

@@ -81,7 +81,7 @@ auditorium = {
 
 # ---- 两所学校的其余特色建筑
 write_manifest(tsinghua.SCHOOL, tsinghua.OSM, [auditorium, *tsinghua.build()])
-write_manifest(ouc_west.SCHOOL, ouc_west.OSM, ouc_west.build())
+write_manifest(ouc_west.SCHOOL, ouc_west.OSM, ouc_west.build(), ouc_west.SPAWN)
 
 # ---- 模板：building（地面一层草）+ _guide（原点柱、指向 -Y 的箭头；加载器会忽略 _ 开头的模型）
 S = 64

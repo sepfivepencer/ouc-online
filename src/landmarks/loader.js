@@ -22,7 +22,7 @@ async function findManifest(campus) {
 /**
  * @param {object} campus
  * @param {{signal?:AbortSignal}} [opts] 取消时抛出 AbortError
- * @returns {Promise<{landmarks: Array<{entry:object, buffer:ArrayBuffer}>, warnings: string[]}>}
+ * @returns {Promise<{landmarks: Array<{entry:object, buffer:ArrayBuffer}>, warnings: string[], spawn?: {lat:number, lon:number, facing:number}}>}
  */
 export async function loadLandmarksFor(campus, { signal } = {}) {
   const warnings = [];
@@ -54,5 +54,5 @@ export async function loadLandmarksFor(campus, { signal } = {}) {
     }
   }));
   const landmarks = loaded.filter(Boolean);
-  return { landmarks, warnings };
+  return { landmarks, warnings, spawn: found.manifest.spawn };
 }

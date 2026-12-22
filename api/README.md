@@ -84,7 +84,9 @@ npx wrangler deploy
 | --- | --- |
 | Application name | `gtaschool.tech` |
 | Homepage URL | `https://gtaschool.tech` |
-| Authorization callback URL | `https://api.gtaschool.tech/auth/github/callback` |
+| Redirect URI（旧版页面叫 Authorization callback URL） | `https://api.gtaschool.tech/auth/github/callback` |
+
+**Allow wildcard matching** 和 **Enable Device Flow** 不要勾。**Expire user access tokens** 默认勾着，保持不变：登录时只用一次 GitHub 给的凭证来读用户名，用完就丢，过期没有影响。
 
 其他留空，点 **Register application**。在下一页复制 **Client ID**，再点 **Generate a new client secret** 复制密钥。密钥只显示这一次。
 

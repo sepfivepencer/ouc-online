@@ -129,6 +129,8 @@ export function createCampusView(container, opts = {}) {
     /** 细腻画风的模型；方块画风为 null */
     get model() { return model; },
     world: null, result: null, campus: null,
+    /** manifest 指定的出生点（经纬度和朝向），没有就是 null */
+    spawn: null,
     get fps() { return fps; },
     frame,
     onFrame(fn) { frameHooks.add(fn); return () => frameHooks.delete(fn); },
@@ -145,7 +147,7 @@ export function createCampusView(container, opts = {}) {
       model = null;
       const t0 = performance.now();
       onProgress?.('加载地标…', 0);
-      const [{ landmarks, warnings }, surroundings] = await Promise.all([loadLandmarksFor(campus, { signal }), loadSurroundings(campus, { signal })]);
+      const [{ landmarks, warnings, spawn }, surroundings] = await Promise.all([loadLandmarksFor(campus, { signal }), loadSurroundings(campus, { signal })]);
       signal?.throwIfAborted();
       const current = job = generateWorld({
         campus, landmarks, surroundings, config: cfg, style: view.style,
@@ -191,6 +193,7 @@ export function createCampusView(container, opts = {}) {
       view.world = result.world;
       view.result = result;
       view.campus = campus;
+      view.spawn = spawn ?? null;
       dev.setContext({ campus, projection: createProjection(campus.origin), result });
       console.info(`[voxel] ${result.stats.chunks} 个区块，${smooth ? `模型 ${model.stats().triangles} 个三角形` : `远景 ${result.stats.faces} 个面`}（体素化 ${result.stats.voxelizeMs} ms，网格 ${result.stats.meshMs} ms，总计 ${Math.round(performance.now() - t0)} ms）`);
       return result;

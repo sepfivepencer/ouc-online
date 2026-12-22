@@ -245,8 +245,8 @@ def save(campus, scene, lid, name, heading=0, osm_id=None, clear=None, materials
     return entry
 
 
-def write_manifest(school, osm, entries):
-    m = dict(schoolId=school, osm=osm, landmarks=entries)
+def write_manifest(school, osm, entries, spawn=None):
+    m = dict(schoolId=school, osm=osm, **({'spawn': spawn} if spawn else {}), landmarks=entries)
     with open(f'{DATA}/landmarks/{school}/manifest.json', 'w', encoding='utf-8') as f:
         json.dump(m, f, ensure_ascii=False, indent=2)
         f.write('\n')

@@ -1,8 +1,10 @@
 name: Deploy to GitHub Pages
 
+# 推到 main：检查、打包、发布。开 PR：只检查，不发布
 on:
   push:
     branches: [main]
+  pull_request:
   workflow_dispatch:
 
 permissions:
@@ -10,8 +12,9 @@ permissions:
   pages: write
   id-token: write
 
+# 发布的排一队，每个 PR 各排一队；同一队里有新的提交就取消旧的
 concurrency:
-  group: pages
+  group: pages-${{ github.event.pull_request.number || 'deploy' }}
   cancel-in-progress: true
 
 jobs:
@@ -31,13 +34,19 @@ jobs:
           BASE_PATH: /
           # 共享缓存 Worker 的地址（仓库 Settings → Variables 里的 CACHE_URL）；没设就直接连 Overpass
           VITE_CACHE_URL: ${{ vars.CACHE_URL }}
+      # 用真实浏览器打开打包后的网站；打不开就到此为止，不发布
+      - run: npx playwright install --with-deps chromium-headless-shell
+      - run: npm run test:browser
       - uses: actions/configure-pages@v5
+        if: github.event_name != 'pull_request'
       - uses: actions/upload-pages-artifact@v3
+        if: github.event_name != 'pull_request'
         with:
           path: dist
 
   deploy:
     needs: build
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     environment:
       name: github-pages

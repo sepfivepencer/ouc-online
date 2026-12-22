@@ -28,7 +28,7 @@ const device = {
   avatarCode: async () => { const a = await savedAvatar(); return a && encodeAvatar(a); },
   setAvatarCode: (code) => saveAvatar(decodeAvatar(code)),
   clearAvatar,
-  getRecent,
+  getRecent: () => getRecent(),
   putRecent: (list) => putRecent(list).catch(() => {})
 };
 

@@ -9,10 +9,16 @@ import { isOutdated, reloadInto, takePendingSchool } from './app/siteVersion.js'
 import { STYLES, currentStyle, saveStyle } from './app/visualStyle.js';
 import { clearShareLink, readShareLink } from './app/shareLink.js';
 import { BUILTIN_SCHOOLS } from './data/builtinSchools.js';
+import { account, takeLoginResult } from './app/account.js';
+import { setupAccountPanel } from './app/accountPanel.js';
 
 watchTouch();
 
 const home = setupHome({ onOpen: open });
+setupAccountPanel({ account, onSynced: home.refreshRecent });
+const loginResult = takeLoginResult();
+if (loginResult === 'failed') toast('登录没有成功，请再试一次', 6000);
+account.start({ fresh: loginResult === 'ok' });
 /** 正在进行的打开流程；× 按钮或 Esc 会 abort 它 */
 let loading = null;
 let view = null;

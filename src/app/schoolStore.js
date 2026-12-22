@@ -6,6 +6,7 @@ import { importSchool } from '../data/importSchool.js';
 import { validateCampus } from '../data/validateCampus.js';
 import { lookupSchool } from '../data/nominatim.js';
 import { orAbort } from '../data/progress.js';
+import { account } from './account.js';
 
 /**
  * @param {{id:string, name?:string, city?:string, country?:string}} school 搜索候选、内置条目、最近访问或分享链接（只有 id）
@@ -45,6 +46,7 @@ export async function openSchool(school, opts = {}) {
   signal?.throwIfAborted();
   await putCachedCampus(campus).catch((e) => console.warn('[cache] 写入失败', e));
   await pushRecent(campus).catch(() => {});
+  account.schoolVisited(campus);
   return campus;
 }
 

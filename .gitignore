@@ -8,5 +8,7 @@ __pycache__/
 data/schools/*/overpass.query
 .wrangler/
 worker/.wrangler/
+# 本地开发用的密钥
+.dev.vars
 test-results/
 playwright-report/

@@ -1,0 +1,25 @@
+# 账号接口：Cloudflare Worker + D1（免费额度，不需要绑卡）。和 worker/ 的地图缓存分开部署，互不影响
+# 第一次部署见 api/README.md
+name = "gtaschool-api"
+main = "index.js"
+compatibility_date = "2026-12-01"
+# 只用自己的域名。登录 Cookie 要求接口和网站同属 gtaschool.tech，workers.dev 地址用不了
+workers_dev = false
+routes = [{ pattern = "api.gtaschool.tech", custom_domain = true }]
+
+[vars]
+SITE = "https://gtaschool.tech"
+API = "https://api.gtaschool.tech"
+# GitHub 的 Client ID 和密钥用 `npx wrangler secret put` 存在 Cloudflare，不写在这里
+
+# 数据库。id 不是密钥，可以提交：没有你的 Cloudflare 账号，知道 id 也打不开
+[[d1_databases]]
+binding = "DB"
+database_name = "gtaschool-db"
+database_id = "REPLACE_WITH_D1_ID"
+
+# 限流：同一个账号每分钟最多保存 30 次，免得有人把每天的写入额度刷光
+[[ratelimits]]
+name = "WRITE_LIMITER"
+namespace_id = "1002"
+simple = { limit = 30, period = 60 }

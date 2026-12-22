@@ -1,0 +1,153 @@
+# 账号接口（可选）
+
+登录后把角色和去过的学校存在云端，换设备还在。Cloudflare Worker 写接口，D1（Cloudflare 的 SQL 数据库）存数据，和 `worker/` 的地图缓存分开部署，互不影响。
+没部署时首页不显示「账号」一栏，其他功能不变。
+
+| 接口 | 作用 |
+| --- | --- |
+| `GET /auth/github` | 跳去 GitHub 登录 |
+| `GET /auth/github/callback` | GitHub 跳回来：核对、建立登录状态，再回到网站 |
+| `GET /me` | 用户名、角色、去过的学校；没登录时是 `{"user":null}` |
+| `PUT /me/avatar` | 保存角色，内容是 `{"avatar":"QAEAAIICHX"}` |
+| `POST /me/schools` | 记下去过的学校，一次可以传多所；第一次登录时用来合并这台设备上的记录 |
+| `POST /auth/logout` | 退出登录 |
+| `DELETE /me` | 删除账号和云端的全部数据 |
+| `GET /health` | 部署后自查 |
+
+## 存了什么
+
+- 用户：GitHub 的编号和用户名。登录时不申请任何权限，看不到邮箱和仓库。
+- 角色的 10 个字符，去过的学校（最多 50 所）和时间。
+- 登录凭证的哈希，不是凭证本身：数据库泄露了，也没法拿它冒充用户。
+- 用户可以在首页自己删除账号，四张表里的数据会一起删掉。
+
+表的定义在 `migrations/0001_init.sql`。以后要改表，新建 `0002_….sql`，不要改已经执行过的文件。
+
+## 第一次部署（Mac，约 15 分钟）
+
+需要：Cloudflare 账号，Node.js 22.19 或更新版本（`node -v` 查看）。
+
+### 1. 检查域名已经在 Cloudflare
+
+打开 [Cloudflare 后台](https://dash.cloudflare.com)，`gtaschool.tech` 应显示 **Active**，并且 https://gtaschool.tech 能正常打开。还是 Pending 就先等它变，后面的步骤都要用到。
+
+### 2. 建数据库
+
+打开「终端」，一行一行执行：
+
+```bash
+cd ~/Downloads
+git clone https://github.com/sepfivepencer/ouc-online.git gtaschool-api
+cd gtaschool-api/api
+npx wrangler login
+npx wrangler d1 create gtaschool-db
+```
+
+最后一条会输出 `database_id`（一串带横线的字符）。问要不要帮你写进配置文件时，输入 `n`。
+
+把 `wrangler.toml` 里的 `REPLACE_WITH_D1_ID` 换成它（引号保留）：
+
+```bash
+sed -i '' 's/REPLACE_WITH_D1_ID/你的id/' wrangler.toml
+grep database_id wrangler.toml
+```
+
+这个 id 不是密钥，建议也在 GitHub 上改好提交，以后更新时就不用再填。
+
+然后建表，问是否继续时输入 `y`：
+
+```bash
+npx wrangler d1 migrations apply gtaschool-db --remote
+```
+
+看到 `0001_init.sql ✅` 就成功了。
+
+### 3. 部署
+
+```bash
+npx wrangler deploy
+```
+
+它会自动给 `api.gtaschool.tech` 加好 DNS 记录和 HTTPS 证书。如果因为 `ratelimits` 报错，把 `wrangler.toml` 里 `[[ratelimits]]` 那一段删掉再试，只是少了限流。
+
+### 4. 注册 GitHub 应用
+
+打开 [Register a new OAuth app](https://github.com/settings/applications/new)，填：
+
+| 栏目 | 内容 |
+| --- | --- |
+| Application name | `gtaschool.tech` |
+| Homepage URL | `https://gtaschool.tech` |
+| Authorization callback URL | `https://api.gtaschool.tech/auth/github/callback` |
+
+其他留空，点 **Register application**。在下一页复制 **Client ID**，再点 **Generate a new client secret** 复制密钥。密钥只显示这一次。
+
+### 5. 把密钥存进 Cloudflare
+
+```bash
+npx wrangler secret put GITHUB_CLIENT_ID
+npx wrangler secret put GITHUB_CLIENT_SECRET
+```
+
+每条都会让你粘贴对应的内容，粘贴时屏幕上不显示原文是正常的。**密钥不要发给任何人，也不要写进代码。** 不小心泄露了，就在 GitHub 那一页删掉重新生成，再执行一次第二条。
+
+### 6. 检查
+
+打开 https://api.gtaschool.tech/health ，应看到 `{"ok":true,"db":true,"github":true}`。
+
+- `db` 是 `false`：第 2 步的建表没成功。
+- `github` 是 `false`：第 5 步有一条没存上。
+- 打不开：域名证书可能要等几分钟。
+
+### 7. 让网站用上它
+
+GitHub 仓库 → **Settings** → **Secrets and variables** → **Actions** → **Variables** → **New repository variable**：Name 填 `API_URL`，Value 填 `https://api.gtaschool.tech`（结尾不要 `/`）。然后在 **Actions** → “Deploy to GitHub Pages” → **Run workflow** 手动发布一次，首页就会出现「账号」一栏。
+
+想先关掉登录功能，删掉这个变量再发布一次即可，云端数据不受影响。
+
+## 更新
+
+```bash
+cd ~/Downloads/gtaschool-api && git pull
+cd api
+npx wrangler d1 migrations apply gtaschool-db --remote   # 没有新的迁移文件时什么也不做
+npx wrangler deploy
+```
+
+## 免费额度（2026-12 查询）
+
+| 项目 | 免费额度 | 本项目大约用量 |
+| --- | --- | --- |
+| Workers 请求 | 每天 10 万次 | 登录过的人每次打开网站 1 次，改角色、进学校各 1 次 |
+| D1 读取 | 每天 500 万行 | 每次打开网站几十行以内 |
+| D1 写入 | 每天 10 万行 | 改一次角色或进一所学校几行 |
+| D1 存储 | 共 5 GB | 每个用户几 KB |
+
+超出后接口会报错，不会扣费。网站会提示连不上账号服务，角色先存在本地，恢复后自动同步。
+
+## 安全上的几个做法
+
+- **state 和 PKCE**：点登录时生成两个随机串存在 Cookie 里，回来时核对，别人没法骗你登进他的账号，截到授权码也用不了。
+- **Cookie 用 `__Host-`、`HttpOnly`、`SameSite=Lax`**：网页脚本读不到，别的网站发来的请求也不带它。接口和网站要同属 `gtaschool.tech`，所以不能用 workers.dev 地址。
+- **只认自己的网站**：会改数据的请求，来源不是 `https://gtaschool.tech` 一律拒绝。换域名时改 `wrangler.toml` 里的 `SITE` 和 `API`。
+- Safari 对这类 Cookie 最多保留 7 天，每次打开网站会重新计时，所以超过 7 天没来的 Safari 用户要重新登录，数据不会丢。
+
+## 本地开发
+
+再注册一个开发用的 GitHub 应用，callback 填 `http://localhost:8787/auth/github/callback`。在 `api/.dev.vars` 里写（这个文件不会提交）：
+
+```
+SITE=http://localhost:5173
+API=http://localhost:8787
+GITHUB_CLIENT_ID=…
+GITHUB_CLIENT_SECRET=…
+```
+
+```bash
+cd api
+npx wrangler d1 migrations apply gtaschool-db --local
+npx wrangler dev                                   # http://localhost:8787/health
+VITE_API_URL=http://localhost:8787 npm run dev     # 另开一个终端，在仓库根目录运行
+```
+
+用 Chrome 测试，Safari 在 `http://localhost` 上不收 `Secure` Cookie。单元测试在 `tests/api.test.js` 和 `tests/account.test.js`，随 `npm test` 一起跑。

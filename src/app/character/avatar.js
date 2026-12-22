@@ -1,5 +1,5 @@
 // 人物形象数据：可选项、预设、随机、保存。只有数据，不涉及 3D。
-import { idbGet, idbSet } from '../../data/cache.js';
+import { idbDelete, idbGet, idbSet } from '../../data/cache.js';
 
 const KEY = 'avatar';
 
@@ -93,7 +93,11 @@ export function decodeAvatar(code) {
   return normalizeAvatar(out);
 }
 
-export async function loadAvatar() {
-  return normalizeAvatar(await idbGet('meta', KEY).catch(() => null) ?? PRESETS[0]);
+/** 这台设备上保存的角色；从来没捏过时返回 null */
+export async function savedAvatar() {
+  const a = await idbGet('meta', KEY).catch(() => null);
+  return a ? normalizeAvatar(a) : null;
 }
+export const loadAvatar = async () => await savedAvatar() ?? normalizeAvatar(PRESETS[0]);
 export const saveAvatar = (a) => idbSet('meta', KEY, normalizeAvatar(a)).catch(() => {});
+export const clearAvatar = () => idbDelete('meta', KEY).catch(() => {});

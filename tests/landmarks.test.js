@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { parseVox, mergeModels } from '../src/landmarks/vox.js';
 import { validateManifest, checkVoxSpec } from '../src/landmarks/manifest.js';
 import { prepareLandmark, findClearedBuildings, loadLandmarkVox } from '../src/landmarks/place.js';
@@ -36,10 +36,10 @@ function boxVox(X, Y, Z, color = 82) {
 describe('vox parser', () => {
   it('reads both models and their scene-graph placement', () => {
     const v = parseVox(auditorium);
-    expect(v.models.map((m) => [m.name, m.size])).toEqual([['auditorium', [40, 54, 34]], ['lawn', [72, 150, 10]]]);
+    expect(v.models.map((m) => [m.name, m.size])).toEqual([['auditorium', [32, 46, 30]], ['lawn', [72, 150, 10]]]);
     const m = mergeModels(v);
-    expect([m.W, m.D, m.H]).toEqual([72, 204, 33]); // 礼堂模型最顶上一层是空的
-    expect(m.count).toBe(10582 + 12887);
+    expect([m.W, m.D]).toEqual([72, 196]);
+    expect(m.count).toBe(v.models.reduce((n, x) => n + x.xyzi.length / 4, 0));
   });
   it('ignores _guide models in the template', () => {
     const m = mergeModels(parseVox(template));
@@ -72,15 +72,16 @@ describe('spec checks', () => {
 describe('placement', () => {
   const proj = createProjection({ lat: entry.lat, lon: entry.lon });
   const merged = mergeModels(parseVox(auditorium));
+  const upright = { ...entry, heading: 0 };
   it('anchors the bottom centre on the lat/lon point', () => {
-    const lm = prepareLandmark(entry, merged, proj, cfg);
-    expect(lm.box).toMatchObject({ x0: -36, x1: 36, z0: -102, z1: 102 });
+    const lm = prepareLandmark(upright, merged, proj, cfg);
+    expect(lm.box).toMatchObject({ x0: -36, x1: 36, z0: -98, z1: 98 });
     expect(lm.footprint.mask.reduce((a, b) => a + b, 0)).toBeGreaterThan(72 * 150);
     // 礼堂在北（-z），草坪在南（+z）；最高点在礼堂
     const { x, y, z } = lm.blocks;
     let topZ = 0, top = -1;
     for (let k = 0; k < y.length; k++) if (y[k] > top) { top = y[k]; topZ = z[k]; }
-    expect(top).toBe(32);
+    expect(top).toBe(merged.H - 1);
     expect(topZ).toBeLessThan(-40);
     // z=0 层就是地面层 y=0
     expect(Math.min(...y)).toBe(0);
@@ -100,9 +101,9 @@ describe('placement', () => {
     expect(n).toBeLessThan(52);
   });
   it('applies the offset in metres', () => {
-    const lm = prepareLandmark({ ...entry, offset: { east: 5, north: 10, up: 2 } }, merged, proj, cfg);
+    const lm = prepareLandmark({ ...upright, offset: { east: 5, north: 10, up: 2 } }, merged, proj, cfg);
     expect(lm.box.x0).toBe(-31);
-    expect(lm.box.z0).toBe(-112);
+    expect(lm.box.z0).toBe(-108);
     expect(Math.min(...lm.blocks.y)).toBe(2);
   });
 });
@@ -113,7 +114,7 @@ describe('clearing and full pipeline', () => {
     bounds: { minX: -150, minZ: -150, maxX: 150, maxZ: 150 },
     buildings: [
       { id: 'osm-aud', kind: 'teaching', levels: 4, height: 14, footprint: rect(-15, -95, 15, -55) },   // 被礼堂完全覆盖
-      { id: 'edge', kind: 'teaching', levels: 4, height: 14, footprint: rect(30, 0, 50, 20) },           // 重叠 30% 以下
+      { id: 'edge', kind: 'teaching', levels: 4, height: 14, footprint: rect(32, 0, 52, 20) },           // 重叠 30% 以下
       { id: 'far', kind: 'dormitory', levels: 6, height: 21, footprint: rect(80, 80, 110, 100) }
     ],
     roads: [], areas: [], waterways: [], trees: []
@@ -128,7 +129,7 @@ describe('clearing and full pipeline', () => {
     const r = buildWorld(campus, { landmarks: [{ entry, buffer: auditorium }] });
     expect(r.warnings).toEqual([]);
     expect(r.cleared.map((c) => c.id)).toEqual(['osm-aud']);
-    expect(r.landmarks[0].blockCount).toBeGreaterThan(20000);
+    expect(r.landmarks[0].blockCount).toBeGreaterThan(19000);
     expect(r.world.surfaceY(0, -75)).toBeGreaterThan(25); // 穹顶
     expect(typeName(r.world.get(0, 0, 60))).not.toBe('air');
     expect(r.buildings.map((b) => b.id).sort()).toEqual(['edge', 'far']);
@@ -139,4 +140,30 @@ describe('clearing and full pipeline', () => {
     expect(r.cleared).toEqual([]);
     expect(r.buildings).toHaveLength(3);
   });
+});
+
+describe('built-in landmark sets', () => {
+  for (const school of ['tsinghua', 'ouc-west']) {
+    const dir = `data/landmarks/${school}`;
+    const list = JSON.parse(readFileSync(`${dir}/manifest.json`, 'utf8'));
+    const campus = JSON.parse(readFileSync(`data/schools/${school}/campus.json`, 'utf8'));
+
+    it(`${school}: manifest is valid and lists every .vox file`, () => {
+      expect(validateManifest(list)).toEqual([]);
+      expect(list.schoolId).toBe(school);
+      expect(list.osm).toBe(`${campus.osm.type}/${campus.osm.id}`);
+      expect(list.landmarks.map((l) => l.file).sort()).toEqual(readdirSync(dir).filter((f) => f.endsWith('.vox')).sort());
+    });
+
+    it(`${school}: every model follows the spec and replaces the building it stands for`, () => {
+      const proj = createProjection(campus.origin);
+      const prepared = list.landmarks.map((l) => {
+        const { merged, warnings } = loadLandmarkVox(l, buf(`${dir}/${l.file}`));
+        expect(warnings, l.id).toEqual([]);
+        return prepareLandmark(l, merged, proj, cfg);
+      });
+      const cleared = new Set(findClearedBuildings(campus.buildings, prepared, cfg).map((c) => c.id));
+      for (const l of list.landmarks) if (l.osmId) expect(cleared.has(l.osmId), l.id).toBe(true);
+    });
+  }
 });

@@ -1,5 +1,6 @@
 """Minimal MagicaVoxel .vox writer/reader (version 150, multi-model scene graph)."""
 import struct
+import numpy as np
 
 def _s(b): return struct.pack('<i', len(b)) + b
 def _dict(d):
@@ -18,7 +19,7 @@ def write_vox(path, models, palette, materials=None):
         X, Y, Z = V.shape
         body += _chunk('SIZE', struct.pack('<iii', X, Y, Z))
         xs, ys, zs = V.nonzero()
-        data = b''.join(struct.pack('<BBBB', x, y, z, V[x, y, z]) for x, y, z in zip(xs, ys, zs))
+        data = np.stack([xs, ys, zs, V[xs, ys, zs]], 1).astype(np.uint8).tobytes()
         body += _chunk('XYZI', struct.pack('<i', len(xs)) + data)
     # scene graph: nTRN(0) -> nGRP(1) -> [nTRN(2k+2) -> nSHP(2k+3)]
     n = len(models)

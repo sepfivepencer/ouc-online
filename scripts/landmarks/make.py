@@ -6,13 +6,16 @@
   data/landmarks/palette.png        共享调色板（MagicaVoxel 可直接导入）
   data/landmarks/palette.json       编号段 -> 方块类型（加载器用）
   data/landmarks/template.vox       新建地标的模板：调色板已设好，_guide 模型标出原点和正门方向
-  data/landmarks/tsinghua/auditorium.vox + manifest.json   示例地标：清华大学大礼堂及草坪
+  data/landmarks/tsinghua/*.vox + manifest.json   清华大学的特色建筑（第一条是大礼堂及草坪）
+  data/landmarks/ouc-west/*.vox + manifest.json   中国海洋大学西海岸校区的特色建筑
 """
-import json, os
+import json, math, os
 import numpy as np
 from PIL import Image
 from palette import RANGES, build_palette, idx
-from build import build_auditorium, build_lawn
+from lawn import build_lawn
+from kit import write_manifest
+import ouc_west, tsinghua
 from voxio import write_vox, read_vox
 
 ROOT = os.path.normpath(os.path.join(os.path.dirname(__file__), '..', '..', 'data', 'landmarks'))
@@ -55,31 +58,30 @@ def verify(path, models):
 
 
 # ---- 清华大礼堂 + 草坪（礼堂在北，草坪在南，正门朝 -Y = 南）
-A, L = build_auditorium(), build_lawn()
-models, (EX, EY) = ensemble([("auditorium", A, (16, 150, 0)), ("lawn", L, (0, 0, 0))])
+A, L = tsinghua.build_auditorium(), build_lawn()
+models, (EX, EY) = ensemble([("auditorium", A, (20, 150, 0)), ("lawn", L, (0, 0, 0))])
 path = f"{ROOT}/tsinghua/auditorium.vox"
 write_vox(path, models, pal, MATL)
 verify(path, models)
 
-# 锚点 = 整组底面中心。礼堂中心（OSM way/33457842 的中心 40.0024487, 116.3182701）
-# 在整组中心以北 177 - 102 = 75 米，所以锚点往南移 75 米。
+# 锚点 = 整组底面中心。礼堂中心（OSM way/33457842 的中心）在整组中心以北 north_offset 米。
 AUD_LAT, AUD_LON = 40.0024487, 116.3182701
+AUD_HEADING = 357                       # 中轴线略微偏西
+tilt = math.radians(360 - AUD_HEADING)
 north_offset = (150 + A.shape[1] / 2) - EY / 2
-manifest = {
-    "schoolId": "tsinghua",
-    "osm": "relation/7469216",
-    "landmarks": [{
-        "id": "thu-auditorium",
-        "name": "清华大学大礼堂及草坪",
-        "file": "auditorium.vox",
-        "lat": round(AUD_LAT - north_offset / 111320.0, 7),
-        "lon": AUD_LON,
-        "heading": 0,
-        "offset": {"east": 0, "north": 0, "up": 0},
-        "osmId": "way/33457842"
-    }]
+auditorium = {
+    "id": "thu-auditorium",
+    "name": "清华大学大礼堂及草坪",
+    "file": "auditorium.vox",
+    "lat": round(AUD_LAT - north_offset * math.cos(tilt) / 111320.0, 7),
+    "lon": round(AUD_LON + north_offset * math.sin(tilt) / (111320.0 * math.cos(math.radians(AUD_LAT))), 7),
+    "heading": AUD_HEADING,
+    "osmId": "way/33457842"
 }
-json.dump(manifest, open(f"{ROOT}/tsinghua/manifest.json", "w"), ensure_ascii=False, indent=2)
+
+# ---- 两所学校的其余特色建筑
+write_manifest(tsinghua.SCHOOL, tsinghua.OSM, [auditorium, *tsinghua.build()])
+write_manifest(ouc_west.SCHOOL, ouc_west.OSM, ouc_west.build())
 
 # ---- 模板：building（地面一层草）+ _guide（原点柱、指向 -Y 的箭头；加载器会忽略 _ 开头的模型）
 S = 64

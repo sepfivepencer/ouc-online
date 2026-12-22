@@ -37,21 +37,22 @@ export async function loadLandmarksFor(campus, { signal } = {}) {
   if (errors.length) {
     return { landmarks: [], warnings: [`[地标] data/landmarks/${found.dir}/manifest.json 不符合规范，已跳过：\n  ${errors.join('\n  ')}`] };
   }
-  const landmarks = [];
-  for (const entry of found.manifest.landmarks) {
-    if (entry.enabled === false) continue;
+  // 同时下载，结果仍按 manifest 里的顺序排列（靠后的地标盖住靠前的）
+  const loaded = await Promise.all(found.manifest.landmarks.filter((e) => e.enabled !== false).map(async (entry) => {
     const getUrl = voxFiles[`/data/landmarks/${found.dir}/${entry.file}`];
-    if (!getUrl) { warnings.push(`[地标 ${entry.id}] 找不到文件 data/landmarks/${found.dir}/${entry.file}`); continue; }
+    if (!getUrl) { warnings.push(`[地标 ${entry.id}] 找不到文件 data/landmarks/${found.dir}/${entry.file}`); return null; }
     try {
       const res = await fetch(await getUrl(), { signal });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const buffer = await res.arrayBuffer();
       if (buffer.byteLength > MAX_FILE_BYTES) warnings.push(`[地标 ${entry.id}] 文件超过 1 MB`);
-      landmarks.push({ entry, buffer });
+      return { entry, buffer };
     } catch (err) {
       if (signal?.aborted) throw err;
       warnings.push(`[地标 ${entry.id}] 下载失败，保留自动生成的建筑：${err.message}`);
+      return null;
     }
-  }
+  }));
+  const landmarks = loaded.filter(Boolean);
   return { landmarks, warnings };
 }

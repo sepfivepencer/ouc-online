@@ -1,4 +1,4 @@
-// 玩家：键盘移动 + 重力/碰撞/上台阶 + 程序动画。镜头由 thirdPersonCamera 控制。
+// 玩家：键盘或触屏摇杆移动 + 重力/碰撞/上台阶 + 程序动画。镜头由 thirdPersonCamera 控制。
 import * as THREE from 'three';
 import { stepBody, collides, standHeight } from '../engine/physics.js';
 import { createCharacter, animateCharacter } from './character/model.js';
@@ -26,6 +26,7 @@ export function createPlayer(scene, avatar) {
   let enabled = true;
   let jumpBuffer = 0, slideBuffer = 0;
   const slide = createSlide();
+  const stick = { x: 0, z: 0, run: false }; // 触屏摇杆，长度 0~1
 
   const onKey = (e) => {
     const k = e.code;
@@ -54,7 +55,13 @@ export function createPlayer(scene, avatar) {
     get low() { return ch.slide; },
     /** 在室内卡住时只往上抬几格，不会被送到楼顶 */
     setWorld(w, { indoor = false } = {}) { world = w; indoors = indoor; },
-    setEnabled(v) { enabled = v; if (!v) { keys.clear(); slide.stop(); } },
+    setEnabled(v) { enabled = v; if (!v) { keys.clear(); slide.stop(); stick.x = stick.z = 0; } },
+    /** 触屏摇杆：x 正 = 右，z 正 = 后，长度 0~1 决定快慢 */
+    setStick(x, z) { if (enabled) { stick.x = x; stick.z = z; } },
+    /** 触屏「跑」开关 */
+    setRun(on) { stick.run = on; },
+    jump() { if (enabled) jumpBuffer = 0.2; },
+    slide() { if (enabled) slideBuffer = 0.2; },
     setAvatar(a) {
       object.remove(ch.root);
       ch.dispose();
@@ -83,8 +90,10 @@ export function createPlayer(scene, avatar) {
         if (keys.has('KeyA') || keys.has('ArrowLeft')) move.x -= 1;
         if (keys.has('KeyD') || keys.has('ArrowRight')) move.x += 1;
       }
-      const running = keys.has('ShiftLeft') || keys.has('ShiftRight');
-      const target = move.lengthSq() ? moveSpeed(running, indoors) : 0;
+      const byStick = !move.lengthSq();
+      if (byStick) move.set(stick.x, 0, stick.z);
+      const running = keys.has('ShiftLeft') || keys.has('ShiftRight') || (byStick && stick.run);
+      const target = moveSpeed(running, indoors) * Math.min(1, move.length());
       let want = null;
       if (move.lengthSq()) {
         move.normalize().applyAxisAngle(new THREE.Vector3(0, 1, 0), cameraYaw);

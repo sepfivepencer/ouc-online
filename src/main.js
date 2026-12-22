@@ -7,6 +7,9 @@ import { createCampusView } from './app/campusView.js';
 import { startTour } from './app/tour.js';
 import { openAvatarEditor } from './app/avatarEditor.js';
 import { isAbortError, scaleProgress } from './data/progress.js';
+import { watchTouch } from './app/device.js';
+
+watchTouch();
 
 const home = setupHome({ onOpen: open });
 /** 正在进行的打开流程；× 按钮或 Esc 会 abort 它 */

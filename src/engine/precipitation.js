@@ -16,13 +16,15 @@ vec3 wrapBox(vec3 seed, vec3 drift){
   return mod(p - uCam + box * 0.5, box) + uCam - box * 0.5;
 }`;
 
-export function createPrecipitation(scene, heightMap, shared) {
+/** density：粒子数量的比例，手机上少画一些 */
+export function createPrecipitation(scene, heightMap, shared, density = 1) {
   const rng = mulberry32(20261222);
   const uniforms = {
     uTime: shared.uTime, uWind: shared.uWind, uCam: { value: new THREE.Vector3() },
     uHeight: { value: heightMap.texture }, uHeightOrigin: { value: heightMap.origin }, uTint: { value: new THREE.Color() }
   };
-  const seeds = (n, copies = 1) => {
+  const seeds = (full, copies = 1) => {
+    const n = Math.round(full * density);
     const pos = new Float32Array(n * copies * 3), end = new Float32Array(n * copies), rank = new Float32Array(n * copies);
     for (let i = 0; i < n; i++) {
       const s = [rng(), rng(), rng()], r = rng();

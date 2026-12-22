@@ -4,7 +4,7 @@ import { boxGeometry } from './boxModel.js';
 import { idx, typeName } from './palette.js';
 import { hash3 } from './rng.js';
 
-const R = 30, MAX = 5200;
+const MAX = 5200;
 const G = [idx('grass', 1), idx('grass', 3), idx('grass', 5)];
 const blades = (h, n, seed) => Array.from({ length: n }, (_, i) => ({
   at: [(hash3(i, seed, 1) - .5) * .5, 0, (hash3(i, seed, 2) - .5) * .5],
@@ -15,7 +15,8 @@ const flower = (rgb, seed) => [...blades(.2, 4, seed), ...[0, 1, 2].flatMap((i) 
   return [{ at: [x, 0, z], size: [.03, h, .03], c: G[1], tile: 'grass_top' }, { at: [x, h, z], size: [.1, .07, .1], c: rgb }];
 })];
 
-export function createGrassTufts(parent, material) {
+/** R：草丛的半径（米） */
+export function createGrassTufts(parent, material, R = 30) {
   const defs = [blades(.24, 7, 1), blades(.4, 8, 2), flower([.85, .7, .08], 3), flower([.78, .78, .85], 4), flower([.5, .16, .6], 5)];
   const meshes = defs.map((d) => {
     const m = new THREE.InstancedMesh(boxGeometry(d), material, MAX);
@@ -43,7 +44,7 @@ export function createGrassTufts(parent, material) {
         const h = hash3(wx, 11, wz);
         // 草丛成片分布；外圈逐渐变稀，免得有明显边界
         const patch = Math.sin(wx * 0.21 + Math.sin(wz * 0.13) * 2) + Math.sin(wz * 0.19);
-        if (h > (patch > 0.2 ? 0.95 : 0.4) * (1 - Math.max(0, d - 18) / 14)) continue;
+        if (h > (patch > 0.2 ? 0.95 : 0.4) * (1 - Math.max(0, d - R * 0.6) / (R * 0.47))) continue;
         const g = world.get(wx, 0, wz);
         if (typeName(g) !== 'grass' || world.get(wx, 1, wz)) continue;
         if (g === idx('grass', 5) || g === idx('grass', 3) && h < 0.6) continue; // 球场草坪保持平整

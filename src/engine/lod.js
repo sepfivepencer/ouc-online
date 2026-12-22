@@ -32,3 +32,39 @@ export function downsampleWorld(world, f = 2) {
   }
   return out;
 }
+
+/** 远景合并的边长（区块数） */
+export const REGION = 4;
+
+/**
+ * 把一片区域里各区块的远景网格并成一个，并记下每个区块占的索引范围。
+ * 坐标以区域左上角为原点，单位仍是降采样后的格子。
+ * @param {Array<{key:string, cx:number, cz:number, mesh:{opaque:object|null, transparent:object|null}}>} parts
+ * @param {number} size 降采样后的区块边长
+ */
+export function mergeRegion(parts, rx, rz, size) {
+  const out = {};
+  for (const kind of ['opaque', 'transparent']) {
+    const list = parts.filter((p) => p.mesh[kind]);
+    if (!list.length) { out[kind] = null; continue; }
+    const sum = (k) => list.reduce((n, p) => n + p.mesh[kind][k].length, 0);
+    const m = { ranges: [], index: new Uint32Array(sum('index')) };
+    for (const k of ['position', 'normal', 'color', 'tile', 'glow']) m[k] = new Float32Array(sum(k));
+    let v = 0, i = 0;
+    for (const p of list) {
+      const a = p.mesh[kind], n = a.position.length / 3;
+      const ox = (p.cx - rx * REGION) * size, oz = (p.cz - rz * REGION) * size;
+      for (let j = 0; j < n; j++) {
+        m.position[(v + j) * 3] = a.position[j * 3] + ox;
+        m.position[(v + j) * 3 + 1] = a.position[j * 3 + 1];
+        m.position[(v + j) * 3 + 2] = a.position[j * 3 + 2] + oz;
+      }
+      m.normal.set(a.normal, v * 3); m.color.set(a.color, v * 3); m.tile.set(a.tile, v); m.glow.set(a.glow, v);
+      for (let j = 0; j < a.index.length; j++) m.index[i + j] = a.index[j] + v;
+      m.ranges.push({ key: p.key, start: i, count: a.index.length });
+      v += n; i += a.index.length;
+    }
+    out[kind] = m;
+  }
+  return out;
+}

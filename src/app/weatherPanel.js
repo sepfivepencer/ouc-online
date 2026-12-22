@@ -21,7 +21,8 @@ export function createWeatherPanel(host, env, campus, { onTime } = {}) {
   const seasonRow = el('div', { class: 'chips' },
     pick('📅 当前', () => season === 'live', () => setSeason('live')),
     SEASONS.map((s) => pick(`${SEASON_ICONS[s]} ${SEASON_NAMES[s]}`, () => season === s, () => setSeason(s))));
-  const panel = el('div', { class: 'weather-panel hidden' }, now,
+  const panel = el('div', { class: 'weather-panel hidden' },
+    el('button', { class: 'btn weather-close', type: 'button', 'aria-label': '关闭', onclick: () => panel.classList.add('hidden') }, '✕'), now,
     el('h4', {}, '天气'), weatherRow, el('h4', {}, '季节'), seasonRow,
     el('div', { class: 'chips' }, el('button', { class: 'chip', type: 'button', onclick: () => syncTime() }, '🕒 回到当地时间')));
   host.append(panel);
@@ -61,5 +62,5 @@ export function createWeatherPanel(host, env, campus, { onTime } = {}) {
   queueMicrotask(() => onTime?.());
   refresh();
 
-  return { button, setMode, setSeason, syncTime, refresh, dispose() { disposed = true; clearInterval(timer); panel.remove(); } };
+  return { button, close() { panel.classList.add('hidden'); }, setMode, setSeason, syncTime, refresh, dispose() { disposed = true; clearInterval(timer); panel.remove(); } };
 }

@@ -1,8 +1,10 @@
 // 小地图 + 大地图。
 // 小地图：北向上，显示角色位置和朝向；点击切换「附近 / 全校」，滚轮调节附近范围。
 // 大地图（M 键）：可缩放（滚轮、+/-）、拖动平移、双击传送，Esc 或 M 关闭。
+// 触屏：点小地图打开大地图；双指缩放、单指平移，点一下选位置再按「传送到这里」。
 import { el } from './ui.js';
 import { drawPlan } from './planView.js';
+import { isTouch } from './device.js';
 
 const NEAR_MIN = 50, NEAR_MAX = 600; // 小地图「附近」半径范围（米）
 const BIG_MAX_SCALE = 10; // 大地图最大放大：像素/米
@@ -20,7 +22,7 @@ export function createMinimap(parent, hooks = {}) {
   let campus = null, base = null, map = null, zoomed = true, voxelSize = 1, nearR = 150;
   let last = { x: 0, z: 0, yaw: 0 }; // 角色位置（米）和朝向
 
-  canvas.addEventListener('click', () => { zoomed = !zoomed; });
+  canvas.addEventListener('click', () => { if (isTouch()) setOpen(true); else zoomed = !zoomed; });
   canvas.addEventListener('wheel', (e) => {
     e.preventDefault();
     zoomed = true;
@@ -30,22 +32,26 @@ export function createMinimap(parent, hooks = {}) {
   // ---------- 大地图 ----------
   const plan = el('canvas', { class: 'bigmap-plan' });
   const overlay = el('canvas', { class: 'bigmap-overlay' });
+  let pin = null; // 触屏选中的传送位置（米）
+  const btnGo = el('button', { class: 'btn primary bigmap-go hidden', type: 'button', onclick: () => { const p = pin; setOpen(false); hooks.onTeleport?.(p.x, p.z); } }, '🚶 传送到这里');
+  const setPin = (p) => { pin = p; btnGo.classList.toggle('hidden', !p); };
   const stage = el('div', { class: 'bigmap-stage' }, plan, overlay);
   const scaleText = el('span', { class: 'bigmap-scale' });
-  const btn = (label, title, onclick) => el('button', { class: 'btn', type: 'button', title, onclick }, label);
+  const btn = (label, title, onclick, cls = '') => el('button', { class: `btn ${cls}`, type: 'button', title, onclick }, label);
   const panel = el('div', { class: 'bigmap' },
     el('div', { class: 'bigmap-head' },
-      el('strong', {}, '🗺 校园地图'),
+      el('strong', { class: 'bigmap-title' }, '🗺 校园地图'),
+      el('span', { class: 'bigmap-hint-touch' }, '点一下选位置传送'),
       el('span', { class: 'bigmap-hint' }, '滚轮 / + − 缩放 · 拖动平移 · 双击传送 · M / Esc 关闭'),
       el('span', { class: 'spacer' }),
       scaleText,
-      btn('＋', '放大', () => zoomBy(1.4)),
-      btn('－', '缩小', () => zoomBy(1 / 1.4)),
+      btn('＋', '放大', () => zoomBy(1.4), 'bigmap-zoom'),
+      btn('－', '缩小', () => zoomBy(1 / 1.4), 'bigmap-zoom'),
       btn('📍 我', '回到角色位置', () => { view.cx = last.x; view.cz = last.z; dirty = true; }),
       btn('🏫 全校', '显示整个校园', () => fitAll()),
       btn('✕', '关闭（M）', () => setOpen(false))
     ),
-    stage
+    stage, btnGo
   );
   const backdrop = el('div', { class: 'bigmap-backdrop', hidden: true }, panel);
   backdrop.addEventListener('pointerdown', (e) => { if (e.target === backdrop) setOpen(false); });
@@ -82,6 +88,7 @@ export function createMinimap(parent, hooks = {}) {
   function setOpen(v) {
     if (v === open || !campus) return;
     open = v;
+    setPin(null);
     backdrop.hidden = !v;
     if (v) {
       resize();
@@ -103,21 +110,40 @@ export function createMinimap(parent, hooks = {}) {
     const c = overlay.getContext('2d');
     c.setTransform(dpr(), 0, 0, dpr(), 0, 0);
     c.clearRect(0, 0, W, H);
+    if (pin) drawPin(c, W / 2 + (pin.x - view.cx) * view.scale, H / 2 + (pin.z - view.cz) * view.scale);
     drawArrow(c, W / 2 + (last.x - view.cx) * view.scale, H / 2 + (last.z - view.cz) * view.scale, last.yaw, 1);
     c.fillStyle = 'rgba(0,0,0,.55)'; c.font = 'bold 18px sans-serif'; c.textAlign = 'center';
     c.fillText('N ↑', 26, 26);
   }
 
-  // 拖动平移 / 双击传送
-  let drag = null;
-  stage.addEventListener('pointerdown', (e) => { drag = { x: e.clientX, y: e.clientY }; stage.setPointerCapture(e.pointerId); });
+  // 拖动平移、双指缩放、触屏点选、双击传送
+  const pointers = new Map();
+  let moved = 0, multi = false; // 这次按下之后移动了多少、有没有用过两根手指，用来区分点选
+  const centre = () => { const p = [...pointers.values()]; return { x: p.reduce((n, a) => n + a.x, 0) / p.length, y: p.reduce((n, a) => n + a.y, 0) / p.length, d: p.length > 1 ? Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y) : 0 }; };
+  stage.addEventListener('pointerdown', (e) => {
+    if (!pointers.size) { moved = 0; multi = false; } else multi = true;
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    stage.setPointerCapture(e.pointerId);
+  });
   stage.addEventListener('pointermove', (e) => {
-    if (!drag) return;
-    view.cx -= (e.clientX - drag.x) / view.scale; view.cz -= (e.clientY - drag.y) / view.scale;
-    drag = { x: e.clientX, y: e.clientY };
+    const p = pointers.get(e.pointerId);
+    if (!p) return;
+    const a = centre();
+    p.x = e.clientX; p.y = e.clientY;
+    const b = centre();
+    moved += Math.hypot(b.x - a.x, b.y - a.y);
+    view.cx -= (b.x - a.x) / view.scale; view.cz -= (b.y - a.y) / view.scale;
+    if (a.d && b.d) { const r = stage.getBoundingClientRect(); zoomBy(b.d / a.d, b.x - r.left, b.y - r.top); }
     dirty = true;
   });
-  const endDrag = () => { drag = null; };
+  const toWorld = (e) => {
+    const r = stage.getBoundingClientRect();
+    return { x: view.cx + (e.clientX - r.left - W / 2) / view.scale, z: view.cz + (e.clientY - r.top - H / 2) / view.scale };
+  };
+  const endDrag = (e) => {
+    if (!pointers.delete(e.pointerId)) return;
+    if (e.type === 'pointerup' && e.pointerType === 'touch' && !multi && moved < 8) setPin(toWorld(e));
+  };
   stage.addEventListener('pointerup', endDrag);
   stage.addEventListener('pointercancel', endDrag);
   stage.addEventListener('wheel', (e) => {
@@ -126,8 +152,8 @@ export function createMinimap(parent, hooks = {}) {
     zoomBy(Math.exp(-e.deltaY * 0.0015), e.clientX - r.left, e.clientY - r.top);
   }, { passive: false });
   stage.addEventListener('dblclick', (e) => {
-    const r = stage.getBoundingClientRect();
-    const x = view.cx + (e.clientX - r.left - W / 2) / view.scale, z = view.cz + (e.clientY - r.top - H / 2) / view.scale;
+    if (isTouch()) return;
+    const { x, z } = toWorld(e);
     hooks.onTeleport?.(x, z);
     setOpen(false);
   });
@@ -200,6 +226,17 @@ function drawArrow(ctx, x, y, yaw, k) {
   ctx.fillStyle = '#e8432e'; ctx.fill();
   ctx.lineWidth = 3; ctx.strokeStyle = '#fff'; ctx.stroke();
   ctx.restore();
+}
+
+/** 传送位置的图钉，尖端对准 (x, y) */
+function drawPin(ctx, x, y) {
+  ctx.beginPath();
+  ctx.moveTo(x, y);
+  ctx.lineTo(x - 9, y - 16);
+  ctx.arc(x, y - 21, 10, Math.PI * 0.83, Math.PI * 0.17);
+  ctx.closePath();
+  ctx.fillStyle = '#2f7fd6'; ctx.fill();
+  ctx.lineWidth = 3; ctx.lineJoin = 'round'; ctx.strokeStyle = '#fff'; ctx.stroke();
 }
 
 function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }

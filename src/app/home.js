@@ -4,6 +4,7 @@ import { searchSchools, findAliasCandidates, parseOsmRef, SEARCH_HINT } from '..
 import { BUILTIN_SCHOOLS } from '../data/builtinSchools.js';
 import { getRecent } from '../data/cache.js';
 import { createHomeSky } from './homeSky.js';
+import { isTouch } from './device.js';
 
 /**
  * @param {{onOpen:(school:object)=>void}} handlers
@@ -12,6 +13,7 @@ export function setupHome({ onOpen }) {
   const status = $('search-status');
   const results = $('search-results');
   let searching = false;
+  if (isTouch()) $('search-input').placeholder = '例如：武汉大学';
 
   const item = (s, extra) => el('li', {},
     el('button', { class: 'item', type: 'button', onclick: () => onOpen(s) },
@@ -24,6 +26,7 @@ export function setupHome({ onOpen }) {
     const q = $('search-input').value.trim();
     if (q.length < 2 && !parseOsmRef(q)) { status.textContent = '请输入至少 2 个字'; return; }
     searching = true;
+    if (isTouch()) $('search-input').blur(); // 收起键盘，露出结果
     const show = (list) => results.replaceChildren(...list.map((s) => item(s, s.isSchool ? '' : ' · 非学校')));
     // 内置别名（常见高校）不用等网络，先显示出来
     const local = parseOsmRef(q) ? [] : findAliasCandidates(q);

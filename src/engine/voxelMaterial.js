@@ -5,6 +5,7 @@
 // - 远处把纹理细节淡出到平均亮度，减少闪烁
 // - 四季：树叶按树种变色、落叶、开花，草地枯黄；天气：积雪、湿地面、积水；水面波纹
 // 室内家具用 indoor: true：不积雪、不淋湿，灯具一直亮。
+// 手机用 simple: true：换成 MeshLambertMaterial，没有高光，每个像素算得少很多。
 import * as THREE from 'three';
 import { TILE, TEX_MEAN } from './atlas.js';
 import { TILE_ID } from './tiles.js';
@@ -12,10 +13,9 @@ import { TILE_ID } from './tiles.js';
 const is = (name) => `(abs(vTile - ${TILE_ID[name]}.0) < 0.5)`;
 
 export function createVoxelMaterial(atlas, shared, opts = {}) {
-  const mat = new THREE.MeshStandardMaterial({
+  const mat = new (opts.simple ? THREE.MeshLambertMaterial : THREE.MeshStandardMaterial)({
     vertexColors: true,
-    roughness: opts.roughness ?? 0.9,
-    metalness: 0,
+    ...(opts.simple ? {} : { roughness: opts.roughness ?? 0.9, metalness: 0 }),
     transparent: Boolean(opts.transparent),
     opacity: opts.opacity ?? 1,
     depthWrite: !opts.transparent,

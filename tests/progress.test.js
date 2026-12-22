@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { scaleProgress, downloadFraction, formatBytes, abortError, isAbortError } from '../src/data/progress.js';
+import { scaleProgress, downloadFraction, formatBytes, abortError, isAbortError, orAbort } from '../src/data/progress.js';
 import { fetchOverpass } from '../src/data/overpass.js';
 import { importSchool } from '../src/data/importSchool.js';
 
@@ -49,6 +49,17 @@ describe('download progress and cancel', () => {
     await expect(fetchOverpass('x', { fetchImpl, signal: controller.signal, endpoints: ['https://a.example/api', 'https://b.example/api'] }))
       .rejects.toMatchObject({ name: 'AbortError' });
     expect(calls).toBe(0);
+  });
+
+  it('orAbort 不等中断不了的步骤，平时原样返回', async () => {
+    const controller = new AbortController();
+    const waiting = orAbort(new Promise(() => {}), controller.signal);
+    controller.abort();
+    await expect(waiting).rejects.toMatchObject({ name: 'AbortError' });
+    await expect(orAbort(Promise.resolve(1), controller.signal)).rejects.toMatchObject({ name: 'AbortError' });
+    const { signal } = new AbortController();
+    expect(await orAbort(Promise.resolve(1), signal)).toBe(1);
+    await expect(orAbort(Promise.reject(new Error('坏了')), signal)).rejects.toThrow('坏了');
   });
 
   it('aborts an in-flight import and reports progress in order', async () => {

@@ -1,7 +1,6 @@
 // 按学校名搜索（Nominatim）。规则：每秒最多 1 次请求；只在用户提交时搜索，不做输入即搜。
 import { createRateLimiter } from './rateLimit.js';
 import { defaultHeaders } from './http.js';
-import SCHOOL_ALIASES from './schoolAliases.json' with { type: 'json' };
 
 const ENDPOINT = 'https://nominatim.openstreetmap.org';
 const limit = createRateLimiter(1100);
@@ -26,7 +25,7 @@ const SCHOOL_TYPES = new Set(['university', 'college', 'school']);
 
 // Nominatim 对中文校名的匹配不稳定：同一个名字有时只返回公交站，有时什么都没有；
 // 有些大学（北京航空航天大学、武汉大学）的名称索引是坏的，按名字（中英文都）搜不到。
-// 所以：先查内置别名表（schoolAliases.js，不发请求），再按需追加几种查询，合并去重后排序。
+// 所以：先查内置别名表（schoolAliases.json，第一次搜索时下载），再按需追加几种查询，合并去重后排序。
 const CITY_PREFIXES = ['北京', '上海', '天津', '重庆', '南京', '武汉', '西安', '成都', '广州', '杭州', '长沙', '大连', '哈尔滨',
   '兰州', '厦门', '合肥', '济南', '青岛', '沈阳', '长春', '深圳', '苏州', '郑州', '昆明', '福州', '南昌', '太原', '石家庄',
   '贵阳', '南宁', '海口', '乌鲁木齐', '呼和浩特', '银川', '西宁', '拉萨', '浙江', '江苏', '山东', '四川', '湖南', '湖北',
@@ -50,7 +49,7 @@ export async function searchSchools(query, { fetchImpl = fetch, language = 'zh-C
   if (ref) return parseCandidates(await run('lookup', { osm_ids: `${ref.type[0].toUpperCase()}${ref.id}` }));
   if (q.length < 2) return [];
 
-  const local = findAliasCandidates(q);
+  const local = findAliasCandidates(q, await loadAliases());
   try {
     // 内置别名已经精确命中时，只发一次普通查询（找其他校区），不再追加变体查询
     const remote = await searchNominatim(q, run, local.some((c) => c.aliasMatch === 'exact'));
@@ -125,12 +124,26 @@ export function baseSchoolName(name) {
 
 const norm = (s) => String(s).toLowerCase().replace(/[\s·.,'’()（）-]/g, '');
 
+let aliases = null;
+
+/** 内置别名表（37 KB）：第一次搜索时才下载。下载失败就当没有别名表，只靠联网搜索，下次再试 */
+export function loadAliases() {
+  aliases ??= import('./schoolAliases.js').then((m) => m.default).catch((err) => {
+    console.warn('[搜索] 内置别名表加载失败', err);
+    aliases = null;
+    return [];
+  });
+  return aliases;
+}
+
 /**
  * 在内置别名表里找学校：中文名、简称（北航、武大）、英文名（Beihang University）、英文缩写（BUAA）。
  * 完全相同的排前面；输入至少 2 个字时也匹配前缀（「武汉」不算，前缀至少要 4 个字或包含「大学」）。
+ * @param {string} query
+ * @param {object[]} table loadAliases() 的结果
  * @returns {SchoolCandidate[]}
  */
-export function findAliasCandidates(query, table = SCHOOL_ALIASES) {
+export function findAliasCandidates(query, table) {
   const q = norm(query);
   const qBase = norm(baseSchoolName(query));
   if (q.length < 2) return [];

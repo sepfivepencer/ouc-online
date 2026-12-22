@@ -66,6 +66,9 @@ npm install
 npm run dev       # http://localhost:5173
 npm test          # 单元测试（vitest）
 npm run build     # 打包静态站点到 dist/
+
+npx playwright install chromium   # 第一次跑浏览器测试前，下载测试用的浏览器
+npm run test:browser              # 浏览器冒烟测试：打开 dist/ 里的网站，进一次清华大学（先 build）
 ```
 
 ## 技术架构
@@ -109,11 +112,12 @@ scripts/
   stars.py                         打包星表
   polyhaven.py                     把 Poly Haven 模型和材质转成方块风格
 docs/landmark-spec.md              地标模型规范
-tests/                             vitest 单元测试
+tests/                             vitest 单元测试；tests/browser/ 是 Playwright 浏览器冒烟测试
 ```
 
 主要设计：
 
+- **按需下载**：首页只下载搜索要用的代码（约 20 KB）。Three.js、数据校验和生成校园的代码等打开学校时才下载（`src/main.js` 的 `loadEngine`），捏脸面板和高校别名表也是用到才下载。
 - **坐标**：以学校中心为原点的局部投影，x 向东、z 向南、y 向上，单位米。OSM 数据和地标 manifest 用同一个投影，所以能对齐。
 - **方块 = 调色板编号**：世界里每个方块就是共享调色板（`data/landmarks/palette.json`）的编号，编号段决定类型（草、砖、玻璃、发光窗户……）。自动生成的建筑和 `.vox` 地标共用一套材质和光照。
 - **区块**：32×32 的列，高度按需增长；网格在 Web Worker 里生成，近景带环境光遮蔽，远处换成 2 倍降采样的低细节网格。
@@ -166,7 +170,7 @@ node scripts/fetch-school.mjs <id> "<学校名称>"        # 例如：node scrip
 
 在线地址：https://gtaschool.tech
 
-`.github/workflows/pages.yml` 在每次推送到 `main` 时自动测试、构建并发布（自定义域名在根路径，构建时 `BASE_PATH=/`；`public/CNAME` 写着域名）。第一次使用需要在仓库 Settings → Pages 里把 Source 设为 **GitHub Actions**，并在 Custom domain 填 `gtaschool.tech`、勾选 Enforce HTTPS。DNS 里给 `gtaschool.tech` 配置指向 GitHub Pages 的记录（根域名用 A/ALIAS 记录，见 GitHub 文档）。
+`.github/workflows/pages.yml` 在每次推送到 `main` 时自动测试、构建、用浏览器打开一遍，都通过才发布；开 PR 时只检查不发布（自定义域名在根路径，构建时 `BASE_PATH=/`；`public/CNAME` 写着域名）。第一次使用需要在仓库 Settings → Pages 里把 Source 设为 **GitHub Actions**，并在 Custom domain 填 `gtaschool.tech`、勾选 Enforce HTTPS。DNS 里给 `gtaschool.tech` 配置指向 GitHub Pages 的记录（根域名用 A/ALIAS 记录，见 GitHub 文档）。
 
 ### Cloudflare Pages
 

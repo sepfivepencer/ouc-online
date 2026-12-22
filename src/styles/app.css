@@ -156,30 +156,52 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); 
   .minimap { width: 120px; height: 120px; }
 }
 
-/* 弹窗 / 皮肤 */
+/* 弹窗 / 捏脸 */
 .modal-backdrop { position: fixed; inset: 0; z-index: 40; background: rgba(10,14,20,.55); display: grid; place-items: center; padding: 16px; }
 .modal { width: min(720px, 100%); max-height: 90vh; overflow: auto; background: var(--panel); border: 3px solid #2b2620; border-radius: 6px; box-shadow: 0 8px 0 rgba(0,0,0,.25); }
 .modal-head { display: flex; justify-content: space-between; align-items: center; padding: 12px 16px; border-bottom: 2px solid var(--line); }
 .modal-head h2 { margin: 0; font-size: 17px; }
 .modal-body { padding: 16px; }
-.skin-body { display: flex; gap: 16px; flex-wrap: wrap; }
-.skin-preview { width: 200px; height: 260px; background: linear-gradient(#bcd7ef, #e8efe0); border: 2px solid var(--line); border-radius: 4px; flex: none; }
-.skin-side { flex: 1; min-width: 240px; display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
-.skin-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; width: 100%; }
-.skin-list li { position: relative; }
-.skin-pick { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 4px; font: inherit; font-size: 12px; background: #fff; border: 2px solid var(--line); border-radius: 4px; cursor: pointer; }
-.skin-pick small { color: var(--muted); font-size: 11px; }
-.skin-list li.active .skin-pick { border-color: var(--accent); background: #eef5e6; }
-.skin-thumb { width: 32px; height: 64px; image-rendering: pixelated; }
-.skin-del { position: absolute; top: 2px; right: 2px; border: 0; background: none; cursor: pointer; color: var(--muted); }
-.skin-pending { background: #fff; border: 2px dashed var(--accent); border-radius: 4px; padding: 10px; width: 100%; display: grid; gap: 8px; font-size: 13px; }
-.skin-pending p { margin: 0; }
-.skin-pending input[type=text] { font: inherit; padding: 4px 6px; }
-.skin-pending .row { display: flex; gap: 8px; }
+.avatar-modal { width: min(860px, 100%); overflow: hidden; display: flex; flex-direction: column; border-radius: 18px; }
+.avatar-actions { display: flex; gap: 8px; }
+.avatar-body { display: flex; min-height: 0; flex: 1; }
+.avatar-left { flex: none; width: 280px; background: linear-gradient(#a9d3f5, #e6f1e2); display: flex; flex-direction: column; align-items: center; }
+.avatar-stage { width: 100%; height: 390px; overflow: hidden; }
+.avatar-stage canvas { display: block; cursor: grab; touch-action: none; }
+.avatar-stage canvas:active { cursor: grabbing; }
+.avatar-motions { display: flex; gap: 4px; padding: 4px; margin-bottom: 14px; border-radius: 999px; background: rgba(255,255,255,.6); }
+.avatar-motions button { font: inherit; font-size: 13px; border: 0; border-radius: 999px; padding: 5px 14px; background: none; color: var(--ink); cursor: pointer; }
+.avatar-motions button[aria-pressed=true] { background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.2); }
+.avatar-right { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.avatar-tabs { display: flex; gap: 4px; padding: 10px 14px 0; border-bottom: 2px solid var(--line); }
+.avatar-tabs button { font: inherit; font-size: 14px; border: 0; background: none; color: var(--muted); padding: 8px 12px; cursor: pointer; border-bottom: 3px solid transparent; margin-bottom: -2px; }
+.avatar-tabs button[aria-selected=true] { color: var(--ink); font-weight: 600; border-color: var(--accent); }
+.avatar-panel { flex: 0 1 400px; min-height: 0; overflow: auto; padding: 14px; }
+.avatar-panel h3 { margin: 0 0 8px; font-size: 13px; color: var(--muted); font-weight: 600; }
+.avatar-panel section { margin-bottom: 18px; }
+.avatar-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 8px; }
+.avatar-tiles.big { grid-template-columns: repeat(auto-fill, minmax(108px, 1fr)); }
+.avatar-tile { font: inherit; font-size: 12px; color: var(--ink); display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px 4px 7px; border: 3px solid transparent; border-radius: 14px; background: #dfebf4; cursor: pointer; }
+.avatar-tile canvas { width: 100%; aspect-ratio: 1; border-radius: 10px; }
+.avatar-tile:hover { border-color: #b9cddd; }
+.avatar-tile[aria-pressed=true] { border-color: var(--accent); }
+.avatar-swatches { display: flex; flex-wrap: wrap; gap: 10px; }
+.avatar-swatch { width: 34px; height: 34px; border-radius: 50%; border: 1px solid rgba(0,0,0,.18); background: var(--c); cursor: pointer; padding: 0; }
+.avatar-swatch[aria-pressed=true] { outline: 3px solid var(--accent); outline-offset: 2px; }
+.avatar-flags { display: flex; gap: 8px; }
+.avatar-flags .btn[aria-pressed=true] { background: #dfe9d0; }
+.avatar-modal button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+@media (max-width: 680px) {
+  .avatar-modal { max-height: 96vh; }
+  .avatar-body { flex-direction: column; }
+  .avatar-left { width: 100%; }
+  .avatar-stage { height: 230px; }
+  .avatar-motions { margin: 8px 0; }
+  .avatar-panel { flex: 1; }
+  .avatar-right { min-height: 0; flex: 1; }
+}
 .hint, .hint-inline { color: var(--muted); font-size: 12px; margin: 0; }
 .hint-inline { margin-left: 8px; }
-.skin-online { display: flex; gap: 6px; width: 100%; }
-.skin-online input { flex: 1; min-width: 0; font: inherit; padding: 4px 6px; border: 2px solid var(--line); border-radius: 4px; }
 
 /* 大地图（M） */
 .bigmap-backdrop { position: fixed; inset: 0; z-index: 30; background: rgba(10,14,20,.45); display: grid; place-items: center; padding: 3vh 3vw; pointer-events: auto; }

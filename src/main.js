@@ -5,7 +5,7 @@ import { setupHome } from './app/home.js';
 import { openSchool } from './app/schoolStore.js';
 import { createCampusView } from './app/campusView.js';
 import { startTour } from './app/tour.js';
-import { openSkinManager } from './app/skinManager.js';
+import { openAvatarEditor } from './app/avatarEditor.js';
 import { isAbortError, scaleProgress } from './data/progress.js';
 
 const home = setupHome({ onOpen: open });
@@ -84,4 +84,4 @@ $('btn-home').addEventListener('click', () => {
   goHome();
 });
 
-$('btn-skins').addEventListener('click', () => openSkinManager());
+$('btn-avatar').addEventListener('click', () => openAvatarEditor());

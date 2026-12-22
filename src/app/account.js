@@ -45,7 +45,7 @@ export function createAccount({
   fetchImpl = (...a) => fetch(...a),
   delay = SAVE_DELAY,
 } = {}) {
-  let state = { status: api ? 'out' : 'off', name: '', replaced: null };
+  let state = { status: api ? 'out' : 'off', name: '', nickname: null, replaced: null };
   const listeners = new Set();
   const set = (patch) => {
     state = { ...state, ...patch };
@@ -89,14 +89,14 @@ export function createAccount({
     const { merged, upload } = mergeSchools(await local.getRecent(), me.schools);
     await local.putRecent(merged);
     if (upload.length) await quietly(call('POST', '/me/schools', upload.slice(0, MAX_RECENT)));
-    set({ status: 'in', name: me.user.name, replaced });
+    set({ status: 'in', name: me.user.name, nickname: me.user.nickname ?? null, replaced });
   }
 
   const forget = () => {
     clearTimeout(timer);
     storage.removeItem(LOGGED_IN);
     storage.removeItem(UNSAVED);
-    set({ status: 'out', name: '', replaced: null });
+    set({ status: 'out', name: '', nickname: null, replaced: null });
   };
 
   return {
@@ -108,6 +108,8 @@ export function createAccount({
       return () => listeners.delete(fn);
     },
     loginUrl: `${api}/auth/github`,
+    /** 聊天室的地址；没配置接口就没有聊天室 @param {string|null} roomId chatRoom.js 里 roomIdOf 的结果 */
+    roomUrl: (roomId) => (api && roomId ? `${api.replace(/^http/, 'ws')}/rooms/${roomId}` : null),
     /** 打开网站时调用一次。fresh：刚从 GitHub 登录回来 */
     async start({ fresh = false } = {}) {
       if (!api) return;
@@ -130,6 +132,10 @@ export function createAccount({
     async loginWithCode(email, code) {
       await call('POST', '/auth/email/verify', { email, code });
       await this.start({ fresh: true });
+    },
+    /** 起昵称或改昵称，聊天室里别人看到的是它 */
+    async setNickname(nickname) {
+      set({ nickname: (await call('PUT', '/me/nickname', { nickname })).nickname });
     },
     /** 捏脸面板每次改动后调用 */
     avatarChanged(avatar) {

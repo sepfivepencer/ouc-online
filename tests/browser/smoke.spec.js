@@ -22,6 +22,7 @@ test('打开首页，进入清华大学，再回到首页', async ({ page, baseU
     (url) => url.origin !== baseURL,
     (route) => route.abort(),
   );
+  await page.routeWebSocket(/\/rooms\//, () => {}); // 聊天室也不要连到真的服务器
   const errors = [];
   page.on('pageerror', (err) => errors.push(err.message));
   page.on('console', (msg) => {

@@ -12,6 +12,8 @@ SITE = "https://gtaschool.tech"
 API = "https://api.gtaschool.tech"
 # 验证码邮件的发件人，@ 后面的域名要在 Resend 里验证过
 MAIL_FROM = "gtaschool.tech <login@mail.gtaschool.tech>"
+# 聊天室的管理员：GitHub 的数字编号，几个人用逗号隔开。编号在 https://api.github.com/users/用户名 里的 id
+ADMIN_GITHUB_IDS = "251722799"
 # GITHUB_CLIENT_ID、GITHUB_CLIENT_SECRET、RESEND_API_KEY、EMAIL_KEY 用 `npx wrangler secret put` 存在 Cloudflare，不写在这里
 
 # 数据库。id 不是密钥，可以提交：没有你的 Cloudflare 账号，知道 id 也打不开
@@ -25,3 +27,13 @@ database_id = "REPLACE_WITH_D1_ID"
 name = "WRITE_LIMITER"
 namespace_id = "1002"
 simple = { limit = 30, period = 60 }
+
+# 学校聊天室：每所学校一个房间（room.js 里的 Room），免费版要用 sqlite 这一种
+[[durable_objects.bindings]]
+name = "ROOMS"
+class_name = "Room"
+
+# 房间类的登记，和数据库的迁移文件无关。已经部署过的不要改，要改就在后面加 v2
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Room"]

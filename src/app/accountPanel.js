@@ -30,14 +30,22 @@ export function setupAccountPanel({ account, onSynced }) {
     if (status === 'loading') return [hint('正在读取云端的角色…')];
     if (status === 'offline') return [hint('暂时连不上账号服务。角色先存在这台设备上，连上后会自动同步。')];
     if (status === 'out') {
-      return [form.element, el('p', { class: 'account-note after' }, '登录后，换设备也能找回角色和去过的学校')];
+      return [
+        form.element,
+        el(
+          'p',
+          { class: 'account-note after' },
+          '登录后，换设备也能找回角色和去过的学校，还能在聊天室发言。',
+          el('a', { href: 'privacy.html', target: '_blank' }, '存了哪些数据'),
+        ),
+      ];
     }
     if (confirming) {
       return [
         el(
           'p',
           { class: 'account-note' },
-          '云端的角色、去过的学校和登录信息会全部删除，不能恢复。这台设备上的会留着。',
+          '云端的角色、去过的学校、聊天室里说过的话和登录信息会全部删除，不能恢复。这台设备上的会留着。',
         ),
         button('确定删除', action(account.remove, '账号已删除')),
         button('不删了', () => {

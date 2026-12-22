@@ -5,7 +5,7 @@ import { $, toast, hideToast, busy, busyStart } from './app/ui.js';
 import { setupHome } from './app/home.js';
 import { isAbortError, orAbort, scaleProgress } from './data/progress.js';
 import { watchTouch } from './app/device.js';
-import { isOutdated, reloadInto, takePendingSchool } from './app/siteVersion.js';
+import { isOutdated, reloadInto, rememberSchool, takePendingSchool } from './app/siteVersion.js';
 import { STYLES, currentStyle, saveStyle } from './app/visualStyle.js';
 import { clearShareLink, readShareLink } from './app/shareLink.js';
 import { BUILTIN_SCHOOLS } from './data/builtinSchools.js';
@@ -17,7 +17,13 @@ watchTouch();
 
 const home = setupHome({ onOpen: open });
 setupAccountPanel({ account, onSynced: home.refreshRecent });
-const loginPopup = setupLoginPopup({ account });
+const loginPopup = setupLoginPopup({
+  account,
+  // 在校园里点了用 GitHub 登录：回来后接着打开这所学校
+  onLeave: () => {
+    if (view) rememberSchool(current);
+  },
+});
 const loginResult = takeLoginResult();
 account.start({ fresh: loginResult === 'ok' }).then(() => {
   if (loginResult === 'failed') loginPopup.retry('登录没有成功，请再试一次');
@@ -141,7 +147,12 @@ async function showCampus(campus, { signal, onProgress = busy, resume } = {}) {
   onProgress('正在生成校园…', 0);
   await view.load(campus, { onProgress, signal });
   signal?.throwIfAborted();
-  tour = await startTour(view, document.body, { onSwitchStyle: switchStyle, resume, shared });
+  tour = await startTour(view, document.body, {
+    onSwitchStyle: switchStyle,
+    onLogin: () => loginPopup.ask('登录后就能在聊天室发言，换设备也能找回你的角色。'),
+    resume,
+    shared,
+  });
   if (import.meta.env.DEV) window.__tour = tour;
 }
 if (import.meta.env.DEV) window.__showCampus = (c) => showCampus(c).finally(() => busy(null));
@@ -191,6 +202,6 @@ if (shared) {
   const id = shared.schoolId;
   open(BUILTIN_SCHOOLS.find((s) => s.id === id) ?? { id }, { checkVersion: !pending });
 } else if (pending) {
-  open(pending, { checkVersion: false });
-  toast('网站刚更新，已换到新版本');
+  open(pending.school, { checkVersion: false });
+  if (pending.updated) toast('网站刚更新，已换到新版本');
 }

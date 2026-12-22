@@ -4,8 +4,11 @@ import { el } from './ui.js';
 /** 断网时浏览器给的错误是英文的 TypeError */
 export const explain = (err) => (err instanceof TypeError ? '连不上账号服务，请检查网络后再试' : err.message);
 
-/** @param {{account:ReturnType<import('./account.js').createAccount>}} opts */
-export function createLoginForm({ account }) {
+/**
+ * @param {{account:ReturnType<import('./account.js').createAccount>, onLeave?:()=>void}} opts
+ *   onLeave：马上要离开网页去 GitHub，在这之前调用
+ */
+export function createLoginForm({ account, onLeave }) {
   const element = el('div', { class: 'login-form' });
   /** 填到哪一步：null 选登录方式，'email' 填邮箱，'code' 填验证码 */
   let step = null,
@@ -24,6 +27,7 @@ export function createLoginForm({ account }) {
       { class: 'login-choices' },
       button('用邮箱登录', () => go('email')),
       button('用 GitHub 登录', () => {
+        onLeave?.();
         location.href = account.loginUrl;
       }),
     );

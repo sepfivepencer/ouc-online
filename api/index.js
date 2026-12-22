@@ -1,4 +1,5 @@
-// Worker 入口。逻辑在 core.js 和 auth.js（方便测试）。
+// Worker 入口。逻辑在 core.js、auth.js 和 room.js（方便测试）。
 import { handle } from './core.js';
 
+export { Room } from './room.js';
 export default { fetch: (request, env) => handle(request, env) };

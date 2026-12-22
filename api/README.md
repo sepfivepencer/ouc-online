@@ -1,7 +1,7 @@
-# 账号接口（可选）
+# 账号和聊天室接口（可选）
 
-登录后把角色和去过的学校存在云端，换设备还在。Cloudflare Worker 写接口，D1（Cloudflare 的 SQL 数据库）存数据，和 `worker/` 的地图缓存分开部署，互不影响。
-没部署时首页不显示「账号」一栏，其他功能不变。
+登录后把角色和去过的学校存在云端，换设备还在；每所学校有一个聊天室。Cloudflare Worker 写接口，D1（Cloudflare 的 SQL 数据库）存数据，Durable Objects（能一直保持连接的 Worker）做聊天室的房间，和 `worker/` 的地图缓存分开部署，互不影响。
+没部署时首页不显示「账号」一栏，校园里也没有聊天按钮，其他功能不变。
 
 | 接口 | 作用 |
 | --- | --- |
@@ -9,12 +9,16 @@
 | `GET /auth/github/callback` | GitHub 跳回来：核对、建立登录状态，再回到网站 |
 | `POST /auth/email` | 往邮箱发 6 位验证码 |
 | `POST /auth/email/verify` | 核对验证码，建立登录状态 |
-| `GET /me` | 用户名、角色、去过的学校；没登录时是 `{"user":null}` |
+| `GET /me` | 用户名、昵称、角色、去过的学校；没登录时是 `{"user":null}` |
 | `PUT /me/avatar` | 保存角色，内容是 `{"avatar":"QAEAAIICHX"}` |
+| `PUT /me/nickname` | 起昵称或改昵称，内容是 `{"nickname":"小海"}`，不能和别人重名 |
 | `POST /me/schools` | 记下去过的学校，一次可以传多所；第一次登录时用来合并这台设备上的记录 |
 | `POST /auth/logout` | 退出登录 |
 | `DELETE /me` | 删除账号和云端的全部数据 |
+| `GET /rooms/r7469216` | 连进这所学校的聊天室（WebSocket）。编号是学校的 OSM 编号 |
 | `GET /health` | 部署后自查 |
+
+聊天室连上以后，前端可以发 `say`（发言）、`report`（举报）、`remove`（撤回或删除）、`mute`（禁言）；房间会发回 `hello`（最近 50 条消息和在线的人）、`said`、`removed`、`people`、`reported`、`error`。代码在 `room.js`。
 
 ## 存了什么
 
@@ -23,9 +27,12 @@
 - 发验证码的记录（邮箱和 IP 的哈希、次数）：用来限制发送次数，满一天后删掉。
 - 角色的 10 个字符，去过的学校（最多 50 所）和时间。
 - 登录凭证的哈希，不是凭证本身：数据库泄露了，也没法拿它冒充用户。
+- 昵称，和聊天室里说过的话。每所学校只留最近 200 条左右，被撤回、删除的直接从数据库删掉。
 - 用户可以在首页自己删除账号，云端和这个账号有关的数据会一起删掉。
 
 同一个人用 GitHub 和邮箱登录，目前是两个账号。
+
+给用户看的版本在 `public/privacy.html`，存的数据有变化时要一起改。
 
 表的定义在 `migrations/`，按编号顺序执行。以后要改表，新建下一个编号的文件，不要改已经执行过的文件。
 
@@ -120,7 +127,7 @@ npx wrangler secret put EMAIL_KEY
 
 ### 7. 检查
 
-打开 https://api.gtaschool.tech/health ，应看到 `{"ok":true,"db":true,"github":true,"email":true}`。
+打开 https://api.gtaschool.tech/health ，应看到 `{"ok":true,"db":true,"github":true,"email":true,"chat":true}`。
 
 - `db` 是 `false`：第 2 步的建表没成功。
 - `github` 或 `email` 是 `false`：第 6 步对应的密钥没存上。只差 `email` 时可以先上线，点邮箱登录会提示还没开通。
@@ -135,15 +142,29 @@ GitHub 仓库 → **Settings** → **Secrets and variables** → **Actions** →
 ## 更新
 
 ```bash
-cd ~/Downloads/gtaschool-api && git pull
+cd ~/Downloads/gtaschool-api
+git stash        # 先收起填好的数据库 id
+git pull
+git stash pop    # 再放回来
 cd api
+grep database_id wrangler.toml                           # 应该是你的 id，不是 REPLACE_WITH_D1_ID
 npx wrangler d1 migrations apply gtaschool-db --remote   # 没有新的迁移文件时什么也不做
 npx wrangler deploy
 ```
 
-如果 `git pull` 说 `wrangler.toml` 的本地改动会被覆盖，先执行 `git stash`，再 `git pull`，最后 `git stash pop`，填好的 id 就会放回去。
+先更新数据库再部署，顺序不要反。更新后打开 https://api.gtaschool.tech/health ，应全是 `true`。
 
-更新后打开 https://api.gtaschool.tech/health ，应仍是四个 `true`。
+## 管理聊天室
+
+管理员按 GitHub 编号认，写在 `wrangler.toml` 的 `ADMIN_GITHUB_IDS` 里，改了要重新部署。**要用 GitHub 登录**，用邮箱登录的是另一个账号，不是管理员。
+
+- 鼠标移到（手机上点一下）别人的消息，会多出「删除」和「禁言」。禁言 7 天，在所有学校都不能发言，说过的话也会全部删掉。
+- 被举报的消息会标出次数，但要进到那所学校才看得到。3 个人举报后自动删除，人数在 `room.js` 开头改。
+- 提前解除禁言：
+
+```bash
+npx wrangler d1 execute gtaschool-db --remote --command "UPDATE users SET muted_until = 0 WHERE nickname = '昵称'"
+```
 
 ## 免费额度（2026-12 查询）
 
@@ -151,8 +172,10 @@ npx wrangler deploy
 | --- | --- | --- |
 | Workers 请求 | 每天 10 万次 | 登录过的人每次打开网站 1 次，改角色、进学校各 1 次 |
 | D1 读取 | 每天 500 万行 | 每次打开网站几十行以内 |
-| D1 写入 | 每天 10 万行 | 改一次角色或进一所学校几行 |
+| D1 写入 | 每天 10 万行 | 改一次角色或进一所学校几行，说一句话约 8 行（含以后删掉旧消息），全站每天约 1 万句 |
 | D1 存储 | 共 5 GB | 每个用户几 KB |
+| 聊天室请求（Durable Objects） | 每天 10 万次 | 进一次学校 1 次；发给房间的消息每 20 条算 1 次 |
+| 聊天室时长（Durable Objects） | 每天 13,000 GB-秒 | 没人说话时房间会休眠，不计时长 |
 | Resend 发信 | 每天 100 封，每月 3000 封 | 每次邮箱登录 1 封；代码里限制每天最多 95 封 |
 
 超出后接口会报错，不会扣费。网站会提示连不上账号服务，角色先存在本地，恢复后自动同步。
@@ -162,7 +185,8 @@ npx wrangler deploy
 - **state 和 PKCE**：点登录时生成两个随机串存在 Cookie 里，回来时核对，别人没法骗你登进他的账号，截到授权码也用不了。
 - **Cookie 用 `__Host-`、`HttpOnly`、`SameSite=Lax`**：网页脚本读不到，别的网站发来的请求也不带它。接口和网站要同属 `gtaschool.tech`，所以不能用 workers.dev 地址。
 - **验证码限得很紧**：10 分钟过期，最多猜 5 次，用一次就作废。同一个邮箱一分钟一封、一天 5 封，同一个 IP 一天 30 封，免得有人拿它骚扰别人或刷光额度。数字在 `email.js` 开头改。
-- **只认自己的网站**：会改数据的请求，来源不是 `https://gtaschool.tech` 一律拒绝。换域名时改 `wrangler.toml` 里的 `SITE` 和 `API`。
+- **只认自己的网站**：会改数据的请求和聊天室的连接，来源不是 `https://gtaschool.tech` 一律拒绝。浏览器不会替 WebSocket 做跨域检查，所以这一步不能省。换域名时改 `wrangler.toml` 里的 `SITE` 和 `API`。
+- **聊天内容一律当文字显示**，不当网页代码执行。每人每 10 秒最多说 5 句，一个连接请求太多会被断开，数字在 `room.js` 开头改。
 - Safari 对这类 Cookie 最多保留 7 天，每次打开网站会重新计时，所以超过 7 天没来的 Safari 用户要重新登录，数据不会丢。
 
 ## 本地开发
@@ -185,4 +209,4 @@ npx wrangler dev                                   # http://localhost:8787/healt
 VITE_API_URL=http://localhost:8787 npm run dev     # 另开一个终端，在仓库根目录运行
 ```
 
-用 Chrome 测试，Safari 在 `http://localhost` 上不收 `Secure` Cookie。单元测试在 `tests/api.test.js` 和 `tests/account.test.js`，随 `npm test` 一起跑。
+用 Chrome 测试，Safari 在 `http://localhost` 上不收 `Secure` Cookie。单元测试在 `tests/api.test.js`、`tests/room.test.js`、`tests/account.test.js` 和 `tests/chatRoom.test.js`，随 `npm test` 一起跑。

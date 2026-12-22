@@ -252,7 +252,8 @@ body {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.busy-cancel {
+.busy-cancel,
+.modal-close {
   flex: none;
   width: 28px;
   height: 28px;
@@ -267,11 +268,13 @@ body {
   color: var(--ink);
   box-shadow: 0 2px 0 rgba(0, 0, 0, 0.18);
 }
-.busy-cancel:hover {
+.busy-cancel:hover,
+.modal-close:hover {
   background: #b0543c;
   color: #fff;
 }
-.busy-cancel:active {
+.busy-cancel:active,
+.modal-close:active {
   transform: translateY(2px);
   box-shadow: none;
 }
@@ -336,7 +339,7 @@ body {
   left: 50%;
   bottom: 44px;
   transform: translateX(-50%);
-  z-index: 30;
+  z-index: 50; /* 弹窗开着时也要看得到 */
   max-width: min(560px, 90vw);
   background: #2b2620;
   color: #fff;
@@ -835,6 +838,34 @@ body {
 #account-body > .btn + .btn {
   margin-left: 8px;
 }
+.login-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.login-error {
+  margin: 8px 0 0;
+  color: #a33b22;
+  font-size: 13px;
+}
+.login-error:empty {
+  display: none;
+}
+.login-modal {
+  width: min(380px, 100%);
+}
+.login-modal:focus {
+  outline: none;
+}
+.login-modal .login-choices .btn {
+  flex: 1 0 100%;
+  padding: 11px 12px;
+}
+.login-skip {
+  margin: 14px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+}
 .account-note.after {
   margin: 8px 0 0;
   color: var(--muted);
@@ -1052,6 +1083,10 @@ body {
 }
 .touch .btn {
   min-height: 44px;
+}
+.touch .modal-close {
+  width: 44px;
+  height: 44px;
 }
 .touch .chip {
   min-height: 38px;

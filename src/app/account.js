@@ -169,7 +169,7 @@ export function createAccount({
 }
 
 /** 隐私模式下 localStorage 可能直接抛错：退回到只在这次打开时有效 */
-function safeStorage() {
+export function safeStorage() {
   try {
     globalThis.localStorage.getItem(LOGGED_IN);
     return globalThis.localStorage;

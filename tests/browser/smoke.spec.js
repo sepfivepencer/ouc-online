@@ -29,7 +29,11 @@ test('打开首页，进入清华大学，再回到首页', async ({ page, baseU
   });
 
   await page.goto('/');
-  await expect(page.getByRole('button', { name: /清华大学/ })).toBeVisible();
+  await expect(page.locator('#builtin-list')).toContainText('清华大学');
+  // 打包时配置了账号服务的话，首页会先弹出登录框
+  if (await page.locator('#account-section').isVisible()) {
+    await page.getByRole('dialog', { name: '登录' }).getByRole('button', { name: '关闭' }).click();
+  }
   const js = await page.evaluate(() =>
     performance
       .getEntriesByType('resource')

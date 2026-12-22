@@ -55,7 +55,7 @@ export function createCharacter(avatar) {
   head.add(skull);
   const lids = buildHead(skull, a, mats);
   const ch = {
-    root, joints, lids, avatar: a, phase: 0, move: 0, run: 0, air: 0, crouch: 0, fall: 0, lean: 0, blink: 2,
+    root, joints, lids, avatar: a, phase: 0, move: 0, run: 0, air: 0, crouch: 0, slide: 0, fall: 0, lean: 0, blink: 2,
     dispose() {
       root.traverse((o) => { o.geometry?.dispose(); o.skeleton?.dispose(); });
       mats.matte.dispose(); mats.gloss.dispose();
@@ -85,12 +85,32 @@ export function armPose(phase, run) {
   const s = Math.sin(phase);
   return { shoulder: (0.48 + 0.55 * run) * s + 0.18 * run, elbow: -(0.3 + 1.25 * run) - 0.25 * Math.max(0, -s), wrist: -0.1 * s - 0.15 * run };
 }
+/** 滑铲姿势：[关节, 绕 x, y, z]。左腿伸直在前，右腿收起，身体后仰，右手向后撑地，左手往前平衡 */
+const SLIDE_POSE = [
+  ['spine', -0.5, 0.12, 0.06], ['head', 0.42, -0.1, -0.04],
+  ['leftLeg', -1.5, 0.05, 0.1], ['leftKnee', 0.12, 0, 0], ['leftAnkle', 0.1, 0, 0],
+  ['rightLeg', -1.3, -1.45, -0.1], ['rightKnee', 1.75, 0, 0], ['rightAnkle', 0.65, 0, 0], // 小腿横着折到左腿下面
+  ['rightArm', 0.75, 0, -0.62], ['rightElbow', -0.2, 0, 0], ['rightWrist', -0.5, 0, 0],
+  ['leftArm', -0.95, 0, 0.5], ['leftElbow', -0.75, 0, 0], ['leftWrist', 0, 0, 0]
+];
+const SLIDE_HIP_Y = 0.2;
+/** 在当前动作上按比例 w 混入滑铲姿势；轻微颤动让滑行不像定格 */
+function blendSlide(j, w, t) {
+  const { lerp } = THREE.MathUtils;
+  for (const [n, x, y, z] of SLIDE_POSE) {
+    const r = j[n].rotation;
+    r.set(lerp(r.x, x, w), lerp(r.y, y, w), lerp(r.z, z, w));
+  }
+  j.spine.rotation.x += 0.015 * w * Math.sin(t * 38);
+  j.hips.position.y = lerp(j.hips.position.y, SLIDE_HIP_Y + 0.006 * Math.sin(t * 45), w);
+  j.hips.rotation.set(lerp(j.hips.rotation.x, 0, w), lerp(j.hips.rotation.y, 0.28, w), lerp(j.hips.rotation.z, 0, w));
+}
 /** 从髋到脚踝的竖直距离 */
 const reach = (l) => RIG.thigh * Math.cos(l.hip) + RIG.shin * Math.cos(l.hip + l.knee);
 
 /**
- * 动作：待机、走、冲刺、跳、落地缓冲、转弯侧身、眨眼。
- * state: { speed (m/s), onGround, time, turn? (转身角速度，弧度/秒) }
+ * 动作：待机、走、冲刺、跳、落地缓冲、滑铲、转弯侧身、眨眼。
+ * state: { speed (m/s), onGround, time, turn? (转身角速度，弧度/秒), sliding? }
  */
 export function animateCharacter(ch, state, dt) {
   const j = ch.joints, t = state.time, v = state.speed, { lerp, clamp, smoothstep } = THREE.MathUtils, k = 1 - Math.exp(-dt * 11);
@@ -103,6 +123,7 @@ export function animateCharacter(ch, state, dt) {
   } else ch.fall += dt;
   ch.air = lerp(ch.air, ch.fall > 0.08 ? 1 : 0, 1 - Math.exp(-dt * 16));
   ch.crouch *= Math.exp(-dt * 9);
+  ch.slide = lerp(ch.slide, state.sliding ? 1 : 0, 1 - Math.exp(-dt * (state.sliding ? 18 : 11)));
   ch.lean = lerp(ch.lean, clamp((state.turn ?? 0) / 7, -1, 1) * ch.move, 1 - Math.exp(-dt * 8));
   ch.phase += dt * (v * 3) / (1 + v * 0.1); // 越快步频越高，但不成比例，免得腿抡成风车
   const { move, run, air } = ch, still = 1 - move, breath = Math.sin(t * 2) * still;
@@ -134,6 +155,7 @@ export function animateCharacter(ch, state, dt) {
   j.spine.scale.set(1, 1 + 0.006 * breath, 1 + 0.01 * breath);
   // 头保持看前方，待机时偶尔左右看
   j.head.rotation.set(-0.75 * j.spine.rotation.x + 0.025 * Math.sin(ch.phase * 2) * move, (0.1 + 0.1 * run) * move * s + 0.2 * Math.sin(t * 0.55) * Math.sin(t * 0.23) * still, 0.16 * ch.lean + 0.03 * Math.sin(t * 0.8) * still);
+  if (ch.slide > 1e-3) blendSlide(j, ch.slide, t);
   // 眨眼：每隔 2~6 秒一次，每次约 0.16 秒
   ch.blink -= dt;
   if (ch.blink < -0.16) ch.blink = 2 + 4 * Math.abs(Math.sin(t * 12.9898));

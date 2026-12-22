@@ -19,7 +19,9 @@ import { createLiveWorld } from './liveWorld.js';
 import { createTouchControls } from './touchControls.js';
 import { isTouch } from './device.js';
 import { STYLES } from './visualStyle.js';
-import { findSpawn, startPoint } from './spawn.js';
+import { findSpawn, startPoint, toPlace } from './spawn.js';
+import { createGuest } from './guest.js';
+import { buildShareUrl, sendLink } from './shareLink.js';
 
 /** 建筑朝向（度）：最长那条边的方向，折算到 -45~45 */
 export function footprintHeading(footprint) {
@@ -33,10 +35,10 @@ export function footprintHeading(footprint) {
 }
 
 /**
- * @param {{onSwitchStyle?:()=>void, resume?:ReturnType<Awaited<ReturnType<typeof startTour>>['snapshot']>}} [opts]
- *   onSwitchStyle：点了画风按钮；resume：换画风后接着原来的位置、时间和天气
+ * @param {{onSwitchStyle?:()=>void, resume?:ReturnType<Awaited<ReturnType<typeof startTour>>['snapshot']>, shared?:{avatar:object|null, place:object|null}|null}} [opts]
+ *   onSwitchStyle：点了画风按钮；resume：换画风后接着原来的位置、时间和天气；shared：从分享链接打开，朋友的角色站在里面
  */
-export async function startTour(view, root, { onSwitchStyle, resume } = {}) {
+export async function startTour(view, root, { onSwitchStyle, resume, shared } = {}) {
   const { camera, controls, renderer, scene, result, campus } = view;
   const world = view.world;
   const player = createPlayer(scene, await loadAvatar());
@@ -72,15 +74,17 @@ export async function startTour(view, root, { onSwitchStyle, resume } = {}) {
     ...result.stops.map((q) => ({ name: `🚌 ${q.name}`, x: q.x / view.config.voxelSize, z: q.z / view.config.voxelSize, top: q.y + 2.6 })),
     ...result.gates.map((q) => ({ name: `⛩ ${q.name}`, x: q.x / view.config.voxelSize, z: q.z / view.config.voxelSize, top: 4 }))
   ];
+  const guest = shared?.avatar ? createGuest(view, shared) : null;
+  if (guest) signs.push(guest.label);
   labels.setItems(named.concat(signs));
 
   const search = createCampusSearch(searchHost, { onPick: (b) => goTo(b) });
   search.setItems(named);
 
-  const start = startPoint(view);
+  const start = guest?.meeting ?? startPoint(view);
   if (resume) player.teleport(resume.x, resume.z, resume.yaw, resume.y);
   else player.teleport(start.x, start.z, start.yaw);
-  tpc.state.yaw = resume?.look ?? start.yaw + Math.PI; // 镜头在身后
+  tpc.state.yaw = resume?.look ?? start.yaw + Math.PI + (guest ? 0.45 : 0); // 镜头在身后；有朋友时偏一点，免得被自己挡住
   view.chunks.updateLod(player.position, Infinity); // 趁加载面板还在，先把出生点周围的近景做完
 
   // ---- 进楼 ----
@@ -238,8 +242,12 @@ export async function startTour(view, root, { onSwitchStyle, resume } = {}) {
   const btnStyle = btn(`🎨 ${STYLES[other]}画风`, `换成${STYLES[other]}画风（要重新生成几秒钟）`, () => onSwitchStyle?.(other));
   const btnAvatar = btn('🧑 形象', '捏脸、换发型和衣服', () => openAvatarEditor({ onChange: (a) => player.setAvatar(a) }));
   const btnShot = btn('📷 截图', '保存截图（P）', () => takeScreenshot(view, campus.name));
+  const btnShare = btn('🔗 分享', '生成链接，朋友打开就能看到你的角色站在这里', () => {
+    const url = buildShareUrl({ schoolId: view.school.id, avatar: player.avatar, place: toPlace(view, standing()) });
+    sendLink(url, `来${campus.name}看看我的角色`);
+  });
   // 手机上按钮收进右上角菜单
-  const tools = el('div', { class: 'tool-row' }, btnView, btnMode, btnMap, weather.button, btnDay, btnCycle, btnBloom, btnLabels, btnStyle, btnAvatar, btnShot);
+  const tools = el('div', { class: 'tool-row' }, btnView, btnMode, btnMap, weather.button, btnDay, btnCycle, btnBloom, btnLabels, btnStyle, btnAvatar, btnShot, btnShare);
   const btnMenu = el('button', { class: 'btn menu-btn', type: 'button', 'aria-label': '菜单', onclick: () => { const open = !tools.classList.contains('open'); closeSheets(); hideToast(); tools.classList.toggle('open', open); } }, '☰');
   const closeSheets = () => { tools.classList.remove('open'); weather.close(); };
   tools.addEventListener('click', () => tools.classList.remove('open'));
@@ -279,6 +287,7 @@ export async function startTour(view, root, { onSwitchStyle, resume } = {}) {
     controls.maxDistance = 1500;
     toast('左下角摇杆移动，拖动画面转视角，双指缩放', 6000);
   }
+  if (guest && !resume) toast(`这是朋友捏的角色。点${isTouch() ? ' ☰ 里的' : ''}「🧑 形象」捏一个自己的`, 6000);
 
   setMode(resume?.mode ?? 'walk');
   if (resume) {
@@ -291,6 +300,7 @@ export async function startTour(view, root, { onSwitchStyle, resume } = {}) {
   const off = view.onFrame((dt) => {
     interior.update(player.position);
     live.update(dt, controls.target);
+    guest?.update(dt);
     if ((tagTimer -= dt) <= 0) {
       tagTimer = 0.4;
       labels.setTag(mode === 'walk' && !interior.current ? live.birds?.nearest(player.position) ?? null : null);
@@ -309,20 +319,26 @@ export async function startTour(view, root, { onSwitchStyle, resume } = {}) {
     minimap.update(mode === 'walk' ? player.position : controls.target, mode === 'walk' ? player.yaw : Math.atan2(controls.target.x - camera.position.x, controls.target.z - camera.position.z));
   });
 
+  /** 自己站的位置；在室内时算在门口 */
+  function standing() {
+    const at = interior.current ? { ...interior.current.outside, y: 2 } : player.position;
+    return { x: at.x, y: at.y, z: at.z, yaw: player.yaw };
+  }
+
   return {
     player, goTo, setMode, setFirstPerson, minimap, interior, weather, live, useDoor, enterable,
     get mode() { return mode; },
     /** 换画风前记下位置、时间和天气 */
     snapshot() {
-      const at = interior.current ? { ...interior.current.outside, y: 2 } : player.position;
-      return { x: at.x, y: at.y + 0.5, z: at.z, yaw: player.yaw, look: tpc.state.yaw, mode, firstPerson: tpc.firstPerson && !interior.current, time: view.env.time, cycle: view.env.cycle, weather: weather.choice };
+      const at = standing();
+      return { ...at, y: at.y + 0.5, look: tpc.state.yaw, mode, firstPerson: tpc.firstPerson && !interior.current, time: view.env.time, cycle: view.env.cycle, weather: weather.choice };
     },
     dispose() {
       off();
       window.removeEventListener('keydown', onKey);
       renderer.domElement.removeEventListener('pointerdown', onCanvasDown);
       interior.dispose(); live.dispose(); weather.dispose(); touchControls.dispose(); btnMenu.remove();
-      player.dispose(); marker.dispose(); tpc.dispose(); labels.dispose(); minimap.dispose(); search.dispose();
+      guest?.dispose(); player.dispose(); marker.dispose(); tpc.dispose(); labels.dispose(); minimap.dispose(); search.dispose();
       hud.remove();
     }
   };

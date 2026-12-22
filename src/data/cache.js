@@ -38,7 +38,9 @@ export const idbKeys = (store) => tx(store, 'readonly', (s) => s.getAllKeys());
 export const getCachedCampus = (id) => idbGet('campus', id).catch(() => null);
 export const putCachedCampus = (campus) => idbSet('campus', campus.id, campus);
 
-// ---- 最近访问（最多 8 条） ----
+// ---- 最近访问 ----
+export const MAX_RECENT = 50;
+
 export async function getRecent() {
   return (await idbGet('meta', 'recent').catch(() => null)) || [];
 }
@@ -46,9 +48,11 @@ export async function getRecent() {
 export async function pushRecent(entry) {
   const list = (await getRecent()).filter((e) => e.id !== entry.id);
   list.unshift({ id: entry.id, name: entry.name, city: entry.city || '', country: entry.country || '', at: Date.now() });
-  await idbSet('meta', 'recent', list.slice(0, 8));
+  await putRecent(list);
   return list;
 }
+
+export const putRecent = (list) => idbSet('meta', 'recent', list.slice(0, MAX_RECENT));
 
 // ---- 原始 OSM 数据（gzip 压缩后存）：转换规则升级时在本地重算，不用重新下载 ----
 async function gzip(text) {

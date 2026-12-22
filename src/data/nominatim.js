@@ -207,6 +207,19 @@ export function rankCandidates(list, q = '') {
   return uniq.map((c, i) => ({ c, i, s: score(c) })).sort((a, b) => b.s - a.s || a.i - b.i).map((x) => x.c);
 }
 
+/**
+ * 只知道编号时找回一所学校（分享链接、换了设备的最近访问）：先查内置别名表，没有再问 Nominatim。
+ * @param {string} id 形如 r7469216
+ * @param {Parameters<typeof searchSchools>[1]} [opts]
+ * @returns {Promise<SchoolCandidate|null>}
+ */
+export async function lookupSchool(id, opts) {
+  const ref = parseOsmRef(id);
+  if (!ref) return null;
+  const known = (await loadAliases()).find(({ osm }) => osm.type === ref.type && osm.id === ref.id);
+  return known ? aliasToCandidate(known) : (await searchSchools(id, opts))[0] ?? null;
+}
+
 export function parseCandidates(list) {
   const out = list.map((r) => {
     const a = r.address || {};

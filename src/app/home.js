@@ -9,6 +9,9 @@ import { isTouch } from './device.js';
 /**
  * @param {{onOpen:(school:object)=>void}} handlers
  */
+/** 最近访问先显示这么多，其余的点一下再展开 */
+const RECENT_SHOWN = 8;
+
 export function setupHome({ onOpen }) {
   const status = $('search-status');
   const results = $('search-results');
@@ -50,7 +53,12 @@ export function setupHome({ onOpen }) {
   async function refreshRecent() {
     const recent = await getRecent();
     $('recent-section').classList.toggle('hidden', !recent.length);
-    $('recent-list').replaceChildren(...recent.map((s) => item(s)));
+    const rows = recent.map((s) => item(s));
+    $('recent-list').replaceChildren(...rows.slice(0, RECENT_SHOWN));
+    if (rows.length > RECENT_SHOWN) {
+      const more = el('li', {}, el('button', { type: 'button', class: 'btn', onclick: () => more.replaceWith(...rows.slice(RECENT_SHOWN)) }, `显示全部 ${rows.length} 所`));
+      $('recent-list').append(more);
+    }
   }
   refreshRecent();
 
@@ -59,6 +67,7 @@ export function setupHome({ onOpen }) {
 
   return {
     show() { $('home').classList.remove('hidden'); sky.start(); refreshRecent(); },
-    hide() { $('home').classList.add('hidden'); sky.stop(); }
+    hide() { $('home').classList.add('hidden'); sky.stop(); },
+    refreshRecent
   };
 }

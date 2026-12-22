@@ -1,5 +1,5 @@
 // 人物形象数据：可选项、预设、随机、保存。只有数据，不涉及 3D。
-import { idbGet, idbSet } from '../../data/cache.js';
+import { idbDelete, idbGet, idbSet } from '../../data/cache.js';
 
 const KEY = 'avatar';
 
@@ -8,7 +8,7 @@ export const HAIR_COLORS = ['#2a2325', '#3a2620', '#6b412a', '#a8703c', '#e0b566
 export const EYE_COLORS = ['#4a2f22', '#7a5230', '#4c7f5a', '#4f86b8', '#6d7780'];
 export const CLOTH_COLORS = ['#f4f4f0', '#2f3340', '#2f5fae', '#4fa3d9', '#3c9a78', '#f0bd3f', '#e8804a', '#d8463f', '#e79ab4', '#8a72c4', '#9a9fa8', '#b89b74'];
 
-/** 单选项：[值, 显示名] */
+/** 单选项：[值, 显示名]。分享链接存的是第几项，所以新选项只能加在末尾，不能改顺序（COLORS 用到的颜色表也一样） */
 export const CHOICES = {
   hair: [['short', '短发'], ['part', '中分'], ['crop', '寸头'], ['curly', '卷发'], ['bob', '齐肩短发'], ['long', '长发'], ['ponytail', '马尾'], ['bun', '丸子头']],
   mouth: [['smile', '微笑'], ['grin', '大笑'], ['smirk', '坏笑']],
@@ -63,7 +63,41 @@ export function randomAvatar(rng = Math.random) {
   return normalizeAvatar(a);
 }
 
-export async function loadAvatar() {
-  return normalizeAvatar(await idbGet('meta', KEY).catch(() => null) ?? PRESETS[0]);
+/**
+ * 分享链接里角色的写法：每个字段存「第几项」，占固定的位数，拼起来每 6 位写成一个字符，一共 10 个字符。
+ * 位数都留了余量，以后加选项不影响旧链接；新字段只能加在这个列表末尾。
+ */
+const CODE_FIELDS = [
+  ...[['hair', 4], ['mouth', 3], ['brows', 3], ['top', 4], ['bottom', 3], ['hat', 4], ['glasses', 3], ['bag', 2]]
+    .map(([key, bits]) => ({ key, bits, values: CHOICES[key].map(([v]) => v) })),
+  ...['skin', 'hairColor', 'eyeColor', 'topColor', 'bottomColor', 'shoeColor', 'hatColor', 'bagColor']
+    .map((key) => ({ key, bits: 4, values: COLORS[key] })),
+  ...['blush', 'lashes'].map((key) => ({ key, bits: 1, values: [false, true] }))
+];
+const CODE_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+
+/** 角色 → 10 个字符，可以直接放进网址 */
+export function encodeAvatar(avatar) {
+  const a = normalizeAvatar(avatar);
+  const bits = CODE_FIELDS.map((f) => Math.max(0, f.values.indexOf(a[f.key])).toString(2).padStart(f.bits, '0')).join('');
+  return bits.match(/.{6}/g).map((six) => CODE_CHARS[parseInt(six, 2)]).join('');
 }
+
+/** 10 个字符 → 角色；写法不对时返回 null，不认识的选项换成默认值 */
+export function decodeAvatar(code) {
+  if (!/^[\w-]{10}$/.test(code ?? '')) return null;
+  const bits = [...code].map((c) => CODE_CHARS.indexOf(c).toString(2).padStart(6, '0')).join('');
+  const out = {};
+  let at = 0;
+  for (const f of CODE_FIELDS) out[f.key] = f.values[parseInt(bits.slice(at, at += f.bits), 2)];
+  return normalizeAvatar(out);
+}
+
+/** 这台设备上保存的角色；从来没捏过时返回 null */
+export async function savedAvatar() {
+  const a = await idbGet('meta', KEY).catch(() => null);
+  return a ? normalizeAvatar(a) : null;
+}
+export const loadAvatar = async () => await savedAvatar() ?? normalizeAvatar(PRESETS[0]);
 export const saveAvatar = (a) => idbSet('meta', KEY, normalizeAvatar(a)).catch(() => {});
+export const clearAvatar = () => idbDelete('meta', KEY).catch(() => {});

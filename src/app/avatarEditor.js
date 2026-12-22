@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { el } from './ui.js';
 import { createCharacter, animateCharacter } from './character/model.js';
+import { account } from './account.js';
 import { CHOICES, COLORS, PRESETS, loadAvatar, normalizeAvatar, randomAvatar, saveAvatar } from './character/avatar.js';
 
 /** 分类：每行是 [字段, 标题]；view 决定预览和缩略图看脸还是全身 */
@@ -119,6 +120,7 @@ export async function openAvatarEditor({ onChange } = {}) {
     avatar = normalizeAvatar(next);
     preview.show(avatar);
     saveAvatar(avatar);
+    account.avatarChanged(avatar);
     onChange?.(avatar);
     sync();
   }

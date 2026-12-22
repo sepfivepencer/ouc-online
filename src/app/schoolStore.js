@@ -4,9 +4,12 @@ import { osmToCampus, CONVERTER_VERSION } from '../data/osmToCampus.js';
 import { loadBuiltinCampus } from '../data/builtinSchools.js';
 import { importSchool } from '../data/importSchool.js';
 import { validateCampus } from '../data/validateCampus.js';
+import { lookupSchool } from '../data/nominatim.js';
+import { orAbort } from '../data/progress.js';
+import { account } from './account.js';
 
 /**
- * @param {{id:string, name:string, city?:string, country?:string}} school 搜索候选、内置条目或最近访问
+ * @param {{id:string, name?:string, city?:string, country?:string}} school 搜索候选、内置条目、最近访问或分享链接（只有 id）
  * @param {{onProgress?:(text:string, fraction?:number)=>void, onWarning?:(m:string)=>void, forceRefresh?:boolean, signal?:AbortSignal}} [opts]
  *   onProgress 的 fraction 是 0~1；signal 取消时抛出 AbortError，不写缓存
  */
@@ -32,8 +35,7 @@ export async function openSchool(school, opts = {}) {
   }
   signal?.throwIfAborted();
   if (!campus) {
-    if (!('bbox' in school)) throw new Error('本地没有这所学校的数据，请重新搜索');
-    const result = await importSchool(school, { onProgress: say, signal });
+    const result = await importSchool(await withBounds(school, { say, signal }), { onProgress: say, signal });
     campus = result.campus;
     await putCachedRaw(campus.id, { raw: result.raw, school: result.schoolInfo, bounds: result.bounds }).catch((e) => console.warn('[cache] 原始数据写入失败', e));
     if (result.clamped) {
@@ -45,5 +47,16 @@ export async function openSchool(school, opts = {}) {
   signal?.throwIfAborted();
   await putCachedCampus(campus).catch((e) => console.warn('[cache] 写入失败', e));
   await pushRecent(campus).catch(() => {});
+  account.schoolVisited(campus);
   return campus;
+}
+
+/** 下载需要校园范围。最近访问和分享链接里只有编号，按编号查回来 */
+async function withBounds(school, { say, signal }) {
+  if ('bbox' in school) return school;
+  say('正在查找这所学校…', 0);
+  const search = lookupSchool(school.id, { onStatus: say });
+  const found = await (signal ? orAbort(search, signal) : search);
+  if (!found) throw new Error('找不到这所学校，请回首页重新搜索');
+  return { ...found, name: school.name ?? found.name };
 }

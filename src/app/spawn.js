@@ -19,6 +19,19 @@ export function findSpawn(world, x0, z0, maxR = 120) {
   return fallback || { x: x0, z: z0 };
 }
 
+/** 经纬度和朝向（度，从正北顺时针）→ 方块坐标和角色朝向（弧度，0 = 朝南） */
+export function toWorld({ campus, config }, { lat, lon, facing }) {
+  const [x, z] = createProjection(campus.origin).toLocal(lat, lon);
+  return { x: x / config.voxelSize, z: z / config.voxelSize, yaw: Math.PI - (facing * Math.PI) / 180 };
+}
+
+/** toWorld 的反向。存经纬度而不是方块坐标：校园数据更新后中心点可能会挪，经纬度不会 */
+export function toPlace({ campus, config }, { x, z, yaw }) {
+  const { lat, lon } = createProjection(campus.origin).toLatLon(x * config.voxelSize, z * config.voxelSize);
+  const facing = 180 - (yaw * 180) / Math.PI;
+  return { lat, lon, facing: ((facing % 360) + 360) % 360 };
+}
+
 /**
  * 打开学校时的位置和朝向：manifest 指定了 spawn 就用它；否则有地标站在第一个地标正前方，没有地标在校园中心附近的路上。
  * @param {{world:object, result:object, campus:object, config:object, spawn?:{lat:number, lon:number, facing:number}|null}} view
@@ -26,8 +39,8 @@ export function findSpawn(world, x0, z0, maxR = 120) {
  */
 export function startPoint({ world, result, campus, config, spawn }) {
   if (spawn) {
-    const [x, z] = createProjection(campus.origin).toLocal(spawn.lat, spawn.lon);
-    return { ...findSpawn(world, x / config.voxelSize, z / config.voxelSize), yaw: Math.PI - (spawn.facing * Math.PI) / 180 };
+    const { x, z, yaw } = toWorld({ campus, config }, spawn);
+    return { ...findSpawn(world, x, z), yaw };
   }
   const lm = result.landmarks[0], b = result.bounds;
   const at = lm ? findSpawn(world, lm.anchor.x, lm.box.z1 + 4) : findSpawn(world, (b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2);

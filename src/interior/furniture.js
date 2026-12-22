@@ -1,5 +1,6 @@
 // 室内家具模型（小方盒拼成，单位米，原点在底面中心）。正面朝 +z。
-import { boxGeometry } from '../engine/boxModel.js';
+import { boxGeometry, modelBoxes } from '../engine/boxModel.js';
+import models from '../../data/assets/models.json';
 import { idx } from '../engine/palette.js';
 
 const WOOD = idx('wood', 4), WOOD_D = idx('wood', 3), METAL = idx('metal', 3), WHITE = idx('stone', 3), DARK = idx('metal', 2), LEAF = idx('foliage', 3), LAMP = idx('lamp', 1);
@@ -33,7 +34,7 @@ export function furnitureModels() {
     reception: M([{ at: [0, 0, 0], size: [.8, 1.05, 3], c: WOOD_D }, { at: [0, 1.05, 0], size: [.95, .06, 3.1], c: WHITE }, { at: [.05, 1.12, .5], size: [.05, .36, .55], c: DARK }]),
     sofa: M([{ at: [0, .1, 0], size: [1.9, .35, .85], c: CLOTH[0] }, { at: [0, .45, -.34], size: [1.9, .45, .2], c: CLOTH[0] }, ...[-.9, .9].map((x) => ({ at: [x, .3, 0], size: [.18, .36, .85], c: CLOTH[0] }))]),
     stool: M([{ at: [0, .4, 0], size: [1.5, .08, .42], c: WOOD }, ...[-.6, .6].map((x) => ({ at: [x, 0, 0], size: [.08, .4, .36], c: METAL }))]),
-    plant: M([{ at: [0, 0, 0], size: [.42, .42, .42], c: WHITE }, { at: [0, .4, 0], size: [.08, .5, .08], c: idx('trunk', 1) }, { at: [0, .75, 0], size: [.72, .5, .72], c: LEAF }, { at: [.05, 1.2, 0], size: [.45, .35, .45], c: idx('foliage', 5) }]),
+    plant: M(modelBoxes(models.items.plant, { gain: 1.8 })), // Poly Haven，CC0
     exhibit: M([{ at: [0, 0, 0], size: [1, .95, 1], c: WHITE }, { at: [0, .95, 0], size: [.3, .1, .3], c: DARK }, { at: [0, 1.05, 0], size: [.34, .3, .34], c: idx('roof_metal', 2) }, { at: [0, 1.35, 0], size: [.2, .24, .2], c: idx('roof_metal', 3) }]),
     ceilingLamp: M([{ at: [0, 0, 0], size: [1.4, .07, .3], c: LAMP, tile: 'lamp', glow: 1 }, { at: [0, .07, 0], size: [1.5, .05, .4], c: METAL }], 45),
     exitSign: M([{ at: [0, 0, 0], size: [.7, .28, .05], c: [.02, .45, .15], glow: .45 }, { at: [0, .1, 0], size: [.42, .08, .07], c: WHITE, glow: .6 }])

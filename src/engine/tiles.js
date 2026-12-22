@@ -30,7 +30,7 @@ export const INDEX_TILES = {
   196: 'leaves_evergreen', 198: 'leaves_evergreen', 200: 'leaves_evergreen',
   201: 'leaves_ginkgo', 203: 'leaves_ginkgo',
   205: 'leaves_blossom', 207: 'leaves_blossom',
-  31: 'floor_tile', 164: 'planks', 165: 'planks', 143: 'glass_clear'
+  31: 'floor_tile', 89: 'sand', 164: 'planks', 165: 'planks', 143: 'glass_clear'
 };
 
 export const TILE_NAMES = [...new Set([...Object.values(TYPE_TILES).flat(), ...Object.values(INDEX_TILES)])];

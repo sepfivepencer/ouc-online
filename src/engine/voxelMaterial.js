@@ -126,10 +126,11 @@ float vxN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mi
   }
   float up = smoothstep(0.5, 0.9, vWorldNormal.y);
   bool sheltered = ${is('wood_top')} || ${is('planks')} || ${is('floor_tile')} || ${is('water')} || ${is('glass')} || ${is('glass_clear')};
+  bool sandy = ${is('sand')};
   bool hard = ${is('asphalt')} || ${is('paving')};
   if (!sheltered) {
     float sn = vxN(vWorldPos.xz * 0.22) * 0.55 + vxN(vWorldPos.xz * 1.3) * 0.25 + vxH3(floor(vWorldPos * 8.0)) * 0.2 * (1.0 - far);
-    float amount = uSnow * (hard ? 0.62 : 1.0) * (leaf || evergreen ? 0.9 : 1.0);
+    float amount = uSnow * (hard ? 0.62 : sandy ? 0.5 : 1.0) * (leaf || evergreen ? 0.9 : 1.0);
     float white = smoothstep(1.0 - amount * 1.05, 1.18 - amount * 1.05, sn) * up * step(0.01, uSnow);
     if (leaf || evergreen) white = max(white, uSnow * 0.35 * step(0.55, sn));
     diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.80, 0.85, 0.92) * (0.93 + 0.07 * lum), white);

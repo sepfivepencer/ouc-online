@@ -172,7 +172,9 @@ export function createEnvironment(scene, renderer, opts = {}) {
     hemi.color.copy(top).lerp(WHITE, 0.35).lerp(grey.set('#5a6c94'), night * 0.5);
     hemi.groundColor.set('#4d5a3e').lerp(grey.set('#c8ccd4'), now.snowCover * 0.7).lerp(grey.set('#151a24'), night);
     // 阴天直射光少、散射光多
-    hemi.intensity = 0.55 + day * (0.6 + (1 - sunVis) * 0.5);
+    // 日出前、日落后的暮光还有不少散射光，不会一下子全黑
+    const twilight = smoothstep(e, -0.17, 0.1);
+    hemi.intensity = 0.7 + Math.max(day, twilight * 0.8) * (0.5 + (1 - sunVis) * 0.5);
     if (state.indoor > 0) {
       hemi.color.lerp(grey.set('#fff0d8'), state.indoor * 0.7);
       hemi.groundColor.lerp(grey.set('#b7a68f'), state.indoor * 0.8);

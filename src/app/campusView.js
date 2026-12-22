@@ -77,6 +77,7 @@ export function createCampusView(container, opts = {}) {
     const focus = controls.target;
     heightMap.update(camera.position.x, camera.position.z);
     precipitation.update(camera, env);
+    props.setHidden('lotus', env.season !== 'summer');
     props.update(focus);
     tufts.update(focus.x, focus.z, { flowers: env.season === 'winter' ? 0 : env.season === 'autumn' ? 0.35 : 1, cover: env.params.snowCover });
     lampLights.update(dt, focus, env.night);

@@ -1,6 +1,7 @@
 // 校园边界以外：真实高程的方块地形、沙滩、海面、远处的树，还有海鸥和渔船。没有外围数据的学校是一片平地。
 import * as THREE from 'three';
-import { boxGeometry, paletteRgb } from './boxModel.js';
+import { boxGeometry, modelBoxes, paletteRgb } from './boxModel.js';
+import models from '../../data/assets/models.json';
 import { TILE_ID } from './tiles.js';
 import { idx } from './palette.js';
 import { hash3 } from './rng.js';
@@ -75,7 +76,7 @@ export function createOutskirts(parent, material, shared, { surroundings, bounds
   // ---- 沙滩：沿海岸线的一条带子，从草地斜着伸进海里 ----
   if (coast) {
     const dir = coast.sea === 'west' ? -1 : 1;
-    const profile = [[-74, 0.62, GRASS, 'grass_top'], [-coast.beach, 0.7, GRASS, 'grass_top'], [-coast.beach, 0.7, null, 'plaster'], [-4, 0.35, null, 'plaster'], [9, -0.85, null, 'plaster'], [70, -7, null, 'plaster']];
+    const profile = [[-74, 0.62, GRASS, 'grass_top'], [-coast.beach, 0.7, GRASS, 'grass_top'], [-coast.beach, 0.7, null, 'sand'], [-4, 0.35, null, 'sand'], [9, -0.85, null, 'sand'], [70, -7, null, 'sand']];
     const SAND = paletteRgb(idx('wall', 9)), WETSAND = SAND.map((v) => v * 0.62);
     const L = coast.line;
     // 折点处用相邻两段法线的平均，带子不会断开
@@ -215,6 +216,19 @@ export function createOutskirts(parent, material, shared, { surroundings, bounds
         bird.rotation.y = Math.atan2(-Math.sin(a) * Math.sign(sp), Math.cos(a) * 0.7 * Math.sign(sp));
         const flap = Math.sin(t * 7 + i) * 0.5 * Math.max(0, Math.sin(t * 0.6 + i * 2)) + 0.12; // 扇几下，滑翔一会
         l.rotation.z = flap; rw.rotation.z = -flap;
+      });
+    }
+    // 离岸 120 米左右一排浮标
+    const buoyGeo = boxGeometry(modelBoxes(models.items.buoy, { glow: (y) => (y > 2.8 ? 1.5 : 0) }));
+    disposables.push(buoyGeo);
+    for (let i = -3; i <= 3; i++) {
+      const buoy = new THREE.Mesh(buoyGeo, material);
+      const x = near[0] + dir * (120 + hash3(i, 7, 9) * 30), z = near[1] + i * 95;
+      if (seaDistance(coast, x, z) > -30) continue;
+      group.add(buoy);
+      movers.push((t) => {
+        buoy.position.set(x, SEA_Y - 0.6 + Math.sin(t * 1.1 + i) * 0.22, z);
+        buoy.rotation.set(Math.sin(t * 0.9 + i * 2) * 0.1, i, Math.cos(t * 0.8 + i) * 0.1);
       });
     }
     const boatGeo = boxGeometry([

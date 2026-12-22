@@ -16,6 +16,14 @@ export class PropField {
     this.meshes = {};
     this.buckets = {};
     this.last = new THREE.Vector3(1e9, 0, 1e9);
+    this.hidden = new Set();
+  }
+  /** 整类隐藏 / 显示（例如荷花只在夏天开） */
+  setHidden(type, hide) {
+    if (this.hidden.has(type) === hide) return;
+    if (hide) this.hidden.add(type); else this.hidden.delete(type);
+    const m = this.meshes[type];
+    if (m) m.visible = !hide && m.count > 0;
   }
   /** @param {Array<{type:string, x:number, y:number, z:number, rot?:number, scale?:number}>} items */
   setItems(items) {
@@ -57,7 +65,7 @@ export class PropField {
         }
       }
       mesh.count = n;
-      mesh.visible = n > 0;
+      mesh.visible = n > 0 && !this.hidden.has(type);
       mesh.instanceMatrix.needsUpdate = true;
     }
   }

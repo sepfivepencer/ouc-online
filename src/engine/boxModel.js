@@ -9,6 +9,18 @@ export function paletteRgb(index) {
   return [0, 1, 2].map((k) => lin(COLORS[index * 3 + k] / 255));
 }
 
+/**
+ * scripts/polyhaven.py 生成的模型 -> boxGeometry 的输入
+ * @param {{cell:number, colors:string[], boxes:number[][]}} m 每个盒子是 [x, y, z, 宽, 高, 深, 颜色下标]，单位是格
+ * @param {{glow?:(y:number)=>number, gain?:number}} [opts] glow 按高度（米）决定是否发光；gain 提亮（照片贴图里带阴影，直接用会偏暗）
+ */
+export function modelBoxes(m, { glow, gain = 1 } = {}) {
+  const rgb = m.colors.map((h) => [1, 3, 5].map((i) => Math.min(1, lin(parseInt(h.slice(i, i + 2), 16) / 255) * gain)));
+  return m.boxes.map(([x, y, z, w, h, d, c]) => ({
+    at: [(x + w / 2) * m.cell, y * m.cell, (z + d / 2) * m.cell], size: [w * m.cell, h * m.cell, d * m.cell], c: rgb[c], glow: glow?.(y * m.cell) ?? 0
+  }));
+}
+
 const FACES = [
   [[1, 0, 0], [[1, 0, 1], [1, 0, 0], [1, 1, 0], [1, 1, 1]]], [[-1, 0, 0], [[0, 0, 0], [0, 0, 1], [0, 1, 1], [0, 1, 0]]],
   [[0, 1, 0], [[0, 1, 1], [1, 1, 1], [1, 1, 0], [0, 1, 0]]], [[0, -1, 0], [[0, 0, 0], [1, 0, 0], [1, 0, 1], [0, 0, 1]]],

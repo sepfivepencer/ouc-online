@@ -47,6 +47,16 @@ export function placeScenery({ campus, world, result, voxelSize: s, surroundings
     }
   }
 
+  // 绿地上的野餐桌
+  for (const a of campus.areas) {
+    if (a.kind !== 'garden' && a.kind !== 'grass') continue;
+    const m = rasterMask([a.polygon, ...(a.holes || [])], s);
+    for (let i = 0; i < Math.min(5, m.count / 900); i++) {
+      const x = m.x0 + Math.floor(rng() * m.w) + 0.5, z = m.z0 + Math.floor(rng() * m.h) + 0.5;
+      if ([-1, 0, 1].every((d) => free(x + d, z) && free(x, z + d) && ground(x + d, z) === 'grass')) put('picnic', x, z, rng() * 6.28);
+    }
+  }
+
   // 楼边：灌木丛；宿舍、教学楼、食堂门口停自行车
   const buildings = [...result.buildings, ...result.landmarks.map((l) => ({ ...l, kind: guessKind(l.name) }))];
   for (const b of buildings) {
@@ -104,7 +114,7 @@ export function placeScenery({ campus, world, result, voxelSize: s, surroundings
       const x = p.x + (rng() - 0.6) * 22, z = p.z + (rng() - 0.5) * 8;
       const d = seaDistance(coast, x, z);
       if (d > 7) continue;
-      out.push({ type: 'rock', x: x / s, y: d > 0 ? 0.6 - d * 0 : -1.6, z: z / s, rot: rng() * 6.28, scale: 0.6 + rng() * 1.9 });
+      out.push({ type: 'rock', x: x / s, y: d > 0 ? 0.3 : -1.6, z: z / s, rot: rng() * 6.28, scale: 0.6 + rng() * 1.9 });
     }
   }
   return out;

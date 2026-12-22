@@ -64,7 +64,7 @@ export async function startTour(view, root) {
       const vs = view.config.voxelSize;
       const spot = findSpawn(world, mx / vs, mz / vs, 40);
       if (mode !== 'walk') setMode('walk');
-      player.teleport(spot.x, spot.z);
+      player.teleport(spot.x, spot.z, null, 2);
       toast('已传送', 1500);
     },
     // 大地图打开时角色不动
@@ -197,7 +197,7 @@ export async function startTour(view, root) {
     if (mode === 'walk') {
       // 走到建筑南面门口，面朝北
       const spot = findSpawn(world, item.x, item.box.z1 + 3, 40);
-      player.teleport(spot.x, spot.z, Math.atan2(item.x - spot.x, item.z - spot.z));
+      player.teleport(spot.x, spot.z, Math.atan2(item.x - spot.x, item.z - spot.z), 2); // 从地面找落脚点，不会落到雨棚上
       tpc.state.yaw = player.yaw + Math.PI;
     } else {
       controls.target.set(item.x, item.top / 2, item.z);

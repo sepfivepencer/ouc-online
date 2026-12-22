@@ -1,13 +1,15 @@
-// 程序生成的原创 16×16 像素材质图集。每块纹理是亮度图（灰度，平均约 0.85），
+// 32×32 像素材质图集：规则图案（砖缝、瓦片、玻璃）由程序画，草地、沙子、树皮等自然材质来自 Poly Haven（CC0，见 scripts/polyhaven.py）。每块纹理是亮度图（灰度，平均约 0.85），
 // 在着色器里乘以方块的调色板颜色，所以同一种纹理可以给不同颜色的墙、屋顶使用。
 import * as THREE from 'three';
 import { TILE_NAMES, ATLAS_COLS } from './tiles.js';
 import { mulberry32 } from './rng.js';
+import photo from '../../data/assets/textures.json';
 
-export const TILE = 16;
+export const TILE = 32;
+const P = 16; // 程序画的图案是 16×16，放大一倍使用
 export const TEX_MEAN = 0.85;
 
-/** 每种纹理：返回 16×16 的亮度（0-1.15） */
+/** 每种纹理：返回亮度（0-1.15），坐标按 16×16 画 */
 const PAINTERS = {
   grass_top: (r) => grid((x, y) => 0.82 + (r() - 0.5) * 0.18 + (r() < 0.08 ? 0.15 : 0) - (r() < 0.06 ? 0.12 : 0)),
   grass_side: (r) => grid((x, y) => 0.8 + (r() - 0.5) * 0.16 + (y > 12 && r() < 0.4 ? -0.1 : 0)),
@@ -76,9 +78,17 @@ const PAINTERS = {
 };
 
 function grid(fn) {
-  const out = new Float32Array(TILE * TILE);
-  for (let y = 0; y < TILE; y++) for (let x = 0; x < TILE; x++) out[y * TILE + x] = fn(x, y);
+  const small = new Float32Array(P * P);
+  for (let y = 0; y < P; y++) for (let x = 0; x < P; x++) small[y * P + x] = fn(x, y);
+  const out = new Float32Array(TILE * TILE), k = TILE / P;
+  for (let y = 0; y < TILE; y++) for (let x = 0; x < TILE; x++) out[y * TILE + x] = small[Math.floor(y / k) * P + Math.floor(x / k)];
   return out;
+}
+
+/** 照片材质：0-255 对应亮度 0-1.15 */
+function photoTile(name) {
+  const t = photo.items[name];
+  return t ? Float32Array.from(atob(t.data), (c) => (c.charCodeAt(0) / 255) * 1.15) : null;
 }
 
 /** 生成图集像素（RGBA），可在 Node 测试里调用 */
@@ -88,7 +98,7 @@ export function buildAtlasPixels(seed = 1337) {
   const px = new Uint8Array(W * H * 4);
   TILE_NAMES.forEach((name, i) => {
     const r = mulberry32(seed + i * 7919);
-    const lum = (PAINTERS[name] || (name.startsWith('leaves') ? PAINTERS.leaves : PAINTERS.plaster))(r);
+    const lum = photoTile(name) ?? (PAINTERS[name] || (name.startsWith('leaves') ? PAINTERS.leaves : PAINTERS.plaster))(r);
     const ox = (i % ATLAS_COLS) * TILE, oy = Math.floor(i / ATLAS_COLS) * TILE;
     for (let y = 0; y < TILE; y++) for (let x = 0; x < TILE; x++) {
       // 亮度 0-1.15 映射到 0-255（着色器里再乘 1.15 还原）

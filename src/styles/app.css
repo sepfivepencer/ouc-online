@@ -208,7 +208,7 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); 
 
 /* 进出建筑的提示 */
 .enter-prompt {
-  position: absolute; left: 50%; bottom: 96px; transform: translateX(-50%); font: inherit; font-size: 15px; font-weight: 600; cursor: pointer;
+  position: absolute; left: 50%; bottom: 150px; transform: translateX(-50%); font: inherit; font-size: 15px; font-weight: 600; cursor: pointer;
   color: var(--accent-ink); background: var(--accent); border: 2px solid #2b2620; border-radius: 4px; padding: 9px 16px; box-shadow: var(--shadow);
 }
 .enter-prompt.quiet { font-size: 13px; font-weight: 400; background: var(--panel); color: var(--ink); padding: 6px 10px; }

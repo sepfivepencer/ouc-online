@@ -1,10 +1,10 @@
-// 室外小物件的模型（小方盒拼成）。颜色用共享调色板编号。
-import { boxGeometry } from './boxModel.js';
+// 室外小物件的模型（小方盒拼成）。庭院灯、野餐桌、礁石由 Poly Haven 的 CC0 模型转成，其余手工搭，颜色用共享调色板编号。
+import { boxGeometry, modelBoxes } from './boxModel.js';
+import models from '../../data/assets/models.json';
 import { idx } from './palette.js';
 
 const METAL = idx('metal', 0), METAL_L = idx('metal', 11), WOOD = idx('wood', 3), LAMP = idx('lamp', 1), RUBBER = idx('metal', 6);
 const LEAF = [idx('foliage', 1), idx('foliage', 3), idx('foliage', 0)];
-const ROCK = idx('stone', 15);
 
 function bike(frame) {
   // 两个轮子用四段小方块拼成圈
@@ -20,6 +20,9 @@ function bike(frame) {
   ];
 }
 
+/** 庭院灯的灯罩高度范围 */
+const lampGlow = (y) => (y > 2.9 && y < 3.4 ? 1.6 : 0);
+
 /** 名称 -> 几何体 + 显示半径 + 是否投影 + 是否随风摆 */
 export function sceneryModels() {
   const M = (boxes, radius, opts) => ({ geometry: boxGeometry(boxes), radius, ...opts });
@@ -29,10 +32,8 @@ export function sceneryModels() {
       { at: [0, 5.6, .5], size: [.1, .1, 1.1], c: METAL }, { at: [0, 5.5, 1.05], size: [.3, .12, .62], c: METAL },
       { at: [0, 5.42, 1.05], size: [.24, .08, .54], c: LAMP, tile: 'lamp', glow: 1.6 }
     ], 260, { shadow: true }),
-    lampSmall: M([
-      { at: [0, 0, 0], size: [.26, .2, .26], c: METAL }, { at: [0, .2, 0], size: [.1, 2.7, .1], c: METAL },
-      { at: [0, 2.9, 0], size: [.32, .42, .32], c: LAMP, tile: 'lamp', glow: 1.6 }, { at: [0, 3.32, 0], size: [.44, .1, .44], c: METAL }
-    ], 200, { shadow: true }),
+    lampSmall: M(modelBoxes(models.items.lampSmall, { glow: lampGlow }), 200, { shadow: true }),
+    picnic: M(modelBoxes(models.items.picnic, { gain: 1.8 }), 120, { shadow: true }),
     bench: M([
       ...[-.17, 0, .17].map((z) => ({ at: [0, .42, z], size: [1.7, .06, .14], c: WOOD, tile: 'plaster' })),
       ...[.62, .82].map((y) => ({ at: [0, y, -.29], size: [1.7, .13, .05], c: WOOD })),
@@ -54,14 +55,12 @@ export function sceneryModels() {
     ], 110),
     lotusLeaf: M([{ at: [0, .1, 0], size: [.03, .3, .03], c: LEAF[2], tile: 'leaves' }, { at: [0, .38, 0], size: [.82, .04, .56], c: LEAF[1], tile: 'grass_top' }, { at: [0, .385, 0], size: [.56, .04, .82], c: LEAF[1], tile: 'grass_top' }], 150, { sway: true }),
     lotus: M([
-      { at: [0, .1, 0], size: [.03, .6, .03], c: LEAF[2], tile: 'leaves' }, { at: [0, .7, 0], size: [.3, .16, .3], c: idx('foliage', 13), tile: 'leaves_blossom' },
-      { at: [0, .82, 0], size: [.18, .16, .18], c: idx('foliage', 13), tile: 'leaves_blossom' }, { at: [.3, .34, .2], size: [.7, .04, .7], c: LEAF[1], tile: 'grass_top' }
+      { at: [0, .1, 0], size: [.03, .6, .03], c: LEAF[2], tile: 'leaves' }, { at: [0, .7, 0], size: [.3, .16, .3], c: [.80, .22, .38] },
+      { at: [0, .82, 0], size: [.18, .16, .18], c: [.88, .48, .58] }, { at: [.3, .34, .2], size: [.7, .04, .7], c: LEAF[1], tile: 'grass_top' }
     ], 150, { sway: true }),
     reed: M([[0, 0, 1.5], [.18, .12, 1.2], [-.16, .1, 1.35], [.06, -.2, 1.1]].flatMap(([x, z, h]) => [
       { at: [x, 0, z], size: [.05, h, .05], c: LEAF[1], tile: 'grass_top' }, { at: [x, h, z], size: [.09, .26, .09], c: idx('trunk', 11) }
     ]), 120, { sway: true }),
-    rock: M([
-      { at: [0, 0, 0], size: [1.7, .7, 1.3], c: ROCK, tile: 'stone' }, { at: [.35, .5, .1], size: [.95, .6, .8], c: idx('stone', 14), tile: 'stone' }, { at: [-.6, .2, .5], size: [.8, .55, .7], c: idx('paving', 10), tile: 'stone' }
-    ], 420, { shadow: true })
+    rock: M(modelBoxes(models.items.rock, { gain: 2.6 }), 420, { shadow: true })
   };
 }

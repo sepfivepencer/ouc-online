@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { stepBody, collides, standHeight } from '../engine/physics.js';
 import { createCharacter, animateCharacter } from './character/model.js';
+import { createSlide } from './slide.js';
 
 const JUMP = 8.6;
 /** 移动速度（米/秒）：室内空间小，冲刺慢一些 */
@@ -23,7 +24,8 @@ export function createPlayer(scene, avatar) {
   let time = 0;
   let world = null, indoors = false;
   let enabled = true;
-  let jumpBuffer = 0;
+  let jumpBuffer = 0, slideBuffer = 0;
+  const slide = createSlide();
 
   const onKey = (e) => {
     const k = e.code;
@@ -31,6 +33,7 @@ export function createPlayer(scene, avatar) {
     if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
     keys.add(k);
     if (k === 'Space' && !e.repeat) jumpBuffer = 0.2; // 按得很快也不会丢
+    if (k === 'KeyC' && !e.repeat && !e.metaKey && !e.ctrlKey) slideBuffer = 0.25; // 快落地时按也算
     if (['Space', 'ArrowUp', 'ArrowDown'].includes(k)) e.preventDefault();
   };
   const onBlur = () => keys.clear();
@@ -47,9 +50,11 @@ export function createPlayer(scene, avatar) {
     get speed() { return Math.hypot(body.vel.x, body.vel.z); },
     /** 冲刺程度 0~1（走路为 0），镜头用它拉宽视野 */
     get sprint() { return THREE.MathUtils.clamp((this.speed - SPEED.walk) / (SPEED.sprint - SPEED.walk), 0, 1); },
+    /** 身体压低的程度 0~1（滑铲时），镜头跟着降低 */
+    get low() { return ch.slide; },
     /** 在室内卡住时只往上抬几格，不会被送到楼顶 */
     setWorld(w, { indoor = false } = {}) { world = w; indoors = indoor; },
-    setEnabled(v) { enabled = v; if (!v) keys.clear(); },
+    setEnabled(v) { enabled = v; if (!v) { keys.clear(); slide.stop(); } },
     setAvatar(a) {
       object.remove(ch.root);
       ch.dispose();
@@ -59,6 +64,7 @@ export function createPlayer(scene, avatar) {
     /** 传送到 (x, z)；y 从 fromY（默认最高处）往下找能站的位置 */
     teleport(x, z, facing, fromY) {
       if (!world) return;
+      slide.stop();
       body.pos.x = x; body.pos.z = z;
       body.pos.y = standHeight(world, x, z, fromY);
       body.vel.x = body.vel.y = body.vel.z = 0;
@@ -79,10 +85,17 @@ export function createPlayer(scene, avatar) {
       }
       const running = keys.has('ShiftLeft') || keys.has('ShiftRight');
       const target = move.lengthSq() ? moveSpeed(running, indoors) : 0;
+      let want = null;
       if (move.lengthSq()) {
         move.normalize().applyAxisAngle(new THREE.Vector3(0, 1, 0), cameraYaw);
-        const want = Math.atan2(move.x, move.z);
-        let d = want - yaw;
+        want = Math.atan2(move.x, move.z);
+      }
+      slideBuffer -= dt;
+      if (enabled && slideBuffer > 0 && body.onGround && slide.start(this.speed, Math.atan2(body.vel.x, body.vel.z))) slideBuffer = 0;
+      const slideSpeed = slide.update(dt, want);
+      const face = slide.active ? slide.dir : want;
+      if (face != null) {
+        let d = face - yaw;
         d = Math.atan2(Math.sin(d), Math.cos(d));
         const step = d * Math.min(1, dt * 12);
         yaw += step;
@@ -91,17 +104,23 @@ export function createPlayer(scene, avatar) {
       // 平滑加减速
       const rate = !body.onGround ? 3 : target > SPEED.walk && this.speed < target ? 5 : 14; // 起跑有个加速过程，松手很快停下
       const k = 1 - Math.exp(-dt * rate);
-      body.vel.x += (move.x * target - body.vel.x) * k;
-      body.vel.z += (move.z * target - body.vel.z) * k;
+      if (slide.active) {
+        body.vel.x = Math.sin(slide.dir) * slideSpeed;
+        body.vel.z = Math.cos(slide.dir) * slideSpeed;
+      } else {
+        body.vel.x += (move.x * target - body.vel.x) * k;
+        body.vel.z += (move.z * target - body.vel.z) * k;
+      }
       jumpBuffer -= dt;
-      if (enabled && (keys.has('Space') || jumpBuffer > 0) && body.onGround) { body.vel.y = JUMP; body.onGround = false; jumpBuffer = 0; }
+      if (enabled && (keys.has('Space') || jumpBuffer > 0) && body.onGround) { body.vel.y = JUMP; body.onGround = false; jumpBuffer = 0; slide.stop(); } // 滑铲中起跳会带着当前速度
       // 大步长拆成小步，防止穿墙
       const steps = Math.ceil(dt / (1 / 120));
       for (let i = 0; i < steps; i++) stepBody(world, body, dt / steps);
+      if (slide.active && this.speed < slideSpeed * 0.4) slide.stop(); // 撞墙就停
       if (body.pos.y < -20 || collides(world, body.pos)) this.teleport(body.pos.x, body.pos.z, null, indoors ? body.pos.y + 3 : undefined);
       object.position.set(body.pos.x, body.pos.y, body.pos.z);
       object.rotation.y = yaw;
-      animateCharacter(ch, { speed: this.speed, onGround: body.onGround, time, turn }, dt);
+      animateCharacter(ch, { speed: this.speed, onGround: body.onGround, time, turn, sliding: slide.active }, dt);
     },
     dispose() {
       window.removeEventListener('keydown', onKey);

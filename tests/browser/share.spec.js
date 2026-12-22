@@ -6,6 +6,7 @@ test('打开分享链接，看到朋友的角色站在校园里', async ({ page,
     (url) => url.origin !== baseURL,
     (route) => route.abort(),
   );
+  await page.routeWebSocket(/\/rooms\//, () => {}); // 聊天室也不要连到真的服务器
   const errors = [];
   page.on('pageerror', (err) => errors.push(err.message));
 

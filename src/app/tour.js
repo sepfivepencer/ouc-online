@@ -22,6 +22,8 @@ import { STYLES } from './visualStyle.js';
 import { findSpawn, startPoint, toPlace } from './spawn.js';
 import { createGuest } from './guest.js';
 import { buildShareUrl, sendLink } from './shareLink.js';
+import { account } from './account.js';
+import { createChatPanel } from './chatPanel.js';
 
 /** 建筑朝向（度）：最长那条边的方向，折算到 -45~45 */
 export function footprintHeading(footprint) {
@@ -39,10 +41,10 @@ export function footprintHeading(footprint) {
 }
 
 /**
- * @param {{onSwitchStyle?:()=>void, resume?:ReturnType<Awaited<ReturnType<typeof startTour>>['snapshot']>, shared?:{avatar:object|null, place:object|null}|null}} [opts]
- *   onSwitchStyle：点了画风按钮；resume：换画风后接着原来的位置、时间和天气；shared：从分享链接打开，朋友的角色站在里面
+ * @param {{onSwitchStyle?:()=>void, onLogin?:()=>void, resume?:ReturnType<Awaited<ReturnType<typeof startTour>>['snapshot']>, shared?:{avatar:object|null, place:object|null}|null}} [opts]
+ *   onSwitchStyle：点了画风按钮；onLogin：没登录的人想在聊天室发言；resume：换画风后接着原来的位置、时间和天气；shared：从分享链接打开，朋友的角色站在里面
  */
-export async function startTour(view, root, { onSwitchStyle, resume, shared } = {}) {
+export async function startTour(view, root, { onSwitchStyle, onLogin, resume, shared } = {}) {
   const { camera, controls, renderer, scene, result, campus } = view;
   const world = view.world;
   const player = createPlayer(scene, await loadAvatar());
@@ -360,19 +362,30 @@ export async function startTour(view, root, { onSwitchStyle, resume, shared } = 
       onclick: () => {
         const open = !tools.classList.contains('open');
         closeSheets();
+        chat?.close();
         hideToast();
         tools.classList.toggle('open', open);
       },
     },
     '☰',
   );
+  const chat = createChatPanel(hud, {
+    account,
+    campus,
+    onLogin,
+    onOpen: () => {
+      if (isTouch()) closeSheets();
+    },
+  });
   const closeSheets = () => {
     tools.classList.remove('open');
     weather.close();
   };
   tools.addEventListener('click', () => tools.classList.remove('open'));
   const onCanvasDown = () => {
-    if (isTouch()) closeSheets();
+    if (!isTouch()) return;
+    closeSheets();
+    chat?.close();
   };
   renderer.domElement.addEventListener('pointerdown', onCanvasDown);
   searchHost.append(btnMenu);
@@ -387,7 +400,7 @@ export async function startTour(view, root, { onSwitchStyle, resume, shared } = 
     el(
       'div',
       { class: 'help' },
-      'WASD 移动 · 按住 Shift 加速跑 · 奔跑时 C 滑铲 · 空格 跳 · E 进出建筑 · 拖动鼠标 转视角 · 滚轮 远近 · V 第一人称 · B 鸟瞰 · M 地图 · F3 开发者模式',
+      'WASD 移动 · 按住 Shift 加速跑 · 奔跑时 C 滑铲 · 空格 跳 · E 进出建筑 · 拖动鼠标 转视角 · 滚轮 远近 · V 第一人称 · B 鸟瞰 · M 地图 · 回车 聊天 · F3 开发者模式',
     ),
   );
 
@@ -400,6 +413,12 @@ export async function startTour(view, root, { onSwitchStyle, resume, shared } = 
     if (minimap.open) return;
     if (e.code === 'KeyE') {
       if (!e.repeat) useDoor();
+    } else if (e.code === 'Enter') {
+      // 焦点在按钮上时，回车是按那个按钮
+      if (chat && e.target === document.body) {
+        e.preventDefault();
+        chat.open();
+      }
     } else if (e.code === 'KeyV') btnView.click();
     else if (e.code === 'KeyB') btnMode.click();
     else if (e.code === 'KeyN') btnDay.click();
@@ -430,6 +449,13 @@ export async function startTour(view, root, { onSwitchStyle, resume, shared } = 
     if (resume.cycle) btnCycle.click();
     if (resume.firstPerson) setFirstPerson(true);
   }
+  // 在校园里登录后，换成云端的角色
+  let signedIn = account.state.status === 'in';
+  const unwatchAccount = account.onChange(async ({ status }) => {
+    const now = status === 'in';
+    if (now && !signedIn) player.setAvatar(await loadAvatar());
+    signedIn = now;
+  });
   const off = view.onFrame((dt) => {
     interior.update(player.position);
     live.update(dt, controls.target);
@@ -496,6 +522,8 @@ export async function startTour(view, root, { onSwitchStyle, resume, shared } = 
     },
     dispose() {
       off();
+      unwatchAccount();
+      chat?.dispose();
       window.removeEventListener('keydown', onKey);
       renderer.domElement.removeEventListener('pointerdown', onCanvasDown);
       interior.dispose();

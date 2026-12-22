@@ -122,11 +122,20 @@ export async function currentUser(request, db) {
   const hash = await sha256(token);
   const row = await db
     .prepare(
-      'SELECT u.id, u.name, u.avatar, s.expires_at FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires_at > ?',
+      'SELECT u.id, u.name, u.nickname, u.avatar, u.muted_until, s.expires_at FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires_at > ?',
     )
     .bind(hash, now())
     .first();
-  return row && { id: row.id, name: row.name, avatar: row.avatar, session: { token, hash, expiresAt: row.expires_at } };
+  return (
+    row && {
+      id: row.id,
+      name: row.name,
+      nickname: row.nickname,
+      avatar: row.avatar,
+      mutedUntil: row.muted_until,
+      session: { token, hash, expiresAt: row.expires_at },
+    }
+  );
 }
 
 /**

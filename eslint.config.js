@@ -8,6 +8,11 @@ export default [
   { rules: { 'no-unused-vars': ['error', { ignoreRestSiblings: true }] } },
   { files: ['src/**/*.js'], languageOptions: { globals: globals.browser } },
   { files: ['worker/**/*.js', 'api/**/*.js'], languageOptions: { globals: globals.serviceworker } },
+  // Cloudflare 才有的两个：聊天室用
+  {
+    files: ['api/room.js'],
+    languageOptions: { globals: { WebSocketPair: 'readonly', WebSocketRequestResponsePair: 'readonly' } },
+  },
   {
     files: ['tests/**/*.js', 'scripts/**/*.mjs', '*.config.js'],
     languageOptions: { globals: { ...globals.node, ...globals.browser } },

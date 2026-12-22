@@ -2,6 +2,7 @@
 import { currentUser, finishGithub, forgetCookie, logout, renewSession, startGithub } from './auth.js';
 import { sendCode, verifyCode } from './email.js';
 import { HttpError, json, noContent, readJson } from './http.js';
+import { joinRoom } from './room.js';
 
 /** 每个人最多记多少所学校，超过就丢掉最早的。和前端的 MAX_RECENT 一致 */
 export const MAX_SCHOOLS = 50;
@@ -15,13 +16,14 @@ const ROUTES = {
   'POST /auth/logout': (request, env) => logout(request, env.DB),
   'GET /me': getMe,
   'PUT /me/avatar': putAvatar,
+  'PUT /me/nickname': putNickname,
   'POST /me/schools': postSchools,
   'DELETE /me': deleteMe,
 };
 
 /**
  * @param {Request} request
- * @param {{DB:D1Database, SITE:string, API:string, GITHUB_CLIENT_ID?:string, GITHUB_CLIENT_SECRET?:string, EMAIL_KEY?:string, RESEND_API_KEY?:string, MAIL_FROM?:string, WRITE_LIMITER?:RateLimit}} env
+ * @param {{DB:D1Database, SITE:string, API:string, GITHUB_CLIENT_ID?:string, GITHUB_CLIENT_SECRET?:string, EMAIL_KEY?:string, RESEND_API_KEY?:string, MAIL_FROM?:string, WRITE_LIMITER?:RateLimit, ROOMS?:DurableObjectNamespace, ADMIN_GITHUB_IDS?:string}} env
  * @param {typeof fetch} [fetchImpl]
  */
 export async function handle(request, env, fetchImpl = fetch) {
@@ -30,6 +32,7 @@ export async function handle(request, env, fetchImpl = fetch) {
     console.error(request.method, new URL(request.url).pathname, err);
     return json({ error: '服务器出错了，请稍后再试' }, 500);
   });
+  if (res.status === 101) return res; // 聊天室的连接，响应头不能再改
   res.headers.set('Cache-Control', 'no-store');
   res.headers.set('Vary', 'Origin');
   // 只有自己的网站能带着登录状态来读结果
@@ -52,14 +55,16 @@ async function route(request, env, fetchImpl) {
   // 会改数据的请求必须来自自己的网站（Cookie 的 SameSite 之外再加一道）
   if (request.method !== 'GET' && request.headers.get('Origin') !== env.SITE)
     throw new HttpError(403, '这个接口只给 gtaschool.tech 使用');
+  const room = request.method === 'GET' && /^\/rooms\/([nwr]\d{1,15})$/.exec(pathname);
+  if (room) return joinRoom(request, env, room[1]);
   const run = ROUTES[`${request.method} ${pathname}`];
   if (!run) throw new HttpError(404, '没有这个接口');
   return run(request, env, fetchImpl);
 }
 
-/** 部署后自查：数据库建好没有，两种登录的密钥填了没有 */
+/** 部署后自查：数据库建好没有，两种登录的密钥填了没有，聊天室开通没有 */
 async function health(env) {
-  const db = await env.DB.prepare('SELECT 1 FROM users, email_codes LIMIT 1')
+  const db = await env.DB.prepare('SELECT 1 FROM users, email_codes, chat_reports LIMIT 1')
     .first()
     .then(
       () => true,
@@ -67,7 +72,8 @@ async function health(env) {
     );
   const github = Boolean(env.GITHUB_CLIENT_ID && env.GITHUB_CLIENT_SECRET);
   const email = Boolean(env.EMAIL_KEY && env.RESEND_API_KEY && env.MAIL_FROM);
-  return json({ ok: db && github && email, db, github, email });
+  const chat = Boolean(env.ROOMS);
+  return json({ ok: db && github && email && chat, db, github, email, chat });
 }
 
 /** 没登录不算错误，返回 { user: null }，免得浏览器控制台里一片红 */
@@ -79,7 +85,7 @@ async function getMe(request, env) {
   )
     .bind(user.id)
     .all();
-  const res = json({ user: { name: user.name }, avatar: user.avatar, schools: results });
+  const res = json({ user: { name: user.name, nickname: user.nickname }, avatar: user.avatar, schools: results });
   await renewSession(res, env.DB, user.session);
   return res;
 }
@@ -100,6 +106,25 @@ async function putAvatar(request, env) {
   if (typeof avatar !== 'string' || !/^[\w-]{10,40}$/.test(avatar)) throw new HttpError(400, '角色格式不对');
   await env.DB.prepare('UPDATE users SET avatar = ? WHERE id = ?').bind(avatar, user.id).run();
   return noContent();
+}
+
+/** 昵称最多多少个字 */
+const MAX_NICKNAME = 16;
+
+/** 起昵称或改昵称。不能和别人重名 */
+async function putNickname(request, env) {
+  const user = await writer(request, env);
+  const { nickname } = (await readJson(request)) ?? {};
+  // NFKC：全角字母等写法统一成一种；\p{C} 是看不见的字符，留着就能做出看起来一样的名字
+  const name =
+    typeof nickname === 'string' ? nickname.normalize('NFKC').replace(/\p{C}/gu, '').replace(/\s+/g, ' ').trim() : '';
+  if (!name || [...name].length > MAX_NICKNAME) throw new HttpError(400, `昵称要有 1 到 ${MAX_NICKNAME} 个字`);
+  const taken = await env.DB.prepare('SELECT 1 FROM users WHERE nickname = ? COLLATE NOCASE AND id <> ?')
+    .bind(name, user.id)
+    .first();
+  if (taken) throw new HttpError(409, '这个昵称有人用了，换一个吧');
+  await env.DB.prepare('UPDATE users SET nickname = ? WHERE id = ?').bind(name, user.id).run();
+  return json({ nickname: name });
 }
 
 async function postSchools(request, env) {
@@ -128,7 +153,7 @@ function readSchool(s) {
   return { id, name, city: text(s.city), country: text(s.country), at: Math.min(Math.round(s.at), Date.now()) }; // 设备时钟快了也不会永远排第一
 }
 
-/** 删除账号：其他三张表里的数据跟着一起删（ON DELETE CASCADE） */
+/** 删除账号：其他表里的数据跟着一起删（ON DELETE CASCADE），包括聊天室里说过的话 */
 async function deleteMe(request, env) {
   const user = await writer(request, env);
   await env.DB.prepare('DELETE FROM users WHERE id = ?').bind(user.id).run();

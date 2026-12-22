@@ -1,0 +1,88 @@
+import { expect, test } from '@playwright/test';
+
+const said = (id, name, text) => ({ id, user: `u-${name}`, name, text, at: Date.now() });
+
+/** 断开外部网络，用假的账号服务和聊天室 */
+test('在校园里看聊天室，登录、起昵称后发言', async ({ page, baseURL }) => {
+  let user = null;
+  await page.route(
+    (url) => url.origin !== baseURL,
+    (route) => {
+      const { pathname } = new URL(route.request().url());
+      const json = (body) =>
+        route.fulfill({
+          json: body,
+          headers: {
+            'Access-Control-Allow-Origin': baseURL,
+            'Access-Control-Allow-Credentials': 'true',
+            'Access-Control-Allow-Methods': 'PUT, POST',
+            'Access-Control-Allow-Headers': 'Content-Type',
+          },
+        });
+      if (pathname === '/auth/email/verify') user = { name: '同学 1234', nickname: null };
+      if (pathname === '/me/nickname' && route.request().method() === 'PUT') {
+        user.nickname = route.request().postDataJSON().nickname;
+        return json({ nickname: user.nickname });
+      }
+      if (pathname === '/me') return json({ user, avatar: null, schools: [] });
+      if (/^\/(auth|me)\//.test(pathname)) return json({ ok: true });
+      return route.abort();
+    },
+  );
+  const rooms = [];
+  const messages = [said(1, '小蓝', '<b>图书馆</b>有位置吗')];
+  await page.routeWebSocket(/\/rooms\//, (ws) => {
+    rooms.push(new URL(ws.url()).pathname);
+    const me = user?.nickname ? { id: 'me', name: user.nickname, admin: false } : null;
+    ws.onMessage((data) => {
+      if (data === 'ping') return ws.send('pong');
+      const { type, text } = JSON.parse(data);
+      if (type !== 'say') return;
+      const message = { ...said(messages.length + 1, me.name, text), user: 'me' };
+      messages.push(message);
+      ws.send(JSON.stringify({ type: 'said', message }));
+    });
+    ws.send(JSON.stringify({ type: 'hello', me, online: [{ id: 'x', name: '小蓝' }], guests: 1, messages }));
+  });
+  const errors = [];
+  page.on('pageerror', (err) => errors.push(err.message));
+
+  await page.goto('/?s=ouc-west');
+  test.skip(await page.locator('#account-section').evaluate((n) => n.classList.contains('hidden')), '没有配置账号服务');
+  await expect(page.locator('.tour-hud')).toBeVisible({ timeout: 120_000 });
+  await expect(page.locator('#busy')).toBeHidden({ timeout: 30_000 });
+
+  // 这里只测聊天，停下 3D 画面：没有显卡时 CPU 全用来画它，点一下要等好几秒
+  await page.evaluate(() => {
+    window.requestAnimationFrame = () => 0;
+  });
+
+  // 没登录也能看；消息里的标签当文字显示
+  await page.locator('.chat-btn').click();
+  const chat = page.getByRole('region', { name: '聊天室' });
+  await expect(chat).toContainText('在线 2 人');
+  await expect(chat.locator('.chat-text')).toHaveText('<b>图书馆</b>有位置吗');
+  expect(rooms).toEqual(['/rooms/r15505849']);
+
+  await chat.getByRole('button', { name: '登录后发言' }).click();
+  const popup = page.getByRole('dialog', { name: '登录' });
+  await popup.getByRole('button', { name: '用邮箱登录' }).click();
+  await popup.getByLabel('邮箱').fill('a@example.com');
+  await page.keyboard.press('Enter');
+  await popup.getByLabel('验证码').fill('123456');
+  await page.keyboard.press('Enter');
+  await expect(popup).toBeHidden();
+
+  await chat.getByLabel('昵称').fill('小海');
+  await page.keyboard.press('Enter');
+  await chat.getByLabel('说点什么').fill('有，三楼');
+  await page.keyboard.press('Enter');
+  await expect(chat.locator('.mine .chat-text')).toHaveText('有，三楼');
+  await expect(chat.getByLabel('说点什么')).toHaveValue('');
+
+  // 收起后能接着走路，不会还在打字
+  await page.keyboard.press('Escape');
+  await expect(chat).toBeHidden();
+  expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true);
+  expect(errors, '页面报错').toEqual([]);
+});

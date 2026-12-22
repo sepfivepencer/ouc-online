@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { entryScript, isOutdated, reloadInto, takePendingSchool } from '../src/app/siteVersion.js';
+import { entryScript, isOutdated, reloadInto, rememberSchool, takePendingSchool } from '../src/app/siteVersion.js';
 
 const page = (hash) =>
   `<head><link rel="stylesheet" href="/assets/index-Css1.css"><script type="module" crossorigin src="/assets/index-${hash}.js"></script></head>`;
@@ -72,7 +72,18 @@ describe('reopening after the reload', () => {
     });
     expect(reloadInto({ id: 'ouc-west', name: '海大' })).toBe(true);
     expect(location.reload).toHaveBeenCalledOnce();
-    expect(takePendingSchool()).toEqual({ id: 'ouc-west', name: '海大' });
+    expect(takePendingSchool()).toEqual({ school: { id: 'ouc-west', name: '海大' }, updated: true });
+    expect(takePendingSchool()).toBeNull();
+  });
+  it('also comes back to the school after leaving to log in', () => {
+    const store = new Map();
+    vi.stubGlobal('sessionStorage', {
+      getItem: (k) => store.get(k) ?? null,
+      setItem: (k, v) => store.set(k, v),
+      removeItem: (k) => store.delete(k),
+    });
+    rememberSchool({ id: 'ouc-west' });
+    expect(takePendingSchool()).toEqual({ school: { id: 'ouc-west' }, updated: false });
     expect(takePendingSchool()).toBeNull();
   });
   it('stays on the page when storage is blocked', () => {

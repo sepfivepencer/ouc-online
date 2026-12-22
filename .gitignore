@@ -7,6 +7,5 @@ __pycache__/
 *.pyc
 data/schools/*/overpass.query
 .wrangler/
-worker/.wrangler/
 test-results/
 playwright-report/

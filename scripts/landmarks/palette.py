@@ -1,4 +1,4 @@
-"""Shared ouc-online voxel palette: each range of color indices = one block type."""
+"""Shared gtaschool.tech voxel palette: each range of color indices = one block type."""
 import colorsys
 
 # (start, end, key, zh, base_rgb, three.js material props)

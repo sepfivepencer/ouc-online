@@ -1,8 +1,8 @@
-# ouc.online · 3D 校园游览
+# gtaschool.tech · 3D 校园游览
 
 输入或选择一所学校，程序自动从 OpenStreetMap 导入校园数据，生成一座卡通风格的 3D 校园。画风有两种：细腻（平滑模型，默认）和方块（像素体素），随时可以切换。你用第三人称或第一人称控制一个自己捏的卡通人物在校园里漫步，也可以切到鸟瞰看全景。建筑的位置是准确的，楼层高度和外观细节是近似的；部分学校的特色建筑用手工制作的地标模型替换。
 
-![演示 GIF（占位）](docs/images/demo.gif)
+![在清华大草坪奔跑、滑铲，切到鸟瞰，再到海大西海岸图书馆前](docs/images/demo.gif)
 
 > 建筑、地标和人物都是原创的；部分自然材质和小物件由 Poly Haven 的 CC0 素材转成方块风格。
 
@@ -64,6 +64,7 @@
 ```bash
 npm install
 npm run dev       # http://localhost:5173
+npm run lint      # 代码检查（ESLint）
 npm test          # 单元测试（vitest）
 npm run build     # 打包静态站点到 dist/
 
@@ -162,26 +163,19 @@ node scripts/fetch-school.mjs <id> "<学校名称>"        # 例如：node scrip
 
 ## 部署
 
-站点本身是纯静态的。可以另外部署一个可选的共享缓存 Worker（Cloudflare 免费额度），让大家打开同一所学校时不必每次都排队等 Overpass，见 [worker/README.md](worker/README.md)；不部署时网站照常直连 Overpass。
+**网站部署在 GitHub Pages**，地址是 https://gtaschool.tech ：合并到 `main` 就会自动发布，不用手动运行命令。
+
+站点本身是纯静态的。可以另外部署一个可选的共享缓存 Worker（Cloudflare 免费额度，和网站分开部署），让大家打开同一所学校时不必每次都排队等 Overpass，见 [worker/README.md](worker/README.md)；不部署时网站照常直连 Overpass。
 
 浏览器会把下载过的学校连同原始 OSM 数据一起存在本地（IndexedDB）。以后改了转换规则（`CONVERTER_VERSION` 加 1），再打开这些学校会在本地自动重算，不用重新下载。
 
-### GitHub Pages
+### GitHub Pages 的设置
 
-在线地址：https://gtaschool.tech
-
-`.github/workflows/pages.yml` 在每次推送到 `main` 时自动测试、构建、用浏览器打开一遍，都通过才发布；开 PR 时只检查不发布（自定义域名在根路径，构建时 `BASE_PATH=/`；`public/CNAME` 写着域名）。第一次使用需要在仓库 Settings → Pages 里把 Source 设为 **GitHub Actions**，并在 Custom domain 填 `gtaschool.tech`、勾选 Enforce HTTPS。DNS 里给 `gtaschool.tech` 配置指向 GitHub Pages 的记录（根域名用 A/ALIAS 记录，见 GitHub 文档）。
-
-### Cloudflare Pages
-
-- **Git 集成**：在 Cloudflare Pages 里连接这个仓库，构建命令 `npm run build`，输出目录 `dist`。
-- **命令行**：`npm run deploy`（需要先 `npx wrangler login`）。
-
-`public/_headers` 设置了静态资源的长缓存。
+`.github/workflows/pages.yml` 在每次推送到 `main` 时自动检查代码、测试、构建、用浏览器打开一遍，都通过才发布；开 PR 时只检查不发布（自定义域名在根路径，构建时 `BASE_PATH=/`；`public/CNAME` 写着域名）。第一次使用需要在仓库 Settings → Pages 里把 Source 设为 **GitHub Actions**，并在 Custom domain 填 `gtaschool.tech`、勾选 Enforce HTTPS。DNS 里给 `gtaschool.tech` 配置指向 GitHub Pages 的记录（根域名用 A/ALIAS 记录，见 GitHub 文档）。
 
 ## 技术栈
 
-Three.js · Vite · Web Worker · IndexedDB · ajv（JSON Schema）· vitest · MagicaVoxel `.vox` · Python（numpy、Pillow，生成地标）
+Three.js · Vite · Web Worker · IndexedDB · ajv（JSON Schema）· vitest · Playwright · ESLint · MagicaVoxel `.vox` · Python（numpy、Pillow，生成地标）
 
 ## 数据来源和许可
 

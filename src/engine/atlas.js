@@ -11,7 +11,7 @@ export const TEX_MEAN = 0.85;
 
 /** 每种纹理：返回亮度（0-1.15），坐标按 16×16 画 */
 const PAINTERS = {
-  grass_top: (r) => grid((x, y) => 0.82 + (r() - 0.5) * 0.18 + (r() < 0.08 ? 0.15 : 0) - (r() < 0.06 ? 0.12 : 0)),
+  grass_top: (r) => grid(() => 0.82 + (r() - 0.5) * 0.18 + (r() < 0.08 ? 0.15 : 0) - (r() < 0.06 ? 0.12 : 0)),
   grass_side: (r) => grid((x, y) => 0.8 + (r() - 0.5) * 0.16 + (y > 12 && r() < 0.4 ? -0.1 : 0)),
   soil: (r) => grid(() => 0.78 + (r() - 0.5) * 0.25),
   paving: (r) => {
@@ -30,7 +30,7 @@ const PAINTERS = {
   brick_top: (r) => grid(() => 0.86 + (r() - 0.5) * 0.1),
   stone: (r) => grid((x, y) => (y % 8 === 7 || (x + (y >> 3) * 8) % 16 === 15 ? 0.74 : 0.92 + (r() - 0.5) * 0.06)),
   plaster: (r) => grid(() => 0.88 + (r() - 0.5) * 0.07),
-  plaster_top: (r) => grid((x, y) => 0.84 + (r() - 0.5) * 0.08),
+  plaster_top: (r) => grid(() => 0.84 + (r() - 0.5) * 0.08),
   roof_tile: (r) => grid((x, y) => {
     const yy = y % 4, xx = (x + ((y >> 2) & 1) * 2) % 4;
     const curve = yy === 3 ? 0.62 : yy === 0 ? 1.02 : 0.9;
@@ -69,7 +69,7 @@ const PAINTERS = {
   glass_clear: () => grid((x, y) => (x === 0 || y === 0 || x === 15 || y === 15 ? 0.6 : 1)),
   bark: (r) => {
     const c = Array.from({ length: 16 }, () => (r() - 0.5) * 0.2);
-    return grid((x, y) => 0.82 + c[x] + (r() - 0.5) * 0.06);
+    return grid((x) => 0.82 + c[x] + (r() - 0.5) * 0.06);
   },
   bark_top: () => grid((x, y) => { const d = Math.hypot(x - 7.5, y - 7.5); return d > 7 ? 0.7 : 0.9 + Math.sin(d * 2) * 0.06; }),
   water: () => grid((x, y) => 0.86 + Math.sin(x * 0.8 + Math.sin(y * 0.6) * 2) * 0.07),

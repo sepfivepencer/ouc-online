@@ -7,7 +7,7 @@ export function takeScreenshot(view, campusName) {
   const g = c.getContext('2d');
   g.drawImage(src, 0, 0);
   const s = Math.max(1, src.width / 1400);
-  const text = `${campusName} · ouc.online · 地图数据 © OpenStreetMap contributors`;
+  const text = `${campusName} · gtaschool.tech · 地图数据 © OpenStreetMap contributors`;
   g.font = `${Math.round(13 * s)}px -apple-system, "PingFang SC", sans-serif`;
   const w = g.measureText(text).width + 16 * s;
   g.fillStyle = 'rgba(0,0,0,.45)';

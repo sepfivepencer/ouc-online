@@ -1,5 +1,5 @@
 // 浏览器本地缓存（IndexedDB）：校园数据、最近访问、人物形象。
-const DB_NAME = 'ouc-online';
+const DB_NAME = 'ouc-online'; // 旧名字，不要改：改了用户存在本地的学校和人物形象就读不到了
 const DB_VERSION = 2;
 export const STORES = ['campus', 'meta', 'skins', 'raw']; // skins 是旧版方块皮肤，已不再使用，保留用户以前存的数据
 

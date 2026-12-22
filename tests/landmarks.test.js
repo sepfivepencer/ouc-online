@@ -78,7 +78,7 @@ describe('placement', () => {
     expect(lm.box).toMatchObject({ x0: -36, x1: 36, z0: -98, z1: 98 });
     expect(lm.footprint.mask.reduce((a, b) => a + b, 0)).toBeGreaterThan(72 * 150);
     // 礼堂在北（-z），草坪在南（+z）；最高点在礼堂
-    const { x, y, z } = lm.blocks;
+    const { y, z } = lm.blocks;
     let topZ = 0, top = -1;
     for (let k = 0; k < y.length; k++) if (y[k] > top) { top = y[k]; topZ = z[k]; }
     expect(top).toBe(merged.H - 1);

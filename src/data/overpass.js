@@ -177,8 +177,8 @@ async function requestOnce(url, query, { fetchImpl, signal, timeoutMs, onBytes }
     return json;
   } catch (e) {
     if (signal?.aborted) throw signal.reason ?? abortError();
-    if (timedOut) throw new Error(`${Math.round(timeoutMs / 1000)} 秒内没有响应`);
-    if (e instanceof TypeError) throw new Error('连不上（网络不通或被拦截）');
+    if (timedOut) throw new Error(`${Math.round(timeoutMs / 1000)} 秒内没有响应`, { cause: e });
+    if (e instanceof TypeError) throw new Error('连不上（网络不通或被拦截）', { cause: e });
     throw e;
   } finally {
     clearTimeout(timer);

@@ -11,7 +11,11 @@ import { takeScreenshot } from './screenshot.js';
 import { openSkinManager } from './skinManager.js';
 import { loadSkin, getActiveSkinId } from './character/skins.js';
 import { standHeight, collides } from '../engine/physics.js';
-import { typeName } from '../engine/palette.js';
+import { typeName, isSolid } from '../engine/palette.js';
+import { raycastVoxels } from '../engine/raycast.js';
+import { createInterior } from '../interior/interior.js';
+import { guessKind } from '../engine/scenery.js';
+import { createWeatherPanel } from './weatherPanel.js';
 
 /** 找一个适合出生的位置：从 (x, z) 向外螺旋，优先路面和铺装 */
 export function findSpawn(world, x0, z0, maxR = 120) {
@@ -30,6 +34,17 @@ export function findSpawn(world, x0, z0, maxR = 120) {
   return fallback || { x: x0, z: z0 };
 }
 
+/** 建筑朝向（度）：最长那条边的方向，折算到 -45~45 */
+export function footprintHeading(footprint) {
+  let best = 0, len = -1;
+  footprint.forEach(([ax, az], i) => {
+    const [bx, bz] = footprint[(i + 1) % footprint.length];
+    const l = Math.hypot(bx - ax, bz - az);
+    if (l > len) { len = l; best = (Math.atan2(bz - az, bx - ax) * 180) / Math.PI; }
+  });
+  return best - Math.round(best / 90) * 90;
+}
+
 export async function startTour(view, root) {
   const { camera, controls, renderer, scene, result, campus } = view;
   const world = view.world;
@@ -45,10 +60,11 @@ export async function startTour(view, root) {
   const minimap = createMinimap(hud, {
     // 大地图双击传送（坐标单位：米）
     onTeleport: (mx, mz) => {
+      exitBuilding(true);
       const vs = view.config.voxelSize;
       const spot = findSpawn(world, mx / vs, mz / vs, 40);
       if (mode !== 'walk') setMode('walk');
-      player.teleport(spot.x, spot.z);
+      player.teleport(spot.x, spot.z, null, 2);
       toast('已传送', 1500);
     },
     // 大地图打开时角色不动
@@ -74,8 +90,93 @@ export async function startTour(view, root) {
   player.teleport(start.x, start.z, Math.PI);
   tpc.state.yaw = 0;
 
+  // ---- 进楼 ----
+  const interior = createInterior(view);
+  const footprints = new Map(campus.buildings.map((x) => [x.id, x.footprint]));
+  const enterable = [
+    ...result.landmarks.map((l) => ({ id: l.id, name: l.name, kind: guessKind(l.name), box: l.box, heading: l.heading })),
+    ...result.buildings.filter((x) => x.cells >= 60).map((x) => ({ id: x.id, name: x.name, kind: x.kind, box: x.box, storey: x.storey, heading: footprintHeading(footprints.get(x.id)) }))
+  ];
+  const prompt = el('button', { class: 'enter-prompt hidden', type: 'button', onclick: () => useDoor() });
+  hud.append(prompt);
+  let nearby = null, promptTimer = 0, wasFirstPerson = false;
+
+  /** 玩家面前 3 格内有墙、而且在某栋楼的包围盒边上 */
+  function findNearby() {
+    const p = player.position;
+    let wall = false;
+    for (let dz = -3; dz <= 3 && !wall; dz++) for (let dx = -3; dx <= 3; dx++) if (isSolid(world.get(Math.floor(p.x) + dx, 2, Math.floor(p.z) + dz))) { wall = true; break; }
+    if (!wall) return null;
+    let best = null, bd = 3.5;
+    for (const e of enterable) {
+      const d = Math.hypot(Math.max(e.box.x0 - p.x, 0, p.x - e.box.x1 - 1), Math.max(e.box.z0 - p.z, 0, p.z - e.box.z1 - 1));
+      if (d < bd) { bd = d; best = e; }
+    }
+    return best;
+  }
+  function updatePrompt() {
+    const cur = interior.current;
+    let text = '';
+    if (mode === 'walk' && !minimap.open && !interior.busy) {
+      if (cur) {
+        const p = player.position;
+        nearby = null;
+        text = Math.hypot(p.x - cur.entry.x, p.z - cur.entry.z) < 3.5 && p.y < 3 ? '按 E 出门' : `🚪 离开${cur.name ? `「${cur.name}」` : ''}（E）`;
+        prompt.classList.toggle('quiet', !text.startsWith('按'));
+      } else {
+        nearby = findNearby();
+        prompt.classList.remove('quiet');
+        if (nearby) text = `按 E 进入${nearby.name ? `「${nearby.name}」` : '这栋楼'}`;
+      }
+    }
+    prompt.textContent = text;
+    prompt.classList.toggle('hidden', !text);
+  }
+  async function enterBuilding(b) {
+    const from = { x: player.position.x, z: player.position.z };
+    toast(`正在进入${b.name || '这栋楼'}…`, 1500);
+    const plan = await interior.enter(b, from);
+    if (!plan) { toast('这里太小，进不去'); enterable.splice(enterable.indexOf(b), 1); return false; }
+    player.setWorld(plan.world, { indoor: true });
+    // 进门后朝最开阔的方向看
+    let look = 0, reach = -1;
+    for (let i = 0; i < 16; i++) {
+      const a = (i / 16) * Math.PI * 2;
+      const hit = raycastVoxels(plan.world, { x: plan.entry.x, y: 2.6, z: plan.entry.z }, { x: Math.sin(a), y: 0, z: Math.cos(a) }, 40);
+      const d = hit?.dist ?? 40;
+      if (d > reach) { reach = d; look = a; }
+    }
+    player.teleport(plan.entry.x, plan.entry.z, look, 2);
+    wasFirstPerson = tpc.firstPerson;
+    setFirstPerson(true); // 室内层高只有 3 米左右，第一人称看得更清楚
+    tpc.state.yaw = player.yaw + Math.PI;
+    labels.setVisible(false);
+    toast(`${b.name || '室内'}：共 ${plan.levels.length} 层可以逛${plan.stair ? '，走楼梯上楼' : ''}`, 3000);
+    return true;
+  }
+  /** stay：之后会马上传送，不用回到门口 */
+  function exitBuilding(stay = false) {
+    const c = interior.leave();
+    if (!c) return;
+    player.setWorld(world);
+    if (!stay) {
+      const spot = findSpawn(world, c.outside.x, c.outside.z, 12);
+      player.teleport(spot.x, spot.z, Math.atan2(spot.x - c.entry.x, spot.z - c.entry.z), 2);
+      tpc.state.yaw = player.yaw + Math.PI;
+    }
+    labels.setVisible(btnLabels.classList.contains('active'));
+    if (!wasFirstPerson) setFirstPerson(false);
+  }
+  function useDoor() {
+    if (interior.busy || mode !== 'walk') return;
+    if (interior.current) exitBuilding();
+    else if (nearby) enterBuilding(nearby);
+    updatePrompt();
+  }
+
   let mode = 'walk';
   function setMode(m) {
+    if (m !== 'walk') exitBuilding();
     mode = m;
     const walk = m === 'walk';
     controls.enabled = !walk;
@@ -92,10 +193,11 @@ export async function startTour(view, root) {
   }
 
   function goTo(item) {
+    exitBuilding(true);
     if (mode === 'walk') {
       // 走到建筑南面门口，面朝北
       const spot = findSpawn(world, item.x, item.box.z1 + 3, 40);
-      player.teleport(spot.x, spot.z, Math.atan2(item.x - spot.x, item.z - spot.z));
+      player.teleport(spot.x, spot.z, Math.atan2(item.x - spot.x, item.z - spot.z), 2); // 从地面找落脚点，不会落到雨棚上
       tpc.state.yaw = player.yaw + Math.PI;
     } else {
       controls.target.set(item.x, item.top / 2, item.z);
@@ -114,10 +216,12 @@ export async function startTour(view, root) {
     btnView.textContent = v ? '🧍 第三人称' : '👁 第一人称';
   }
   const btnMap = btn('🗺 地图', '打开大地图（M）', () => minimap.toggleBig());
+  const syncDay = () => { btnDay.textContent = view.env.sunDir.y < 0 ? '☀️ 白天' : '🌙 夜晚'; };
   const btnDay = btn('🌙 夜晚', '切换白天 / 夜晚（N）', () => {
-    view.env.setTime(view.env.night > 0.5 ? 10 : 21);
-    btnDay.textContent = view.env.night > 0.5 ? '☀️ 白天' : '🌙 夜晚';
+    view.env.setTime(view.env.sunDir.y < 0 ? 10 : 21);
+    syncDay();
   });
+  const weather = createWeatherPanel(hud, view.env, campus, { onTime: syncDay });
   const btnCycle = btn('⏱ 时间流动', '昼夜循环（T）', () => {
     view.env.setCycle(!view.env.cycle);
     btnCycle.classList.toggle('active', view.env.cycle);
@@ -132,15 +236,16 @@ export async function startTour(view, root) {
   const btnSkin = btn('👕 皮肤', '方块角色皮肤', () => openSkinManager({ onChange: (s) => player.setSkin(s) }));
   const btnShot = btn('📷 截图', '保存截图（P）', () => takeScreenshot(view, campus.name));
   hud.append(
-    el('div', { class: 'tool-row' }, btnView, btnMode, btnMap, btnDay, btnCycle, btnBloom, btnLabels, btnSkin, btnShot),
-    el('div', { class: 'help' }, 'WASD 移动 · Shift 跑 · 空格 跳 · 拖动鼠标 转视角 · 滚轮 远近 · V 第一人称 · B 鸟瞰 · M 地图 · F3 开发者模式')
+    el('div', { class: 'tool-row' }, btnView, btnMode, btnMap, weather.button, btnDay, btnCycle, btnBloom, btnLabels, btnSkin, btnShot),
+    el('div', { class: 'help' }, 'WASD 移动 · Shift 跑 · 空格 跳 · E 进出建筑 · 拖动鼠标 转视角 · 滚轮 远近 · V 第一人称 · B 鸟瞰 · M 地图 · F3 开发者模式')
   );
 
   const onKey = (e) => {
     if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
     if (e.code === 'KeyM') { minimap.toggleBig(); return; }
     if (minimap.open) return;
-    if (e.code === 'KeyV') btnView.click();
+    if (e.code === 'KeyE') { if (!e.repeat) useDoor(); }
+    else if (e.code === 'KeyV') btnView.click();
     else if (e.code === 'KeyB') btnMode.click();
     else if (e.code === 'KeyN') btnDay.click();
     else if (e.code === 'KeyT') btnCycle.click();
@@ -151,6 +256,8 @@ export async function startTour(view, root) {
 
   setMode('walk');
   const off = view.onFrame((dt) => {
+    interior.update(player.position);
+    if ((promptTimer -= dt) <= 0) { promptTimer = 0.2; updatePrompt(); }
     if (mode === 'walk') {
       player.update(dt, tpc.yaw);
       tpc.update(dt, player.position, world);
@@ -165,11 +272,12 @@ export async function startTour(view, root) {
   });
 
   return {
-    player, goTo, setMode, setFirstPerson, minimap,
+    player, goTo, setMode, setFirstPerson, minimap, interior, weather, useDoor, enterable,
     get mode() { return mode; },
     dispose() {
       off();
       window.removeEventListener('keydown', onKey);
+      interior.dispose(); weather.dispose();
       player.dispose(); marker.dispose(); tpc.dispose(); labels.dispose(); minimap.dispose(); search.dispose();
       hud.remove();
     }

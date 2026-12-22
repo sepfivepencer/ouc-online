@@ -168,7 +168,7 @@ describe('mesher', () => {
 });
 
 import { downsampleWorld } from '../src/engine/lod.js';
-import { buildAtlasPixels } from '../src/engine/atlas.js';
+import { buildAtlasPixels, TILE } from '../src/engine/atlas.js';
 import { TILE_NAMES } from '../src/engine/tiles.js';
 describe('lod and atlas', () => {
   it('downsamples 2x with majority voting and keeps the ground', () => {
@@ -182,9 +182,9 @@ describe('lod and atlas', () => {
     const m = meshChunk(d, d.chunkAt(0, 0), { ao: false });
     expect(m.faces).toBeGreaterThan(0);
   });
-  it('generates one 16x16 tile per texture', () => {
+  it('generates one tile per texture', () => {
     const a = buildAtlasPixels();
-    expect(a.width).toBe(8 * 16);
+    expect(a.width).toBe(8 * TILE);
     expect(a.cols * a.rows).toBeGreaterThanOrEqual(TILE_NAMES.length);
     expect(a.pixels.length).toBe(a.width * a.height * 4);
   });

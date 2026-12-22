@@ -4,12 +4,12 @@ import { meshChunk } from './mesher.js';
 import { downsampleWorld } from './lod.js';
 
 self.onmessage = (e) => {
-  const { type, id, campus, landmarks, config } = e.data;
+  const { type, id, campus, landmarks, config, surroundings } = e.data;
   if (type !== 'build') return;
   try {
     const t0 = performance.now();
     self.postMessage({ type: 'progress', id, message: '正在体素化…', fraction: 0 });
-    const result = buildWorld(campus, { landmarks, config });
+    const result = buildWorld(campus, { landmarks, config, surroundings });
     const { world } = result;
     const lodWorld = downsampleWorld(world, 2);
     const t1 = performance.now();

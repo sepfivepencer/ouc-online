@@ -6,7 +6,7 @@ import { prepareLandmark, findClearedBuildings, stampLandmark, loadLandmarkVox }
 
 /**
  * @param {any} campus
- * @param {{config?:object, landmarks?:Array<{entry:object, buffer:ArrayBuffer}>}} [opts]
+ * @param {{config?:object, landmarks?:Array<{entry:object, buffer:ArrayBuffer}>, surroundings?:object}} [opts]
  */
 export function buildWorld(campus, opts = {}) {
   const cfg = makeConfig(opts.config);
@@ -24,7 +24,7 @@ export function buildWorld(campus, opts = {}) {
     }
   }
   const cleared = findClearedBuildings(campus.buildings, prepared, cfg);
-  const result = voxelizeCampus(campus, { config: cfg, skipBuildings: new Set(cleared.map((c) => c.id)) });
+  const result = voxelizeCampus(campus, { config: cfg, skipBuildings: new Set(cleared.map((c) => c.id)), surroundings: opts.surroundings });
   for (const lm of prepared) stampLandmark(result.world, lm);
   const landmarks = prepared.map(({ blocks, footprint, ...rest }) => ({ ...rest, blockCount: blocks.v.length }));
   return { ...result, landmarks, cleared, warnings };

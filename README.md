@@ -4,14 +4,17 @@
 
 ![演示 GIF（占位）](docs/images/demo.gif)
 
-> 所有材质、模型和默认角色皮肤都是原创的（程序生成或手工绘制）。皮肤格式兼容常见的方块游戏皮肤（64×64，含旧版 64×32）。
+> 建筑、地标和默认角色皮肤都是原创的；部分自然材质和小物件由 Poly Haven 的 CC0 素材转成方块风格。皮肤格式兼容常见的方块游戏皮肤（64×64，含旧版 64×32）。
 
 ## 功能
 
 - **搜索学校**：常见高校（约 100 所 985/211）用内置别名表直接命中，中文名、简称（北航、武大）、英文名、缩写都行，不用等网络；其余按名称搜索（Nominatim，中文校名匹配不到时自动换几种查法，慢时自动重试一次），也可以粘贴 OSM 编号或 openstreetmap.org 链接（如 `r10717504`）；从候选列表里选择；选中的是公交站之类的点时自动在附近找校园边界；Overpass 主服务器忙时自动换镜像；结果缓存在浏览器（IndexedDB），第二次打开不联网也能看
 - **内置示例**：清华大学、中国海洋大学西海岸校区，特色建筑按实拍照片和真实平面建模（清华 24 处、海大 19 处），完全离线可演示
 - **体素校园**：1 方块 = 1 米；教学楼、宿舍、图书馆、体育馆等用不同外墙；平顶、四坡、双坡、单坡、穹顶屋顶；窗户、门、楼层线脚；草地、道路、广场、跑道、水面、程序生成的树
-- **渲染**：16×16 像素材质图集、逐顶点环境光遮蔽、方向光阴影、雾、天空、昼夜切换和时间流动、夜间窗户和路灯发光、可选泛光
+- **天气和季节**：默认跟随学校当地的实时天气（Open-Meteo）、时间和日期。太阳按经纬度计算；云、雾、雨、雪、雷电、积雪、积水会随天气变化；树按树种开花、变黄、落叶。也可以在「天气」面板里手动切换
+- **校园环境**：行道树、人行道、草丛野花、路灯（夜里真的照亮地面）、长椅、自行车、灌木；内置学校还有真实地形和招牌环境：海大西海岸的海、沙滩、海鸥和西边的山，清华的荷塘和银杏
+- **室内**：走到楼前按 E 进去。每层的范围由外墙推出，按用途布置成图书馆、教室、宿舍、食堂、体育馆、礼堂、展厅，有楼梯，窗外能看到校园。室内布局是按用途生成的，不是真实平面图
+- **渲染**：32×32 像素材质图集、逐顶点环境光遮蔽、方向光阴影、雾、天空、昼夜切换和时间流动、夜间窗户和路灯发光、可选泛光
 - **游览**：第三人称跟随镜头（遇墙自动拉近）和第一人称、走/跑/跳、自动上一格台阶、鸟瞰模式、建筑名称标签、校内搜索、小地图和可缩放的大地图（双击传送）、截图
 - **方块角色**：6 个部件的人形角色，支持标准和细手臂两种模型、外层叠加层；6 套原创默认皮肤；可导入本地 PNG、粘贴图片链接导入，或按玩家名从第三方皮肤镜像（Crafthead，失败时换 mc-heads）获取；实时预览、保存多个并切换
 - **地标**：MagicaVoxel `.vox` 模型按经纬度和朝向放置，自动清除被覆盖的自动生成建筑；F3 开发者模式辅助对齐
@@ -24,6 +27,7 @@
 | Shift | 跑 |
 | 空格 | 跳 |
 | 鼠标拖动 / 滚轮 | 旋转视角 / 调整距离（小地图上滚轮调范围） |
+| E | 进出建筑 |
 | V | 第三人称 ↔ 第一人称 |
 | B | 漫步 ↔ 鸟瞰 |
 | M | 大地图（滚轮 / + − 缩放，拖动平移，双击传送，Esc 关闭） |
@@ -55,14 +59,20 @@ npm run build     # 打包静态站点到 dist/
 src/
   data/        Nominatim、Overpass、投影、campus.json 转换与 Schema、IndexedDB 缓存、内置学校
   engine/      体素世界（32×32 区块）、体素化、mesher、LOD、Worker、材质图集、天空昼夜、物理、射线
+  weather/     太阳位置、季节、天气代码到画面参数的换算、Open-Meteo 请求
+  interior/    室内布局（plan.js 是纯函数）、家具模型、进出楼时的方块修改和还原
   landmarks/   .vox 解析、manifest 校验、放置与清场、按需加载
   app/         首页、校园视图、游览（角色、镜头、标签、小地图、搜索、截图）、皮肤管理、开发者模式
 data/
   schools/<id>/campus.json         内置学校
+  schools/<id>/surroundings.json   可选：外围真实地形、海岸线、招牌环境（行道树树种、荷塘等）
+  assets/                          Poly Haven 素材转成的小物件和材质
   landmarks/                       共享调色板、模板、各学校的地标
 scripts/
   fetch-school.mjs                 预生成内置学校数据
   landmarks/                       地标、模板、调色板生成脚本（Python）
+  surroundings.py                  生成外围地形
+  polyhaven.py                     把 Poly Haven 模型和材质转成方块风格
 docs/landmark-spec.md              地标模型规范
 tests/                             vitest 单元测试
 ```
@@ -133,4 +143,7 @@ Three.js · Vite · Web Worker · IndexedDB · ajv（JSON Schema）· vitest · 
 - 地图数据来自 [OpenStreetMap](https://www.openstreetmap.org/copyright)，© OpenStreetMap contributors，按 [ODbL](https://opendatacommons.org/licenses/odbl/) 许可提供。界面右下角和截图里都有标注。由 OSM 生成的 `data/schools/*/campus.json` 同样适用 ODbL。
 - 学校搜索使用 [Nominatim](https://nominatim.org/)，遵守其[使用规则](https://operations.osmfoundation.org/policies/nominatim/)：只在提交搜索时请求、每秒最多 1 次、带标识（浏览器自动发送 Referer，脚本设置 User-Agent）。
 - 校园要素来自 [Overpass API](https://overpass-api.de/)。
-- 材质、默认皮肤、地标模型均为本项目原创；模型中不包含校徽或学校 Logo。
+- 实时天气来自 [Open-Meteo](https://open-meteo.com/)（[CC BY 4.0](https://open-meteo.com/en/license)）。免费接口只限非商业使用，网站如果开始盈利需要换成付费方案，见其[条款](https://open-meteo.com/en/terms)。只发送学校的大致坐标，不发送用户位置。
+- 外围地形来自 [Terrain Tiles](https://registry.opendata.aws/terrain-tiles/)（Mapzen / AWS Open Data，含 SRTM、GMTED2010 等公开高程数据，[署名要求](https://github.com/tilezen/joerd/blob/master/docs/attribution.md)）。
+- 庭院灯、野餐桌、盆栽、礁石、浮标模型和草地、沙子、树皮等材质由 [Poly Haven](https://polyhaven.com/license) 的 CC0 素材转成。
+- 其余材质、默认皮肤、地标模型均为本项目原创；模型中不包含校徽或学校 Logo。

@@ -5,13 +5,15 @@ import { idx, typeName, nearestColour } from './palette.js';
 import { hash3, hashString, mulberry32 } from './rng.js';
 import { makeConfig } from './config.js';
 import { polygonArea } from '../data/geometry.js';
+import { alongPolyline } from '../data/polyline.js';
+import { seaDistance } from './coast.js';
 
 // ---------- 方块选择（全部来自共享调色板） ----------
 
 export const GROUND = {
   default: idx('grass', 1), grass: idx('grass', 1), forest: idx('grass', 4), garden: idx('grass', 3),
   pitchA: idx('grass', 5), pitchB: idx('grass', 3), track: idx('brick', 5), trackLine: idx('stone', 3),
-  plaza: idx('paving', 3), plazaB: idx('paving', 5), parking: idx('road', 7), sand: idx('trunk', 15),
+  plaza: idx('paving', 3), plazaB: idx('paving', 5), parking: idx('road', 7), sand: idx('wall', 9),
   water: idx('water', 1)
 };
 export const ROAD = {
@@ -35,13 +37,20 @@ const WINDOW = idx('glass', 8);
 const WINDOW_LIT = idx('window_lit', 2);
 const DOOR = idx('wood', 1);
 const TRUNK = [idx('trunk', 1), idx('trunk', 3)];
-const LEAVES = [idx('foliage', 1), idx('foliage', 3), idx('foliage', 5), idx('foliage', 0)];
+/** 树种 -> 树冠颜色编号。编号决定四季变化，见 tiles.js 的 INDEX_TILES */
+export const LEAVES = {
+  plain: [idx('foliage', 1), idx('foliage', 3), idx('foliage', 5), idx('foliage', 0)],
+  evergreen: [idx('foliage', 4), idx('foliage', 6)],
+  ginkgo: [idx('foliage', 9), idx('foliage', 11)],
+  blossom: [idx('foliage', 13), idx('foliage', 13)]
+};
+const SIDEWALK = idx('paving', 4);
 
 // ---------- 主流程 ----------
 
 /**
  * @param {any} campus campus.json
- * @param {{config?:object, skipBuildings?:Set<string>}} [opts]
+ * @param {{config?:object, skipBuildings?:Set<string>, surroundings?:object}} [opts] surroundings 见 scripts/surroundings.py
  * @returns {{world: World, buildings: Array<object>, bounds: {x0:number,z0:number,x1:number,z1:number}, config: object}}
  */
 export function voxelizeCampus(campus, opts = {}) {
@@ -75,11 +84,41 @@ export function voxelizeCampus(campus, opts = {}) {
   for (const w of campus.waterways) strokePolyline(w.points, w.width, s, (x, z) => setGround(x, z, GROUND.water));
   const roadOrder = { path: 0, steps: 0, service: 1, minor: 2, major: 3 };
   const roads = campus.roads.slice().sort((a, c) => roadOrder[a.kind] - roadOrder[c.kind]);
+  // 车行道两侧先铺人行道（只铺在草地上）
+  for (const r of roads) {
+    if (r.kind !== 'major' && r.kind !== 'minor') continue;
+    strokePolyline(r.points, r.width + 3.4, s, (x, z) => {
+      if (inBounds(x, z) && typeName(world.get(x, 0, z)) === 'grass') world.set(x, 0, z, SIDEWALK);
+    });
+  }
   for (const r of roads) {
     strokePolyline(r.points, r.width, s, (x, z) => {
       if (!inBounds(x, z) || world.get(x, 0, z) === GROUND.water) return;
       world.set(x, 0, z, ROAD[r.kind]);
     });
+  }
+
+  // 主路中间的虚线
+  for (const r of roads) {
+    if (r.kind !== 'major') continue;
+    for (const p of alongPolyline(r.points, s)) {
+      if (p.at % 7 >= 3) continue;
+      const x = Math.floor(p.x / s), z = Math.floor(p.z / s);
+      if (inBounds(x, z) && world.get(x, 0, z) === ROAD.major) world.set(x, 0, z, ROAD.centerLine);
+    }
+  }
+  // 海边：沙滩和海
+  const scene = opts.surroundings?.scene ?? {};
+  const coast = opts.surroundings?.coast;
+  if (coast) {
+    for (let z = bounds.z0; z <= bounds.z1; z++) {
+      for (let x = bounds.x1; x >= bounds.x0; x--) {
+        const d = seaDistance(coast, (x + 0.5) * s, (z + 0.5) * s); // 正数 = 离海多远
+        if (d > coast.beach) { if (coast.sea === 'east') break; else continue; }
+        if (d < 0) world.set(x, 0, z, 0);
+        else if (typeName(world.get(x, 0, z)) === 'grass') world.set(x, 0, z, GROUND.sand);
+      }
+    }
   }
 
   // 4) 建筑
@@ -104,11 +143,34 @@ export function voxelizeCampus(campus, opts = {}) {
     const n = Math.min(4000, Math.floor(area * density));
     const mask = rasterMask([a.polygon, ...(a.holes || [])], s);
     if (!mask.count) continue;
+    const species = scene.groves?.[a.name];
     for (let i = 0; i < n; i++) {
       const mx = Math.floor(rng() * mask.w), mz = Math.floor(rng() * mask.h);
       if (!mask.mask[mz * mask.w + mx]) continue;
       const x = mask.x0 + mx, z = mask.z0 + mz;
-      if (canPlant(x, z) && clearAround(world, x, z, 2)) placeTree(world, x, z, rng, s);
+      if (canPlant(x, z) && clearAround(world, x, z, 2)) placeTree(world, x, z, rng, s, species);
+    }
+  }
+  // 行道树：每条路一个树种
+  for (const r of roads) {
+    if (r.kind === 'steps' || r.kind === 'service') continue;
+    const species = pickSpecies(scene.street, hash3(Math.round(r.points[0][0]), 7, Math.round(r.points[0][1]), seed));
+    const side = r.width / 2 + (r.kind === 'path' ? 1.6 : 3.2);
+    const gap = cfg.streetTreeGap * (r.kind === 'path' ? 1.6 : 1);
+    for (const p of alongPolyline(r.points, gap, gap / 2)) {
+      for (const k of [-1, 1]) {
+        const x = Math.floor((p.x + p.nx * side * k) / s), z = Math.floor((p.z + p.nz * side * k) / s);
+        if (canPlant(x, z) && clearAround(world, x, z, 2)) placeTree(world, x, z, rng, s, species);
+      }
+    }
+  }
+  // 其余空地上零散几棵，三五成群
+  const scatter = Math.min(5000, Math.floor((bounds.x1 - bounds.x0) * (bounds.z1 - bounds.z0) * s * s * cfg.scatterDensity / 3));
+  for (let i = 0; i < scatter; i++) {
+    const x0 = bounds.x0 + Math.floor(rng() * (bounds.x1 - bounds.x0)), z0 = bounds.z0 + Math.floor(rng() * (bounds.z1 - bounds.z0));
+    for (let k = 0; k < 3; k++) {
+      const x = x0 + Math.floor(rng() * 12) - 6, z = z0 + Math.floor(rng() * 12) - 6;
+      if (canPlant(x, z) && world.get(x, 0, z) === GROUND.default && clearAround(world, x, z, 3)) placeTree(world, x, z, rng, s);
     }
   }
 
@@ -263,7 +325,7 @@ export function voxelizeBuilding(world, bd, cfg, seed = 0) {
   }
 
   return {
-    id: bd.id, name: bd.name, kind: bd.kind, cells: m.count,
+    id: bd.id, name: bd.name, kind: bd.kind, cells: m.count, storey,
     box: { x0, z0, x1: x0 + w - 1, z1: z0 + h - 1 }, top, roof
   };
 }
@@ -370,11 +432,21 @@ function buildOnion(world, { x0, z0, w, h, top, style, roofRise }) {
 
 // ---------- 树 ----------
 
-export function placeTree(world, x, z, rng, s = 1) {
-  const conifer = rng() < 0.2;
+/** 按权重选树种；r 是 0-1 的随机数。没有配置时以普通落叶树为主 */
+export function pickSpecies(weights, r) {
+  const list = Object.entries(weights ?? { plain: 0.7, evergreen: 0.15, blossom: 0.15 });
+  let t = r * list.reduce((sum, [, w]) => sum + w, 0);
+  for (const [name, w] of list) { t -= w; if (t <= 0) return name; }
+  return list[0][0];
+}
+
+/** @param {string} [species] plain / evergreen / ginkgo / blossom；省略时随机（两成是针叶树） */
+export function placeTree(world, x, z, rng, s = 1, species) {
+  const conifer = species ? species === 'evergreen' : rng() < 0.2;
   const trunkH = Math.max(2, Math.round((3 + Math.floor(rng() * 3)) / s));
   const trunk = TRUNK[rng() < 0.5 ? 0 : 1];
-  const leaf = LEAVES[Math.floor(rng() * LEAVES.length)];
+  const palette = LEAVES[conifer ? 'evergreen' : species ?? (rng() < 0.12 ? 'blossom' : 'plain')];
+  const leaf = palette[Math.floor(rng() * palette.length)];
   for (let y = 1; y <= trunkH; y++) world.set(x, y, z, trunk);
   if (conifer) {
     const layers = 4 + Math.floor(rng() * 2);

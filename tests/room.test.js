@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { handle } from '../api/core.js';
-import { KEEP, MAX_TEXT, REPORTS_TO_REMOVE, Room, cleanText } from '../api/room.js';
+import { EMPTY_FOR, KEEP, MAX_TEXT, REPORTS_TO_REMOVE, Room, cleanText } from '../api/room.js';
 import { sha256 } from '../api/http.js';
 import { memoryD1 } from './helpers/memoryD1.js';
 
@@ -15,12 +15,28 @@ function fakeRooms(env) {
   const rooms = new Map();
   return {
     idFromName: (name) => name,
+    /** 闹钟到时间就响。每次都新建 Room，就像休眠后重新载入 */
+    async ringAlarms() {
+      for (const [name, { ctx }] of rooms) {
+        if (ctx.alarmAt === null || ctx.alarmAt > Date.now()) continue;
+        ctx.alarmAt = null;
+        rooms.set(name, new Room(ctx, env));
+        await rooms.get(name).alarm();
+      }
+    },
     get: (name) => ({
       async fetch(url, { headers }) {
         if (!rooms.has(name)) {
           const sockets = [];
+          const stored = new Map();
           const ctx = {
             sockets,
+            alarmAt: null,
+            storage: {
+              put: async (k, v) => void stored.set(k, v),
+              get: async (k) => stored.get(k),
+              setAlarm: async (at) => void (ctx.alarmAt = at),
+            },
             acceptWebSocket: (ws) => sockets.push(ws),
             getWebSockets: () => [...sockets],
             setWebSocketAutoResponse() {},
@@ -57,10 +73,11 @@ function fakeSocket(room) {
       return this.emit({ type: 'say', text });
     },
     emit: (msg) => room.webSocketMessage(ws(), typeof msg === 'string' ? msg : JSON.stringify(msg)),
-    leave() {
+    async leave() {
       const i = room.ctx.sockets.indexOf(ws());
-      room.webSocketClose(ws());
+      const done = room.webSocketClose(ws());
       room.ctx.sockets.splice(i, 1);
+      await done;
     },
     last: (type) => got.findLast((m) => m.type === type),
     texts: () => got.filter((m) => m.type === 'said').map((m) => m.message.text),
@@ -123,7 +140,7 @@ describe('entering a room', () => {
     const guest = await enter(OUC);
     expect(guest.last('hello')).toMatchObject({ me: null, guests: 1, messages: [{ name: '小海', text: '有人吗' }] });
     expect(hai.last('people')).toMatchObject({ guests: 1 });
-    guest.leave();
+    await guest.leave();
     expect(hai.last('people')).toMatchObject({ guests: 0 });
   });
   it('counts someone with two tabs open once', async () => {
@@ -209,6 +226,55 @@ describe('talking', () => {
     await a.say('第 260 条');
     expect(env.DB.count("chat_messages WHERE room_id = 'r15505849'")).toBe(KEEP);
     expect(env.DB.count("chat_messages WHERE room_id = 'r7469216'")).toBe(10);
+  });
+});
+
+describe('when everyone has left', () => {
+  beforeEach(() => vi.useFakeTimers({ toFake: ['Date'] }));
+  /** 过了这么久，到时间的闹钟会响 */
+  const pass = (ms) => {
+    vi.advanceTimersByTime(ms);
+    return env.ROOMS.ringAlarms();
+  };
+  it('clears that school after a few minutes, and no other', async () => {
+    const id = await user('小海');
+    const ouc = await enter(OUC, id),
+      thu = await enter(THU, id);
+    await ouc.say('海大');
+    await thu.say('清华');
+    await ouc.leave();
+    await pass(EMPTY_FOR - 1000);
+    expect(env.DB.count('chat_messages')).toBe(2);
+    await pass(1000);
+    expect((await enter(OUC)).last('hello').messages).toEqual([]);
+    expect((await enter(THU)).last('hello').messages).toHaveLength(1);
+  });
+  it('waits while anyone is there, even a guest', async () => {
+    const hai = await enter(OUC, await user('小海')),
+      guest = await enter(OUC);
+    await hai.say('先走了');
+    await hai.leave();
+    await pass(EMPTY_FOR * 2);
+    expect(env.DB.count('chat_messages')).toBe(1);
+    await guest.leave();
+    await pass(EMPTY_FOR);
+    expect(env.DB.count('chat_messages')).toBe(0);
+  });
+  it('starts counting again when someone came back in time', async () => {
+    const id = await user('小海');
+    const first = await enter(OUC, id);
+    await first.say('刷新一下');
+    await first.leave();
+    await pass(EMPTY_FOR - 1000);
+    const again = await enter(OUC, id);
+    expect(again.last('hello').messages).toHaveLength(1);
+    await pass(2000); // 第一次定的闹钟响了，但是有人在
+    expect(env.DB.count('chat_messages')).toBe(1);
+    await again.leave();
+    await pass(EMPTY_FOR - 1000);
+    expect(env.DB.count('chat_messages')).toBe(1);
+    await pass(1000);
+    expect(env.DB.count('chat_messages')).toBe(0);
   });
 });
 

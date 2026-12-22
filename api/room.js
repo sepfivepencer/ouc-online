@@ -1,9 +1,11 @@
 // 学校聊天室。每所学校一个房间，房间是一个 Durable Object：连着所有在这所学校里的人，把一个人说的话转发给其他人。
-// 消息存在 D1（表在 migrations/0003_chat.sql），房间自己不存东西。
+// 消息存在 D1（表在 migrations/0003_chat.sql）。最后一个人离开几分钟后，这一轮的消息全部清掉。
 import { currentUser, now } from './auth.js';
 import { HttpError } from './http.js';
 
-/** 每所学校留最近多少条消息；进房间时先看到最后多少条 */
+/** 房间空了多久（毫秒）才清空。留几分钟，免得只剩一个人时刷新网页或断一下网，消息就没了 */
+export const EMPTY_FOR = 5 * 60_000;
+/** 一轮里留最近多少条消息；进房间时先看到最后多少条 */
 export const KEEP = 200;
 const SHOW = 50;
 /** 一条消息最多多少个字 */
@@ -125,13 +127,22 @@ export class Room {
 
   webSocketClose(ws) {
     ws.close(1000); // 对方先说了再见，这边也要回一声，不然浏览器会一直等到超时
-    this.gone(ws);
+    return this.gone(ws);
   }
   webSocketError(ws) {
-    this.gone(ws);
+    return this.gone(ws);
   }
-  gone(ws) {
+  async gone(ws) {
     this.broadcast({ type: 'people', ...this.people(ws) }, ws);
+    if (this.ctx.getWebSockets().some((other) => other !== ws)) return;
+    // 最后一个人走了：定个闹钟。闹钟存在 Cloudflare，程序不在内存里也会响；再定一次会换掉之前的
+    await this.ctx.storage.put('room', ws.deserializeAttachment().room);
+    await this.ctx.storage.setAlarm(Date.now() + EMPTY_FOR);
+  }
+  /** 闹钟响了。这期间有人回来过、现在还在的话就不清，等 TA 走的时候会重新定 */
+  async alarm() {
+    if (this.ctx.getWebSockets().length) return;
+    await this.erase('room_id = ?', await this.ctx.storage.get('room'));
   }
 
   async say(person, { text }) {

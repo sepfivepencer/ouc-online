@@ -28,7 +28,7 @@ export function createFriendsPanel({ account, onChange }) {
       );
     },
   });
-  const say = createSayForm({ label: '私聊', placeholder: '只有你们两个能看到', onSay: (text) => friends.say(text) });
+  const say = createSayForm({ label: '私聊', placeholder: '', onSay: (text) => friends.say(text) });
   const box = el(
     'section',
     { class: 'chat-panel direct hidden', 'aria-label': '私聊' },
@@ -100,6 +100,7 @@ export function createFriendsPanel({ account, onChange }) {
     box.classList.toggle('hidden', !talk);
     if (talk) {
       title.textContent = talk.name;
+      say.input.placeholder = `发给 ${talk.name}`;
       const fresh = shown !== talk.id;
       messages.render(talk.messages ?? [], talk.messages ? '还没有聊过，打个招呼吧' : '正在读取…');
       if (fresh) {

@@ -103,7 +103,7 @@ for i in range(256):
     img.putpixel((i, 0), pal[i + 1] if i < 255 else (0, 0, 0, 0))  # 第 i 个像素 = 颜色编号 i+1
 img.save(f"{ROOT}/palette.png")
 pj = {
-    "name": "ouc-online shared voxel palette", "version": 1,
+    "name": "gtaschool.tech shared voxel palette", "version": 1,
     "note": "Color index i (1-255) in .vox XYZI data. Index 0 = empty. Each range is one block type; the loader picks the Three.js material by range, so all .vox models share lighting with the procedural buildings.",
     "ranges": [dict(start=s, end=e, type=k, zh=zh, material=props) for s, e, k, zh, _, props in RANGES],
     "colors": {str(i): '#%02x%02x%02x' % pal[i][:3] for i in range(1, 256)},

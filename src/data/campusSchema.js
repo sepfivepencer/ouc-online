@@ -11,7 +11,7 @@ export const ROOF_SHAPES = ['flat', 'gabled', 'hipped', 'half_hipped', 'pyramida
 const colour = { type: 'string', pattern: '^#[0-9a-f]{6}$' };
 
 export const campusSchema = {
-  $id: 'https://ouc.online/schema/campus.json',
+  $id: 'https://gtaschool.tech/schema/campus.json',
   type: 'object',
   required: ['version', 'id', 'name', 'origin', 'bounds', 'attribution', 'buildings', 'roads', 'areas', 'waterways', 'trees'],
   additionalProperties: false,

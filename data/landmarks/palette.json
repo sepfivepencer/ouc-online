@@ -1,5 +1,5 @@
 {
-  "name": "ouc-online shared voxel palette",
+  "name": "gtaschool.tech shared voxel palette",
   "version": 1,
   "note": "Color index i (1-255) in .vox XYZI data. Index 0 = empty. Each range is one block type; the loader picks the Three.js material by range, so all .vox models share lighting with the procedural buildings.",
   "ranges": [

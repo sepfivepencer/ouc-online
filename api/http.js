@@ -34,4 +34,11 @@ const base64url = (bytes) => btoa(String.fromCharCode(...new Uint8Array(bytes)))
 
 /** 猜不到的随机串（256 位） */
 export const randomToken = () => base64url(crypto.getRandomValues(new Uint8Array(32)));
-export const sha256 = async (text) => base64url(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)));
+const utf8 = (text) => new TextEncoder().encode(text);
+export const sha256 = async (text) => base64url(await crypto.subtle.digest('SHA-256', utf8(text)));
+
+/** 带密钥的哈希。QQ 邮箱、6 位验证码这类内容可以一个个试出来，普通哈希藏不住，没有密钥就试不了 */
+export async function hmac(key, text) {
+  const k = await crypto.subtle.importKey('raw', utf8(key), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  return base64url(await crypto.subtle.sign('HMAC', k, utf8(text)));
+}

@@ -1,4 +1,4 @@
-// 登录：GitHub OAuth（授权码 + PKCE）和登录状态。
+// 登录：GitHub OAuth（授权码 + PKCE）和登录状态。邮箱验证码在 email.js。
 import { cookie, json, randomToken, readCookie, redirect, sha256 } from './http.js';
 
 const DAY = 86400;
@@ -7,7 +7,8 @@ const SESSION_TTL = 180 * DAY;
 /** 从点登录到 GitHub 跳回来最多多久（秒）；GitHub 的授权码也是 10 分钟过期 */
 const LOGIN_TTL = 600;
 
-const now = () => Math.floor(Date.now() / 1000);
+export const now = () => Math.floor(Date.now() / 1000);
+export const sessionCookie = (token) => cookie('session', token, SESSION_TTL);
 const callbackUrl = (env) => `${env.API}/auth/github/callback`;
 /** 回到网站，result 告诉前端登录结果：ok、cancelled、failed */
 const backToSite = (env, result) => redirect(`${env.SITE}/?login=${result}`);
@@ -38,9 +39,11 @@ export async function finishGithub(request, env, fetchImpl) {
   else {
     try {
       const who = await githubUser(env, { code: q.get('code'), verifier }, fetchImpl);
-      const token = await createSession(env.DB, await findOrCreateUser(env.DB, 'github', String(who.id), who.login));
+      const userId = await findOrCreateUser(env.DB, 'github', String(who.id), who.login);
+      await env.DB.prepare('UPDATE users SET name = ? WHERE id = ? AND name <> ?').bind(who.login, userId, who.login).run(); // 在 GitHub 改了名字
+      const token = await createSession(env.DB, userId);
       res = backToSite(env, 'ok');
-      res.headers.append('Set-Cookie', cookie('session', token, SESSION_TTL));
+      res.headers.append('Set-Cookie', sessionCookie(token));
     } catch (err) {
       console.error('GitHub 登录失败', err);
       res = backToSite(env, 'failed');
@@ -68,13 +71,13 @@ async function githubUser(env, { code, verifier }, fetchImpl) {
   return user;
 }
 
-/** 用「登录方式 + 对方的编号」认人。编号不会变，用户名会 */
-async function findOrCreateUser(db, provider, subject, name) {
+/**
+ * 用「登录方式 + 对方的编号」认人，第一次来就建一个用户。编号不会变，GitHub 用户名会，所以不能拿名字认人。
+ * @param {string} name 新用户叫什么
+ */
+export async function findOrCreateUser(db, provider, subject, name) {
   const found = await db.prepare('SELECT user_id FROM identities WHERE provider = ? AND subject = ?').bind(provider, subject).first();
-  if (found) {
-    await db.prepare('UPDATE users SET name = ? WHERE id = ? AND name <> ?').bind(name, found.user_id, name).run();
-    return found.user_id;
-  }
+  if (found) return found.user_id;
   const id = crypto.randomUUID();
   await db.batch([
     db.prepare('INSERT INTO users (id, name, created_at) VALUES (?, ?, ?)').bind(id, name, now()),
@@ -83,7 +86,7 @@ async function findOrCreateUser(db, provider, subject, name) {
   return id;
 }
 
-async function createSession(db, userId) {
+export async function createSession(db, userId) {
   const token = randomToken();
   await db.batch([
     db.prepare('DELETE FROM sessions WHERE expires_at < ?').bind(now()), // 顺便清掉所有人过期的
@@ -107,7 +110,7 @@ export async function currentUser(request, db) {
  */
 export async function renewSession(res, db, { token, hash, expiresAt }) {
   if (expiresAt - now() < SESSION_TTL / 2) await db.prepare('UPDATE sessions SET expires_at = ? WHERE token_hash = ?').bind(now() + SESSION_TTL, hash).run();
-  res.headers.append('Set-Cookie', cookie('session', token, SESSION_TTL));
+  res.headers.append('Set-Cookie', sessionCookie(token));
 }
 
 /** 退出：凭证从数据库删掉，偷走 Cookie 也不能再用 */

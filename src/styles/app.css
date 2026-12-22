@@ -212,7 +212,11 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); 
 .hint, .hint-inline { color: var(--muted); font-size: 12px; margin: 0; }
 .hint-inline { margin-left: 8px; }
 .account-note { margin: 0 0 8px; font-size: 13px; }
-#account-body .btn + .btn { margin-left: 8px; }
+#account-body > .btn + .btn { margin-left: 8px; }
+.account-note.after { margin: 8px 0 0; color: var(--muted); font-size: 12px; }
+.account-form { display: flex; flex-wrap: wrap; gap: 8px; }
+.account-form p { flex: 1 0 100%; margin: 0; }
+.account-form input { flex: 1 1 160px; min-width: 0; font: inherit; padding: 8px 10px; border: 2px solid #2b2620; border-radius: 4px; background: #fff; color: var(--ink); }
 
 /* 大地图（M） */
 .bigmap-backdrop { position: fixed; inset: 0; z-index: 30; background: rgba(10,14,20,.45); display: grid; place-items: center; padding: 3vh 3vw; pointer-events: auto; }

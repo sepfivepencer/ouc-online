@@ -1,5 +1,6 @@
-// 账号接口：登录后把角色和去过的学校存在云端（Cloudflare Worker + D1）。登录在 auth.js。
+// 账号接口：登录后把角色和去过的学校存在云端（Cloudflare Worker + D1）。登录在 auth.js 和 email.js。
 import { currentUser, finishGithub, forgetCookie, logout, renewSession, startGithub } from './auth.js';
+import { sendCode, verifyCode } from './email.js';
 import { HttpError, json, noContent, readJson } from './http.js';
 
 /** 每个人最多记多少所学校，超过就丢掉最早的。和前端的 MAX_RECENT 一致 */
@@ -9,6 +10,8 @@ const ROUTES = {
   'GET /health': (request, env) => health(env),
   'GET /auth/github': (request, env) => startGithub(env),
   'GET /auth/github/callback': (request, env, fetchImpl) => finishGithub(request, env, fetchImpl),
+  'POST /auth/email': sendCode,
+  'POST /auth/email/verify': verifyCode,
   'POST /auth/logout': (request, env) => logout(request, env.DB),
   'GET /me': getMe,
   'PUT /me/avatar': putAvatar,
@@ -18,7 +21,7 @@ const ROUTES = {
 
 /**
  * @param {Request} request
- * @param {{DB:D1Database, SITE:string, API:string, GITHUB_CLIENT_ID?:string, GITHUB_CLIENT_SECRET?:string, WRITE_LIMITER?:RateLimit}} env
+ * @param {{DB:D1Database, SITE:string, API:string, GITHUB_CLIENT_ID?:string, GITHUB_CLIENT_SECRET?:string, EMAIL_KEY?:string, RESEND_API_KEY?:string, MAIL_FROM?:string, WRITE_LIMITER?:RateLimit}} env
  * @param {typeof fetch} [fetchImpl]
  */
 export async function handle(request, env, fetchImpl = fetch) {
@@ -53,11 +56,12 @@ async function route(request, env, fetchImpl) {
   return run(request, env, fetchImpl);
 }
 
-/** 部署后自查：数据库建好没有，GitHub 的密钥填了没有 */
+/** 部署后自查：数据库建好没有，两种登录的密钥填了没有 */
 async function health(env) {
-  const db = await env.DB.prepare('SELECT 1 FROM users LIMIT 1').first().then(() => true, () => false);
+  const db = await env.DB.prepare('SELECT 1 FROM users, email_codes LIMIT 1').first().then(() => true, () => false);
   const github = Boolean(env.GITHUB_CLIENT_ID && env.GITHUB_CLIENT_SECRET);
-  return json({ ok: db && github, db, github });
+  const email = Boolean(env.EMAIL_KEY && env.RESEND_API_KEY && env.MAIL_FROM);
+  return json({ ok: db && github && email, db, github, email });
 }
 
 /** 没登录不算错误，返回 { user: null }，免得浏览器控制台里一片红 */

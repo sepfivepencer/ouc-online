@@ -8,6 +8,7 @@ import { startTour } from './app/tour.js';
 import { openAvatarEditor } from './app/avatarEditor.js';
 import { isAbortError, scaleProgress } from './data/progress.js';
 import { watchTouch } from './app/device.js';
+import { isOutdated, reloadInto, takePendingSchool } from './app/siteVersion.js';
 
 watchTouch();
 
@@ -20,24 +21,33 @@ let tour = null;
 // 进度划分：获取校园数据（缓存 / 内置 / 联网下载）占前 60%，生成体素世界占后 40%
 const DATA_SHARE = 0.6;
 
-async function open(school) {
+/**
+ * @param {object} school
+ * @param {{checkVersion?:boolean}} [opts] 刷新后接着打开时不再检查版本，避免反复刷新
+ */
+async function open(school, { checkVersion = true } = {}) {
   if (loading) return;
   const controller = new AbortController();
   loading = controller;
   const { signal } = controller;
   busyStart(`正在打开 ${school.name}`, { onCancel: () => controller.abort() });
+  // 和读取校园数据同时进行，不拖慢打开
+  const outdated = checkVersion ? isOutdated() : Promise.resolve(false);
+  const updated = async () => await outdated && !signal.aborted && reloadInto(school);
   try {
     const campus = await openSchool(school, {
       signal,
       onProgress: scaleProgress(busy, 0, DATA_SHARE),
       onWarning: (m) => toast(m, 8000)
     });
+    if (await updated()) return;
+    signal.throwIfAborted();
     await showCampus(campus, { signal, onProgress: scaleProgress(busy, DATA_SHARE, 1) });
   } catch (err) {
     if (isAbortError(err) || signal.aborted) {
       goHome();
       toast('已取消');
-    } else {
+    } else if (!await updated()) {
       console.error(err);
       toast(`打开失败：${err.message}`, 8000);
       goHome();
@@ -88,3 +98,9 @@ $('btn-home').addEventListener('click', () => {
 });
 
 $('btn-avatar').addEventListener('click', () => openAvatarEditor());
+
+const pending = takePendingSchool();
+if (pending) {
+  open(pending, { checkVersion: false });
+  toast('网站刚更新，已换到新版本');
+}

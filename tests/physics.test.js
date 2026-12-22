@@ -62,6 +62,15 @@ describe('physics', () => {
     expect(max).toBeGreaterThan(2.1);
     expect(max).toBeLessThan(2.6);
   });
+  it('bumps its head on a ceiling and falls back instead of passing through', () => {
+    const w = flat();
+    for (let x = -3; x < 4; x++) for (let z = -3; z < 4; z++) w.set(x, 3, z, 82);
+    const b = { pos: { x: 0.5, y: 1, z: 0.5 }, vel: { x: 0, y: 8.6, z: 0 }, onGround: true };
+    let max = 0;
+    for (let i = 0; i < 90; i++) { stepBody(w, b, 1 / 120); max = Math.max(max, b.pos.y); expect(collides(w, b.pos)).toBe(false); }
+    expect(max).toBeLessThan(1.21);
+    expect(b.pos.y).toBeCloseTo(1, 5);
+  });
   it('finds a standing height', () => {
     const w = flat();
     for (let y = 1; y <= 5; y++) w.set(0, y, 0, 82);

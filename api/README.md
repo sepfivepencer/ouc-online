@@ -58,7 +58,7 @@ sed -i '' 's/REPLACE_WITH_D1_ID/你的id/' wrangler.toml
 grep database_id wrangler.toml
 ```
 
-这个 id 不是密钥，建议也在 GitHub 上改好提交，以后更新时就不用再填。
+这个 id 不是密钥。改动留在这台电脑上就行，以后 `git pull` 不会冲掉它；换了电脑，用 `npx wrangler d1 list` 查到再填一次。
 
 然后建表，问是否继续时输入 `y`：
 
@@ -84,7 +84,9 @@ npx wrangler deploy
 | --- | --- |
 | Application name | `gtaschool.tech` |
 | Homepage URL | `https://gtaschool.tech` |
-| Authorization callback URL | `https://api.gtaschool.tech/auth/github/callback` |
+| Redirect URI（旧版页面叫 Authorization callback URL） | `https://api.gtaschool.tech/auth/github/callback` |
+
+**Allow wildcard matching** 和 **Enable Device Flow** 不要勾。**Expire user access tokens** 默认勾着，保持不变：登录时只用一次 GitHub 给的凭证来读用户名，用完就丢，过期没有影响。
 
 其他留空，点 **Register application**。在下一页复制 **Client ID**，再点 **Generate a new client secret** 复制密钥。密钥只显示这一次。
 
@@ -138,6 +140,10 @@ cd api
 npx wrangler d1 migrations apply gtaschool-db --remote   # 没有新的迁移文件时什么也不做
 npx wrangler deploy
 ```
+
+如果 `git pull` 说 `wrangler.toml` 的本地改动会被覆盖，先执行 `git stash`，再 `git pull`，最后 `git stash pop`，填好的 id 就会放回去。
+
+更新后打开 https://api.gtaschool.tech/health ，应仍是四个 `true`。
 
 ## 免费额度（2026-12 查询）
 

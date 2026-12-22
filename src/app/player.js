@@ -9,7 +9,8 @@ const JUMP = 8.6;
 export const SPEED = { walk: 4.3, sprint: 14, sprintIndoor: 8.5 };
 
 /** 按住 Shift 时的目标速度 */
-export const moveSpeed = (sprinting, indoors) => (!sprinting ? SPEED.walk : indoors ? SPEED.sprintIndoor : SPEED.sprint);
+export const moveSpeed = (sprinting, indoors) =>
+  !sprinting ? SPEED.walk : indoors ? SPEED.sprintIndoor : SPEED.sprint;
 
 export function createPlayer(scene, avatar) {
   const object = new THREE.Group();
@@ -22,15 +23,20 @@ export function createPlayer(scene, avatar) {
   const keys = new Set();
   let yaw = 0; // 角色朝向（弧度，0 = 朝 +z/南）
   let time = 0;
-  let world = null, indoors = false;
+  let world = null,
+    indoors = false;
   let enabled = true;
-  let jumpBuffer = 0, slideBuffer = 0;
+  let jumpBuffer = 0,
+    slideBuffer = 0;
   const slide = createSlide();
   const stick = { x: 0, z: 0, run: false }; // 触屏摇杆，长度 0~1
 
   const onKey = (e) => {
     const k = e.code;
-    if (e.type === 'keyup') { keys.delete(k); return; } // 焦点在输入框里松开也要算，否则会一直跑
+    if (e.type === 'keyup') {
+      keys.delete(k);
+      return;
+    } // 焦点在输入框里松开也要算，否则会一直跑
     if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
     keys.add(k);
     if (k === 'Space' && !e.repeat) jumpBuffer = 0.2; // 按得很快也不会丢
@@ -45,24 +51,58 @@ export function createPlayer(scene, avatar) {
   const move = new THREE.Vector3();
 
   return {
-    object, body,
-    get position() { return object.position; },
-    get yaw() { return yaw; },
-    get avatar() { return ch.avatar; },
-    get speed() { return Math.hypot(body.vel.x, body.vel.z); },
+    object,
+    body,
+    get position() {
+      return object.position;
+    },
+    get yaw() {
+      return yaw;
+    },
+    get avatar() {
+      return ch.avatar;
+    },
+    get speed() {
+      return Math.hypot(body.vel.x, body.vel.z);
+    },
     /** 冲刺程度 0~1（走路为 0），镜头用它拉宽视野 */
-    get sprint() { return THREE.MathUtils.clamp((this.speed - SPEED.walk) / (SPEED.sprint - SPEED.walk), 0, 1); },
+    get sprint() {
+      return THREE.MathUtils.clamp((this.speed - SPEED.walk) / (SPEED.sprint - SPEED.walk), 0, 1);
+    },
     /** 身体压低的程度 0~1（滑铲时），镜头跟着降低 */
-    get low() { return ch.slide; },
+    get low() {
+      return ch.slide;
+    },
     /** 在室内卡住时只往上抬几格，不会被送到楼顶 */
-    setWorld(w, { indoor = false } = {}) { world = w; indoors = indoor; },
-    setEnabled(v) { enabled = v; if (!v) { keys.clear(); slide.stop(); stick.x = stick.z = 0; } },
+    setWorld(w, { indoor = false } = {}) {
+      world = w;
+      indoors = indoor;
+    },
+    setEnabled(v) {
+      enabled = v;
+      if (!v) {
+        keys.clear();
+        slide.stop();
+        stick.x = stick.z = 0;
+      }
+    },
     /** 触屏摇杆：x 正 = 右，z 正 = 后，长度 0~1 决定快慢 */
-    setStick(x, z) { if (enabled) { stick.x = x; stick.z = z; } },
+    setStick(x, z) {
+      if (enabled) {
+        stick.x = x;
+        stick.z = z;
+      }
+    },
     /** 触屏「跑」开关 */
-    setRun(on) { stick.run = on; },
-    jump() { if (enabled) jumpBuffer = 0.2; },
-    slide() { if (enabled) slideBuffer = 0.2; },
+    setRun(on) {
+      stick.run = on;
+    },
+    jump() {
+      if (enabled) jumpBuffer = 0.2;
+    },
+    slide() {
+      if (enabled) slideBuffer = 0.2;
+    },
     setAvatar(a) {
       object.remove(ch.root);
       ch.dispose();
@@ -73,7 +113,8 @@ export function createPlayer(scene, avatar) {
     teleport(x, z, facing, fromY) {
       if (!world) return;
       slide.stop();
-      body.pos.x = x; body.pos.z = z;
+      body.pos.x = x;
+      body.pos.z = z;
       body.pos.y = standHeight(world, x, z, fromY);
       body.vel.x = body.vel.y = body.vel.z = 0;
       if (facing != null) yaw = facing;
@@ -101,7 +142,8 @@ export function createPlayer(scene, avatar) {
         want = Math.atan2(move.x, move.z);
       }
       slideBuffer -= dt;
-      if (enabled && slideBuffer > 0 && body.onGround && slide.start(this.speed, Math.atan2(body.vel.x, body.vel.z))) slideBuffer = 0;
+      if (enabled && slideBuffer > 0 && body.onGround && slide.start(this.speed, Math.atan2(body.vel.x, body.vel.z)))
+        slideBuffer = 0;
       const slideSpeed = slide.update(dt, want);
       const face = slide.active ? slide.dir : want;
       if (face != null) {
@@ -122,12 +164,18 @@ export function createPlayer(scene, avatar) {
         body.vel.z += (move.z * target - body.vel.z) * k;
       }
       jumpBuffer -= dt;
-      if (enabled && (keys.has('Space') || jumpBuffer > 0) && body.onGround) { body.vel.y = JUMP; body.onGround = false; jumpBuffer = 0; slide.stop(); } // 滑铲中起跳会带着当前速度
+      if (enabled && (keys.has('Space') || jumpBuffer > 0) && body.onGround) {
+        body.vel.y = JUMP;
+        body.onGround = false;
+        jumpBuffer = 0;
+        slide.stop();
+      } // 滑铲中起跳会带着当前速度
       // 大步长拆成小步，防止穿墙
       const steps = Math.ceil(dt / (1 / 120));
       for (let i = 0; i < steps; i++) stepBody(world, body, dt / steps);
       if (slide.active && this.speed < slideSpeed * 0.4) slide.stop(); // 撞墙就停
-      if (body.pos.y < -20 || collides(world, body.pos)) this.teleport(body.pos.x, body.pos.z, null, indoors ? body.pos.y + 3 : undefined);
+      if (body.pos.y < -20 || collides(world, body.pos))
+        this.teleport(body.pos.x, body.pos.z, null, indoors ? body.pos.y + 3 : undefined);
       object.position.set(body.pos.x, body.pos.y, body.pos.z);
       object.rotation.y = yaw;
       animateCharacter(ch, { speed: this.speed, onGround: body.onGround, time, turn, sliding: slide.active }, dt);
@@ -138,6 +186,6 @@ export function createPlayer(scene, avatar) {
       window.removeEventListener('blur', onBlur);
       scene.remove(object);
       ch.dispose();
-    }
+    },
   };
 }

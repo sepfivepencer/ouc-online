@@ -35,7 +35,11 @@ describe('avatar data', () => {
 
 describe('character model', () => {
   const variants = Object.entries(CHOICES).flatMap(([k, list]) => list.map(([v]) => [`${k}=${v}`, { [k]: v }]));
-  it.each([...variants, ['long hair under a cap', { hair: 'long', hat: 'cap' }], ['curly under a beanie', { hair: 'curly', hat: 'beanie' }]])('%s builds clean geometry about 1.8 m tall', (name, a) => {
+  it.each([
+    ...variants,
+    ['long hair under a cap', { hair: 'long', hat: 'cap' }],
+    ['curly under a beanie', { hair: 'curly', hat: 'beanie' }],
+  ])('%s builds clean geometry about 1.8 m tall', (name, a) => {
     const ch = createCharacter(a);
     const box = new THREE.Box3();
     ch.root.updateMatrixWorld(true);
@@ -43,7 +47,9 @@ describe('character model', () => {
       if (!o.isMesh) return;
       const { position, normal, color, skinWeight } = o.geometry.attributes;
       for (const attr of [position, normal, color]) expect(attr.array.every(Number.isFinite)).toBe(true);
-      if (o.isSkinnedMesh) for (let i = 0; i < skinWeight.count; i++) expect(skinWeight.getX(i) + skinWeight.getY(i) + skinWeight.getZ(i) + skinWeight.getW(i)).toBeCloseTo(1, 4);
+      if (o.isSkinnedMesh)
+        for (let i = 0; i < skinWeight.count; i++)
+          expect(skinWeight.getX(i) + skinWeight.getY(i) + skinWeight.getZ(i) + skinWeight.getW(i)).toBeCloseTo(1, 4);
       box.expandByObject(o, true);
     });
     expect(box.min.y).toBeGreaterThan(-0.03);
@@ -60,40 +66,63 @@ describe('character model', () => {
 
 describe('skeleton animation', () => {
   it('knees and elbows only bend the natural way', () => {
-    for (const run of [0, 0.5, 1]) for (let p = 0; p < Math.PI * 2; p += 0.1) {
-      const l = legPose(p, run), a = armPose(p, run);
-      expect(l.knee).toBeGreaterThan(0);
-      expect(l.knee).toBeLessThan(2.4);
-      expect(a.elbow).toBeLessThan(0);
-      expect(a.elbow).toBeGreaterThan(-2);
-    }
+    for (const run of [0, 0.5, 1])
+      for (let p = 0; p < Math.PI * 2; p += 0.1) {
+        const l = legPose(p, run),
+          a = armPose(p, run);
+        expect(l.knee).toBeGreaterThan(0);
+        expect(l.knee).toBeLessThan(2.4);
+        expect(a.elbow).toBeLessThan(0);
+        expect(a.elbow).toBeGreaterThan(-2);
+      }
   });
   const simulate = (state, seconds, each) => {
-    const ch = createCharacter(PRESETS[0]), v = new THREE.Vector3();
+    const ch = createCharacter(PRESETS[0]),
+      v = new THREE.Vector3();
     let time = 0;
     for (let i = 0; i < seconds * 60; i++) {
       time += 1 / 60;
       animateCharacter(ch, { time, onGround: true, speed: 0, ...state(time) }, 1 / 60);
       ch.root.updateMatrixWorld(true);
-      each?.(['leftAnkle', 'rightAnkle'].map((n) => ch.joints[n].getWorldPosition(v).y), ch, time);
+      each?.(
+        ['leftAnkle', 'rightAnkle'].map((n) => ch.joints[n].getWorldPosition(v).y),
+        ch,
+        time,
+      );
     }
     return ch;
   };
   it('keeps a foot on the ground while walking and leaves it when sprinting', () => {
-    simulate(() => ({ speed: 4.3 }), 3, (y) => {
-      expect(Math.min(...y)).toBeGreaterThan(ANKLE - 0.02);
-      expect(Math.min(...y)).toBeLessThan(ANKLE + 0.03);
-    });
+    simulate(
+      () => ({ speed: 4.3 }),
+      3,
+      (y) => {
+        expect(Math.min(...y)).toBeGreaterThan(ANKLE - 0.02);
+        expect(Math.min(...y)).toBeLessThan(ANKLE + 0.03);
+      },
+    );
     let airborne = 0;
-    simulate(() => ({ speed: 14 }), 3, (y) => {
-      expect(Math.min(...y)).toBeGreaterThan(ANKLE - 0.03);
-      if (Math.min(...y) > ANKLE + 0.05) airborne++;
-    });
+    simulate(
+      () => ({ speed: 14 }),
+      3,
+      (y) => {
+        expect(Math.min(...y)).toBeGreaterThan(ANKLE - 0.03);
+        if (Math.min(...y) > ANKLE + 0.05) airborne++;
+      },
+    );
     expect(airborne).toBeGreaterThan(10);
   });
   it('crouches after a jump lands but ignores the short hop of a step', () => {
-    let deepest = 9, still = 9;
-    simulate((t) => ({ onGround: t < 0.5 || t > 1.1 }), 2, (_, ch, t) => { if (t > 1.1 && t < 1.5) deepest = Math.min(deepest, ch.joints.hips.position.y); if (t < 0.4) still = Math.min(still, ch.joints.hips.position.y); });
+    let deepest = 9,
+      still = 9;
+    simulate(
+      (t) => ({ onGround: t < 0.5 || t > 1.1 }),
+      2,
+      (_, ch, t) => {
+        if (t > 1.1 && t < 1.5) deepest = Math.min(deepest, ch.joints.hips.position.y);
+        if (t < 0.4) still = Math.min(still, ch.joints.hips.position.y);
+      },
+    );
     expect(deepest).toBeLessThan(still - 0.03);
     const ch = simulate((t) => ({ onGround: !(t > 1 && t < 1.05) }), 1.2);
     expect(ch.crouch).toBe(0);

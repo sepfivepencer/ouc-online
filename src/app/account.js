@@ -25,26 +25,41 @@ export function mergeSchools(local, cloud) {
 
 /** 这台设备上的数据。测试里换成假的 */
 const device = {
-  avatarCode: async () => { const a = await savedAvatar(); return a && encodeAvatar(a); },
+  avatarCode: async () => {
+    const a = await savedAvatar();
+    return a && encodeAvatar(a);
+  },
   setAvatarCode: (code) => saveAvatar(decodeAvatar(code)),
   clearAvatar,
   getRecent: () => getRecent(),
-  putRecent: (list) => putRecent(list).catch(() => {})
+  putRecent: (list) => putRecent(list).catch(() => {}),
 };
 
 /**
  * status：off 没配置接口，out 没登录，loading 正在连接，in 已登录，offline 登录过但现在连不上
  */
-export function createAccount({ api = API_URL, local = device, storage = safeStorage(), fetchImpl = (...a) => fetch(...a), delay = SAVE_DELAY } = {}) {
+export function createAccount({
+  api = API_URL,
+  local = device,
+  storage = safeStorage(),
+  fetchImpl = (...a) => fetch(...a),
+  delay = SAVE_DELAY,
+} = {}) {
   let state = { status: api ? 'out' : 'off', name: '', replaced: null };
   const listeners = new Set();
-  const set = (patch) => { state = { ...state, ...patch }; for (const fn of listeners) fn(state); };
-  let timer = 0, latest = null;
+  const set = (patch) => {
+    state = { ...state, ...patch };
+    for (const fn of listeners) fn(state);
+  };
+  let timer = 0,
+    latest = null;
 
   async function call(method, path, body) {
     const res = await fetchImpl(api + path, {
-      method, credentials: 'include', keepalive: method !== 'GET',
-      ...(body && { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+      method,
+      credentials: 'include',
+      keepalive: method !== 'GET',
+      ...(body && { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
     });
     if (!res.ok) throw new Error((await res.json().catch(() => null))?.error ?? `HTTP ${res.status}`);
     return res.status === 204 ? null : res.json();
@@ -56,7 +71,8 @@ export function createAccount({ api = API_URL, local = device, storage = safeSto
     await call('PUT', '/me/avatar', { avatar: code });
     if (latest === code) storage.removeItem(UNSAVED); // 上传途中又改了的话，还算没传完
   }
-  const quietly = (promise) => promise.catch((err) => console.warn('[账号] 这次没有存到云端，下次打开网站会再试：', err));
+  const quietly = (promise) =>
+    promise.catch((err) => console.warn('[账号] 这次没有存到云端，下次打开网站会再试：', err));
 
   /** 把云端和这台设备对齐。fresh：刚刚登录，这台设备上的角色可能是登录前捏的 */
   async function sync(me, fresh) {
@@ -84,8 +100,13 @@ export function createAccount({ api = API_URL, local = device, storage = safeSto
   };
 
   return {
-    get state() { return state; },
-    onChange(fn) { listeners.add(fn); return () => listeners.delete(fn); },
+    get state() {
+      return state;
+    },
+    onChange(fn) {
+      listeners.add(fn);
+      return () => listeners.delete(fn);
+    },
     loginUrl: `${api}/auth/github`,
     /** 打开网站时调用一次。fresh：刚从 GitHub 登录回来 */
     async start({ fresh = false } = {}) {
@@ -94,7 +115,9 @@ export function createAccount({ api = API_URL, local = device, storage = safeSto
       if (!storage.getItem(LOGGED_IN)) return;
       set({ status: 'loading' });
       let me;
-      try { me = await call('GET', '/me'); } catch (err) {
+      try {
+        me = await call('GET', '/me');
+      } catch (err) {
         console.warn('[账号] 连不上账号服务：', err);
         return set({ status: 'offline' });
       }
@@ -141,7 +164,7 @@ export function createAccount({ api = API_URL, local = device, storage = safeSto
     async remove() {
       await call('DELETE', '/me');
       forget();
-    }
+    },
   };
 }
 
@@ -161,7 +184,8 @@ export const account = createAccount();
 
 /** 从 GitHub 登录回来时网址里带着结果（?login=ok），读出来并从网址里去掉 */
 export function takeLoginResult() {
-  const url = new URL(location.href), result = url.searchParams.get('login');
+  const url = new URL(location.href),
+    result = url.searchParams.get('login');
   if (!result) return null;
   url.searchParams.delete('login');
   history.replaceState(null, '', url);

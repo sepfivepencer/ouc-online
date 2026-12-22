@@ -4,16 +4,50 @@ const ring = { type: 'array', items: point, minItems: 3 };
 
 export const CAMPUS_SCHEMA_VERSION = 1;
 
-export const BUILDING_KINDS = ['teaching', 'dormitory', 'library', 'sports', 'canteen', 'office', 'residential', 'other'];
+export const BUILDING_KINDS = [
+  'teaching',
+  'dormitory',
+  'library',
+  'sports',
+  'canteen',
+  'office',
+  'residential',
+  'other',
+];
 export const AREA_KINDS = ['grass', 'forest', 'garden', 'water', 'pitch', 'track', 'plaza', 'parking', 'sand'];
 export const ROAD_KINDS = ['major', 'minor', 'service', 'path', 'steps'];
-export const ROOF_SHAPES = ['flat', 'gabled', 'hipped', 'half_hipped', 'pyramidal', 'cone', 'dome', 'onion', 'skillion', 'round', 'gambrel', 'mansard'];
+export const ROOF_SHAPES = [
+  'flat',
+  'gabled',
+  'hipped',
+  'half_hipped',
+  'pyramidal',
+  'cone',
+  'dome',
+  'onion',
+  'skillion',
+  'round',
+  'gambrel',
+  'mansard',
+];
 const colour = { type: 'string', pattern: '^#[0-9a-f]{6}$' };
 
 export const campusSchema = {
   $id: 'https://gtaschool.tech/schema/campus.json',
   type: 'object',
-  required: ['version', 'id', 'name', 'origin', 'bounds', 'attribution', 'buildings', 'roads', 'areas', 'waterways', 'trees'],
+  required: [
+    'version',
+    'id',
+    'name',
+    'origin',
+    'bounds',
+    'attribution',
+    'buildings',
+    'roads',
+    'areas',
+    'waterways',
+    'trees',
+  ],
   additionalProperties: false,
   properties: {
     version: { const: CAMPUS_SCHEMA_VERSION },
@@ -24,17 +58,25 @@ export const campusSchema = {
     osm: {
       type: 'object',
       required: ['type', 'id'],
-      properties: { type: { enum: ['node', 'way', 'relation'] }, id: { type: 'integer' } }
+      properties: { type: { enum: ['node', 'way', 'relation'] }, id: { type: 'integer' } },
     },
     origin: {
       type: 'object',
       required: ['lat', 'lon'],
-      properties: { lat: { type: 'number', minimum: -90, maximum: 90 }, lon: { type: 'number', minimum: -180, maximum: 180 } }
+      properties: {
+        lat: { type: 'number', minimum: -90, maximum: 90 },
+        lon: { type: 'number', minimum: -180, maximum: 180 },
+      },
     },
     bounds: {
       type: 'object',
       required: ['minX', 'minZ', 'maxX', 'maxZ'],
-      properties: { minX: { type: 'number' }, minZ: { type: 'number' }, maxX: { type: 'number' }, maxZ: { type: 'number' } }
+      properties: {
+        minX: { type: 'number' },
+        minZ: { type: 'number' },
+        maxX: { type: 'number' },
+        maxZ: { type: 'number' },
+      },
     },
     clamped: { type: 'boolean' },
     attribution: { type: 'string' },
@@ -64,9 +106,9 @@ export const campusSchema = {
           wallColour: colour,
           part: { type: 'boolean' },
           footprint: ring,
-          holes: { type: 'array', items: ring }
-        }
-      }
+          holes: { type: 'array', items: ring },
+        },
+      },
     },
     roads: {
       type: 'array',
@@ -79,9 +121,9 @@ export const campusSchema = {
           name: { type: 'string' },
           kind: { enum: ROAD_KINDS },
           width: { type: 'number', exclusiveMinimum: 0 },
-          points: { type: 'array', items: point, minItems: 2 }
-        }
-      }
+          points: { type: 'array', items: point, minItems: 2 },
+        },
+      },
     },
     areas: {
       type: 'array',
@@ -94,9 +136,9 @@ export const campusSchema = {
           name: { type: 'string' },
           kind: { enum: AREA_KINDS },
           polygon: ring,
-          holes: { type: 'array', items: ring }
-        }
-      }
+          holes: { type: 'array', items: ring },
+        },
+      },
     },
     waterways: {
       type: 'array',
@@ -107,10 +149,10 @@ export const campusSchema = {
         properties: {
           id: { type: 'string' },
           width: { type: 'number', exclusiveMinimum: 0 },
-          points: { type: 'array', items: point, minItems: 2 }
-        }
-      }
+          points: { type: 'array', items: point, minItems: 2 },
+        },
+      },
     },
-    trees: { type: 'array', items: point }
-  }
+    trees: { type: 'array', items: point },
+  },
 };

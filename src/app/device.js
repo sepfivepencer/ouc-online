@@ -10,7 +10,10 @@ export const isMobile = coarse;
 
 /** 启动时调用一次。带触屏的电脑第一次用手指点的时候再切过去 */
 export function watchTouch() {
-  if (coarse()) { root.classList.add('touch'); return; }
+  if (coarse()) {
+    root.classList.add('touch');
+    return;
+  }
   const onDown = (e) => {
     if (e.pointerType !== 'touch') return;
     root.classList.add('touch');

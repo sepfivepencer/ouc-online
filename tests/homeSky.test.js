@@ -7,7 +7,8 @@ describe('首页像素天空', () => {
     expect(skyColors(0.5)[0]).toEqual([0x4f, 0x9e, 0xe8]);
   });
   it('颜色分量都在 0-255', () => {
-    for (let t = 0; t <= 1; t += 0.01) for (const c of skyColors(t)) for (const v of c) expect(v >= 0 && v <= 255).toBe(true);
+    for (let t = 0; t <= 1; t += 0.01)
+      for (const c of skyColors(t)) for (const v of c) expect(v >= 0 && v <= 255).toBe(true);
   });
   it('白天无星，深夜满星', () => {
     expect(nightness(0.5)).toBe(0);

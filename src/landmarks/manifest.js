@@ -18,8 +18,8 @@ export const manifestSchema = {
       properties: {
         lat: { type: 'number', minimum: -90, maximum: 90 },
         lon: { type: 'number', minimum: -180, maximum: 180 },
-        facing: { type: 'number', minimum: 0, exclusiveMaximum: 360 }
-      }
+        facing: { type: 'number', minimum: 0, exclusiveMaximum: 360 },
+      },
     },
     landmarks: {
       type: 'array',
@@ -37,15 +37,15 @@ export const manifestSchema = {
           offset: {
             type: 'object',
             additionalProperties: false,
-            properties: { east: { type: 'number' }, north: { type: 'number' }, up: { type: 'number' } }
+            properties: { east: { type: 'number' }, north: { type: 'number' }, up: { type: 'number' } },
           },
           clearOverlap: { type: 'number', minimum: 0, maximum: 1 },
           osmId: { type: 'string' },
-          enabled: { type: 'boolean' }
-        }
-      }
-    }
-  }
+          enabled: { type: 'boolean' },
+        },
+      },
+    },
+  },
 };
 
 let validator = null;
@@ -73,7 +73,8 @@ export function checkVoxSpec(parsed, merged, byteLength) {
   if (byteLength > MAX_FILE_BYTES) warn.push(`文件 ${(byteLength / 1024).toFixed(0)} KB，超过 1 MB 上限`);
   for (const m of parsed.models) {
     if (m.size.some((v) => v > MAX_MODEL_SIZE)) warn.push(`模型 ${m.name || '?'} 尺寸 ${m.size.join('×')} 超过 256`);
-    if (m.rotated) warn.push(`模型 ${m.name || '?'} 在 MagicaVoxel 里被旋转过，加载器会忽略旋转；请用 manifest 的 heading 控制朝向`);
+    if (m.rotated)
+      warn.push(`模型 ${m.name || '?'} 在 MagicaVoxel 里被旋转过，加载器会忽略旋转；请用 manifest 的 heading 控制朝向`);
   }
   if (!parsed.palette) warn.push('文件里没有调色板（RGBA 块），请从 data/landmarks/template.vox 开始制作');
   else {
@@ -83,10 +84,16 @@ export function checkVoxSpec(parsed, merged, byteLength) {
     for (const c of used) {
       // RGBA 块里第 j 项是颜色编号 j+1
       const o = (c - 1) * 4;
-      const d = Math.abs(parsed.palette[o] - COLORS[c * 3]) + Math.abs(parsed.palette[o + 1] - COLORS[c * 3 + 1]) + Math.abs(parsed.palette[o + 2] - COLORS[c * 3 + 2]);
+      const d =
+        Math.abs(parsed.palette[o] - COLORS[c * 3]) +
+        Math.abs(parsed.palette[o + 1] - COLORS[c * 3 + 1]) +
+        Math.abs(parsed.palette[o + 2] - COLORS[c * 3 + 2]);
       if (d > 6) bad.push(c);
     }
-    if (bad.length) warn.push(`调色板和共享调色板不一致（编号 ${bad.slice(0, 8).join(', ')}${bad.length > 8 ? '…' : ''}），会按共享调色板显示`);
+    if (bad.length)
+      warn.push(
+        `调色板和共享调色板不一致（编号 ${bad.slice(0, 8).join(', ')}${bad.length > 8 ? '…' : ''}），会按共享调色板显示`,
+      );
   }
   // 最底层（z=0）必须是地面层
   let ground = 0;

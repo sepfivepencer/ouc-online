@@ -25,5 +25,9 @@ export function saveStyle(style, storage = localStore()) {
 
 /** 隐私模式下读 localStorage 可能直接抛错 */
 function localStore() {
-  try { return globalThis.localStorage ?? null; } catch { return null; }
+  try {
+    return globalThis.localStorage ?? null;
+  } catch {
+    return null;
+  }
 }

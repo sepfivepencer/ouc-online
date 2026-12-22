@@ -8,7 +8,7 @@ vi.mock('../src/data/cache.js', () => ({
   putCachedCampus: async (campus) => void saved.set(campus.id, campus),
   getCachedRaw: async () => null,
   putCachedRaw: async () => {},
-  pushRecent: async () => {}
+  pushRecent: async () => {},
 }));
 
 import { openSchool } from '../src/app/schoolStore.js';
@@ -29,7 +29,9 @@ describe('打开学校时先读哪份数据', () => {
 
   it('断网或文件已被新版本删掉时，内置学校用上次存下的数据', async () => {
     saved.set('tsinghua', { ...onSite, name: '上次的数据' });
-    vi.stubGlobal('fetch', async () => { throw new TypeError('Failed to fetch'); });
+    vi.stubGlobal('fetch', async () => {
+      throw new TypeError('Failed to fetch');
+    });
     expect((await openSchool(TSINGHUA)).name).toBe('上次的数据');
     vi.stubGlobal('fetch', async () => new Response('Not Found', { status: 404 }));
     expect((await openSchool(TSINGHUA)).name).toBe('上次的数据');
@@ -45,9 +47,13 @@ describe('打开学校时先读哪份数据', () => {
 
   it('下载内置数据时点取消，抛出取消错误，不写缓存', async () => {
     const controller = new AbortController();
-    vi.stubGlobal('fetch', (url, { signal }) => new Promise((_, reject) => {
-      signal.addEventListener('abort', () => reject(signal.reason));
-    }));
+    vi.stubGlobal(
+      'fetch',
+      (url, { signal }) =>
+        new Promise((_, reject) => {
+          signal.addEventListener('abort', () => reject(signal.reason));
+        }),
+    );
     const opening = openSchool(TSINGHUA, { signal: controller.signal });
     setTimeout(() => controller.abort(), 5);
     await expect(opening).rejects.toMatchObject({ name: 'AbortError' });

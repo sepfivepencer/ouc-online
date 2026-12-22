@@ -4,18 +4,24 @@ import { expect, test } from '@playwright/test';
 const HOME_JS_LIMIT = 150_000;
 
 /** 把当前画面缩小后数一数有多少种颜色：全黑或一片空白时只有几种 */
-const countColors = () => new Promise((resolve) => requestAnimationFrame(() => {
-  const small = document.createElement('canvas');
-  small.width = 64;
-  small.height = 40;
-  const ctx = small.getContext('2d');
-  ctx.drawImage(document.querySelector('#viewport canvas'), 0, 0, 64, 40);
-  resolve(new Set(new Uint32Array(ctx.getImageData(0, 0, 64, 40).data.buffer)).size);
-}));
+const countColors = () =>
+  new Promise((resolve) =>
+    requestAnimationFrame(() => {
+      const small = document.createElement('canvas');
+      small.width = 64;
+      small.height = 40;
+      const ctx = small.getContext('2d');
+      ctx.drawImage(document.querySelector('#viewport canvas'), 0, 0, 64, 40);
+      resolve(new Set(new Uint32Array(ctx.getImageData(0, 0, 64, 40).data.buffer)).size);
+    }),
+  );
 
 test('打开首页，进入清华大学，再回到首页', async ({ page, baseURL }) => {
   // 断开外部网络：天气、航班等服务出故障时不该影响测试，内置学校本来就能离线打开
-  await page.route((url) => url.origin !== baseURL, (route) => route.abort());
+  await page.route(
+    (url) => url.origin !== baseURL,
+    (route) => route.abort(),
+  );
   const errors = [];
   page.on('pageerror', (err) => errors.push(err.message));
   page.on('console', (msg) => {
@@ -24,7 +30,12 @@ test('打开首页，进入清华大学，再回到首页', async ({ page, baseU
 
   await page.goto('/');
   await expect(page.getByRole('button', { name: /清华大学/ })).toBeVisible();
-  const js = await page.evaluate(() => performance.getEntriesByType('resource').filter((r) => r.name.endsWith('.js')).reduce((sum, r) => sum + r.decodedBodySize, 0));
+  const js = await page.evaluate(() =>
+    performance
+      .getEntriesByType('resource')
+      .filter((r) => r.name.endsWith('.js'))
+      .reduce((sum, r) => sum + r.decodedBodySize, 0),
+  );
   expect(js, '首页下载的 JS（字节）').toBeGreaterThan(0);
   expect(js, '首页下载的 JS（字节）').toBeLessThan(HOME_JS_LIMIT);
 

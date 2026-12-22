@@ -78,13 +78,26 @@ export class ChunkMeshes {
       mesh.material = [mesh.material]; // 数组材质才会按 groups 绘制
       region.meshes.push({ mesh, ranges });
     }
-    for (const c of chunks) this.entries.set(c.key, { key: c.key, cx: c.cx, cz: c.cz, near: null, lod: 1, d: Infinity, pinned: false, region });
+    for (const c of chunks)
+      this.entries.set(c.key, {
+        key: c.key,
+        cx: c.cx,
+        cz: c.cz,
+        near: null,
+        lod: 1,
+        d: Infinity,
+        pinned: false,
+        region,
+      });
     this.regions.push(region);
     this._refresh(region);
   }
 
   /** 整个世界收齐后调用，之后才开始做近景（区块边缘要看相邻区块） */
-  setWorld(world) { this.world = world; this.last.x = Infinity; }
+  setWorld(world) {
+    this.world = world;
+    this.last.x = Infinity;
+  }
 
   _near(arrays, e) {
     const out = [];
@@ -97,7 +110,12 @@ export class ChunkMeshes {
     }
     return out;
   }
-  _free(meshes) { for (const m of meshes ?? []) { this.group.remove(m); m.geometry.dispose(); } }
+  _free(meshes) {
+    for (const m of meshes ?? []) {
+      this.group.remove(m);
+      m.geometry.dispose();
+    }
+  }
   _build(e) {
     e.near = this._near(meshChunk(this.world, this.world.chunkAt(e.cx, e.cz)), e);
     this._show(e);
@@ -109,7 +127,10 @@ export class ChunkMeshes {
   }
   _refresh(region) {
     region.dirty = false;
-    const far = (key) => { const e = this.entries.get(key); return !(e.lod === 0 && e.near); };
+    const far = (key) => {
+      const e = this.entries.get(key);
+      return !(e.lod === 0 && e.near);
+    };
     for (const { mesh, ranges } of region.meshes) {
       mesh.geometry.clearGroups();
       for (const g of visibleGroups(ranges, far)) mesh.geometry.addGroup(g.start, g.count, 0);
@@ -123,7 +144,7 @@ export class ChunkMeshes {
     if (!e) return () => {};
     const old = e.near;
     for (const m of old ?? []) m.visible = false;
-    const fresh = e.near = this._near(arrays, e);
+    const fresh = (e.near = this._near(arrays, e));
     e.pinned = true;
     this._show(e);
     return () => {
@@ -138,16 +159,24 @@ export class ChunkMeshes {
 
   /** 按相机位置决定每个区块的细节；带一点滞后，避免在边界来回切换 */
   _sort(cam) {
-    const S = this.chunkSize, d0 = this.lodDistance;
+    const S = this.chunkSize,
+      d0 = this.lodDistance;
     this.last.copy(cam);
     this.queue.length = 0;
     for (const e of this.entries.values()) {
-      const dx = (e.cx + 0.5) * S - cam.x, dz = (e.cz + 0.5) * S - cam.z;
+      const dx = (e.cx + 0.5) * S - cam.x,
+        dz = (e.cz + 0.5) * S - cam.z;
       e.d = Math.hypot(dx, dz, Math.max(0, cam.y - 40) * 0.5);
-      const lod = e.lod === 1 ? (e.d < d0 - 16 ? 0 : 1) : (e.d > d0 + 16 ? 1 : 0);
-      if (lod !== e.lod) { e.lod = lod; this._show(e); }
+      const lod = e.lod === 1 ? (e.d < d0 - 16 ? 0 : 1) : e.d > d0 + 16 ? 1 : 0;
+      if (lod !== e.lod) {
+        e.lod = lod;
+        this._show(e);
+      }
       if (lod === 0 && !e.near) this.queue.push(e);
-      else if (e.near && !e.pinned && e.d > d0 + KEEP) { this._free(e.near); e.near = null; }
+      else if (e.near && !e.pinned && e.d > d0 + KEEP) {
+        this._free(e.near);
+        e.near = null;
+      }
     }
     this.queue.sort((a, b) => b.d - a.d); // 从末尾取，最近的先做
   }
@@ -183,9 +212,15 @@ export class ChunkMeshes {
   }
 
   stats() {
-    let near = 0, triangles = 0;
-    for (const e of this.entries.values()) if (e.lod === 0 && e.near) { near++; for (const m of e.near) triangles += m.geometry.index.count / 3; }
-    for (const r of this.regions) for (const { mesh } of r.meshes) for (const g of mesh.geometry.groups) triangles += g.count / 3;
+    let near = 0,
+      triangles = 0;
+    for (const e of this.entries.values())
+      if (e.lod === 0 && e.near) {
+        near++;
+        for (const m of e.near) triangles += m.geometry.index.count / 3;
+      }
+    for (const r of this.regions)
+      for (const { mesh } of r.meshes) for (const g of mesh.geometry.groups) triangles += g.count / 3;
     return { chunks: this.entries.size, near, pending: this.queue.length, triangles };
   }
 }

@@ -11,7 +11,8 @@ const SPRINT_FOV = 12;
 
 export function createThirdPersonCamera(camera, dom) {
   const state = { yaw: Math.PI, pitch: 0.32, dist: DIST, minDist: 1.5, maxDist: 24, actual: DIST, firstPerson: false };
-  const baseNear = camera.near, baseFov = camera.fov;
+  const baseNear = camera.near,
+    baseFov = camera.fov;
   const calm = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
   const setFov = (v) => {
     if (Math.abs(camera.fov - v) < 0.01) return;
@@ -31,13 +32,19 @@ export function createThirdPersonCamera(camera, dom) {
   const onMove = (e) => {
     const p = pointers.get(e.pointerId);
     if (!p) return;
-    const dx = e.clientX - p.x, dy = e.clientY - p.y;
-    const spread = () => { const [a, b] = pointers.values(); return Math.hypot(a.x - b.x, a.y - b.y); };
+    const dx = e.clientX - p.x,
+      dy = e.clientY - p.y;
+    const spread = () => {
+      const [a, b] = pointers.values();
+      return Math.hypot(a.x - b.x, a.y - b.y);
+    };
     const before = pointers.size > 1 ? spread() : 0;
-    p.x = e.clientX; p.y = e.clientY;
+    p.x = e.clientX;
+    p.y = e.clientY;
     if (before) {
       // 双指张开拉近，捏合拉远
-      if (!state.firstPerson) state.dist = THREE.MathUtils.clamp(state.dist * before / Math.max(1, spread()), state.minDist, state.maxDist);
+      if (!state.firstPerson)
+        state.dist = THREE.MathUtils.clamp((state.dist * before) / Math.max(1, spread()), state.minDist, state.maxDist);
       return;
     }
     const k = e.pointerType === 'touch' ? 1.4 : 1; // 手机屏幕窄，转得快一点
@@ -46,12 +53,18 @@ export function createThirdPersonCamera(camera, dom) {
       ? THREE.MathUtils.clamp(state.pitch + dy * 0.004 * k, -1.45, 1.45)
       : THREE.MathUtils.clamp(state.pitch + dy * 0.004 * k, -0.6, 1.35);
   };
-  const onUp = (e) => { pointers.delete(e.pointerId); };
+  const onUp = (e) => {
+    pointers.delete(e.pointerId);
+  };
   const onWheel = (e) => {
     if (!enabled || state.firstPerson) return;
     e.preventDefault();
     // 按住 Shift 时浏览器会把滚轮变成横向滚动
-    state.dist = THREE.MathUtils.clamp(state.dist * Math.exp((e.deltaY || e.deltaX) * 0.001), state.minDist, state.maxDist);
+    state.dist = THREE.MathUtils.clamp(
+      state.dist * Math.exp((e.deltaY || e.deltaX) * 0.001),
+      state.minDist,
+      state.maxDist,
+    );
   };
   const onContext = (e) => e.preventDefault();
   dom.addEventListener('pointerdown', onDown);
@@ -64,9 +77,17 @@ export function createThirdPersonCamera(camera, dom) {
   const dir = new THREE.Vector3();
   return {
     state,
-    get yaw() { return state.yaw; },
-    get firstPerson() { return state.firstPerson; },
-    setEnabled(v) { enabled = v; pointers.clear(); if (!v) setFov(baseFov); },
+    get yaw() {
+      return state.yaw;
+    },
+    get firstPerson() {
+      return state.firstPerson;
+    },
+    setEnabled(v) {
+      enabled = v;
+      pointers.clear();
+      if (!v) setFov(baseFov);
+    },
     /** 第一人称：镜头放到眼睛高度，近裁剪面调小以免贴墙时穿帮 */
     setFirstPerson(v) {
       state.firstPerson = v;
@@ -78,7 +99,11 @@ export function createThirdPersonCamera(camera, dom) {
     update(dt, focus, world, sprint = 0, low = 0) {
       if (!calm) setFov(THREE.MathUtils.lerp(camera.fov, baseFov + SPRINT_FOV * sprint, 1 - Math.exp(-dt * 6)));
       // 镜头在角色身后：方向 = (sin yaw, ·, cos yaw) 的反方向
-      dir.set(Math.sin(state.yaw) * Math.cos(state.pitch), Math.sin(state.pitch), Math.cos(state.yaw) * Math.cos(state.pitch));
+      dir.set(
+        Math.sin(state.yaw) * Math.cos(state.pitch),
+        Math.sin(state.pitch),
+        Math.cos(state.yaw) * Math.cos(state.pitch),
+      );
       if (state.firstPerson) {
         camera.position.set(focus.x, focus.y + EYE - 0.85 * low, focus.z);
         target.copy(camera.position).sub(dir);
@@ -87,7 +112,9 @@ export function createThirdPersonCamera(camera, dom) {
       }
       target.set(focus.x, focus.y + 1.55 - 0.5 * low, focus.z);
       // 冲刺时视野变宽会让人物显小，镜头按比例靠近，人物在画面里的大小不变
-      const dist = state.dist * Math.tan(THREE.MathUtils.degToRad(baseFov / 2)) / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+      const dist =
+        (state.dist * Math.tan(THREE.MathUtils.degToRad(baseFov / 2))) /
+        Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
       let want = dist;
       if (world) {
         const hit = raycastVoxels(world, target, dir, dist + 0.5);
@@ -106,6 +133,6 @@ export function createThirdPersonCamera(camera, dom) {
       window.removeEventListener('pointercancel', onUp);
       dom.removeEventListener('wheel', onWheel);
       dom.removeEventListener('contextmenu', onContext);
-    }
+    },
   };
 }

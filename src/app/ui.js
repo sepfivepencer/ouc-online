@@ -21,7 +21,9 @@ export function toast(msg, ms = 4000) {
   toastTimer = setTimeout(() => t.classList.add('hidden'), ms);
 }
 
-export function hideToast() { $('toast').classList.add('hidden'); }
+export function hideToast() {
+  $('toast').classList.add('hidden');
+}
 
 // ---- 加载面板 ----
 let busyFraction = null;
@@ -84,12 +86,18 @@ function cancelBusy() {
 }
 
 if (typeof document !== 'undefined') {
-  document.addEventListener('click', (e) => { if (e.target?.closest?.('#busy-cancel')) cancelBusy(); });
-  window.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && busyCancel && !$('busy').classList.contains('hidden')) {
-      e.preventDefault();
-      e.stopPropagation();
-      cancelBusy();
-    }
-  }, true);
+  document.addEventListener('click', (e) => {
+    if (e.target?.closest?.('#busy-cancel')) cancelBusy();
+  });
+  window.addEventListener(
+    'keydown',
+    (e) => {
+      if (e.key === 'Escape' && busyCancel && !$('busy').classList.contains('hidden')) {
+        e.preventDefault();
+        e.stopPropagation();
+        cancelBusy();
+      }
+    },
+    true,
+  );
 }

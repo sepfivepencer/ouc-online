@@ -6,7 +6,11 @@ export function createRateLimiter(minIntervalMs) {
     const run = chain.then(async () => {
       const wait = last + minIntervalMs - Date.now();
       if (wait > 0) await new Promise((r) => setTimeout(r, wait));
-      try { return await task(); } finally { last = Date.now(); }
+      try {
+        return await task();
+      } finally {
+        last = Date.now();
+      }
     });
     chain = run.catch(() => {});
     return run;

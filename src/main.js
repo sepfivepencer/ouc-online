@@ -37,7 +37,11 @@ const DATA_SHARE = 0.6;
  */
 async function loadEngine() {
   try {
-    const [store, campusView, tour] = await Promise.all([import('./app/schoolStore.js'), import('./app/campusView.js'), import('./app/tour.js')]);
+    const [store, campusView, tour] = await Promise.all([
+      import('./app/schoolStore.js'),
+      import('./app/campusView.js'),
+      import('./app/tour.js'),
+    ]);
     return { openSchool: store.openSchool, createCampusView: campusView.createCampusView, startTour: tour.startTour };
   } catch (cause) {
     throw new Error('3D 引擎没有下载完，请检查网络后刷新页面重试', { cause });
@@ -49,25 +53,31 @@ async function loadEngine() {
  * @param {{checkVersion?:boolean}} [opts] 刷新后接着打开时不再检查版本，避免反复刷新
  */
 function open(school, { checkVersion = true } = {}) {
-  run(`正在打开${school.name ? ` ${school.name}` : '朋友分享的学校'}`, school, async (signal, updated) => {
-    busy('正在下载 3D 引擎…', 0);
-    const { openSchool } = await orAbort(loadEngine(), signal);
-    const campus = await openSchool(school, {
-      signal,
-      onProgress: scaleProgress(busy, 0, DATA_SHARE),
-      onWarning: (m) => toast(m, 8000)
-    });
-    if (await updated()) return;
-    signal.throwIfAborted();
-    await showCampus(campus, { signal, onProgress: scaleProgress(busy, DATA_SHARE, 1) });
-    current = school;
-  }, { checkVersion });
+  run(
+    `正在打开${school.name ? ` ${school.name}` : '朋友分享的学校'}`,
+    school,
+    async (signal, updated) => {
+      busy('正在下载 3D 引擎…', 0);
+      const { openSchool } = await orAbort(loadEngine(), signal);
+      const campus = await openSchool(school, {
+        signal,
+        onProgress: scaleProgress(busy, 0, DATA_SHARE),
+        onWarning: (m) => toast(m, 8000),
+      });
+      if (await updated()) return;
+      signal.throwIfAborted();
+      await showCampus(campus, { signal, onProgress: scaleProgress(busy, DATA_SHARE, 1) });
+      current = school;
+    },
+    { checkVersion },
+  );
 }
 
 /** 换画风：重新生成当前学校，人还站在原来的地方 */
 function switchStyle(style) {
   if (loading || !view?.campus) return;
-  const campus = view.school, resume = tour.snapshot();
+  const campus = view.school,
+    resume = tour.snapshot();
   saveStyle(style);
   run(`正在换成${STYLES[style]}画风`, current, async (signal, updated) => {
     // 重新生成时要再下载一遍地标模型，网站更新后旧文件已经不在了
@@ -92,14 +102,14 @@ async function run(title, school, task, { checkVersion = true } = {}) {
   busyStart(title, { onCancel: () => controller.abort() });
   // 和任务同时进行，不拖慢打开
   const outdated = checkVersion ? isOutdated() : Promise.resolve(false);
-  const updated = async () => await outdated && !signal.aborted && reloadInto(school);
+  const updated = async () => (await outdated) && !signal.aborted && reloadInto(school);
   try {
     await task(signal, updated);
   } catch (err) {
     if (isAbortError(err) || signal.aborted) {
       goHome();
       toast('已取消');
-    } else if (!await updated()) {
+    } else if (!(await updated())) {
       console.error(err);
       toast(`打开失败：${err.message}`, 8000);
       goHome();

@@ -4,9 +4,9 @@ import { TYPE_OF, TYPE_NAMES, TYPE_INFO, COLORS } from './palette.js';
 import { tileFor } from './tiles.js';
 
 // 每个调色板编号的属性表（查表比查对象快）
-const OPAQUE = new Uint8Array(256);   // 不透明：挡住邻面、参与 AO
-const TRANS = new Uint8Array(256);    // 透明：玻璃、水
-const GLOW = new Uint8Array(256);     // 夜间发光
+const OPAQUE = new Uint8Array(256); // 不透明：挡住邻面、参与 AO
+const TRANS = new Uint8Array(256); // 透明：玻璃、水
+const GLOW = new Uint8Array(256); // 夜间发光
 const LIN = new Float32Array(256 * 3); // 线性空间颜色
 const srgbToLinear = (c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
 for (let i = 1; i < 256; i++) {
@@ -28,15 +28,18 @@ const AO_CURVE = [0.45, 0.65, 0.82, 1.0];
 export function paddedVolume(world, chunk) {
   const S = chunk.size;
   const H = chunk.topY() + 1;
-  const PX = S + 2, PY = H + 2;
+  const PX = S + 2,
+    PY = H + 2;
   const vol = new Uint8Array(PX * PY * PX);
-  const ox = chunk.cx * S, oz = chunk.cz * S;
+  const ox = chunk.cx * S,
+    oz = chunk.cz * S;
   for (let z = -1; z <= S; z++) {
     for (let x = -1; x <= S; x++) {
       const inside = x >= 0 && x < S && z >= 0 && z < S;
       const src = inside ? chunk : world.chunkAt(Math.floor((ox + x) / S), Math.floor((oz + z) / S));
       if (!src) continue;
-      const lx = inside ? x : ox + x - src.cx * S, lz = inside ? z : oz + z - src.cz * S;
+      const lx = inside ? x : ox + x - src.cx * S,
+        lz = inside ? z : oz + z - src.cz * S;
       const hh = Math.min(H + 1, src.height);
       for (let y = 0; y < hh; y++) {
         const v = src.data[(y * S + lz) * S + lx];
@@ -64,19 +67,25 @@ export function meshChunk(world, chunk, opts = {}) {
   let faces = 0;
 
   for (let d = 0; d < 3; d++) {
-    const u = (d + 1) % 3, v = (d + 2) % 3;
+    const u = (d + 1) % 3,
+      v = (d + 2) % 3;
     // 让侧面的 v 轴尽量是 y（纹理朝上）：d=0 时 u=y,v=z -> 交换
-    const U = d === 0 ? 2 : u, V = d === 0 ? 1 : v;
-    const du = dims[U], dv = dims[V];
+    const U = d === 0 ? 2 : u,
+      V = d === 0 ? 1 : v;
+    const du = dims[U],
+      dv = dims[V];
     const mask = new Int32Array(du * dv);
     for (const sign of [1, -1]) {
-      q[0] = q[1] = q[2] = 0; q[d] = sign;
+      q[0] = q[1] = q[2] = 0;
+      q[d] = sign;
       for (let s = 0; s < dims[d]; s++) {
         // 1) 构造这一层的面掩码
         let n = 0;
         for (let j = 0; j < dv; j++) {
           for (let i = 0; i < du; i++, n++) {
-            pos[d] = s; pos[U] = i; pos[V] = j;
+            pos[d] = s;
+            pos[U] = i;
+            pos[V] = j;
             const a = at(pos[0], pos[1], pos[2]);
             mask[n] = 0;
             if (!a || a === 255) continue;
@@ -87,14 +96,27 @@ export function meshChunk(world, chunk, opts = {}) {
             if (!visible) continue;
             let aoBits = 0xff; // 4 个角都是 3
             if (ao && OPAQUE[a]) {
-              const px = pos[0] + q[0], py = pos[1] + q[1], pz = pos[2] + q[2];
+              const px = pos[0] + q[0],
+                py = pos[1] + q[1],
+                pz = pos[2] + q[2];
               aoBits = 0;
               let c = 0;
-              for (const [su, sv] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
-                const t1 = [px, py, pz]; t1[U] += su;
-                const t2 = [px, py, pz]; t2[V] += sv;
-                const t3 = [px, py, pz]; t3[U] += su; t3[V] += sv;
-                const s1 = occ(t1[0], t1[1], t1[2]), s2 = occ(t2[0], t2[1], t2[2]), s3 = occ(t3[0], t3[1], t3[2]);
+              for (const [su, sv] of [
+                [-1, -1],
+                [1, -1],
+                [1, 1],
+                [-1, 1],
+              ]) {
+                const t1 = [px, py, pz];
+                t1[U] += su;
+                const t2 = [px, py, pz];
+                t2[V] += sv;
+                const t3 = [px, py, pz];
+                t3[U] += su;
+                t3[V] += sv;
+                const s1 = occ(t1[0], t1[1], t1[2]),
+                  s2 = occ(t2[0], t2[1], t2[2]),
+                  s3 = occ(t3[0], t3[1], t3[2]);
                 const val = s1 && s2 ? 0 : 3 - (s1 + s2 + s3);
                 aoBits |= val << (c * 2);
                 c++;
@@ -108,7 +130,11 @@ export function meshChunk(world, chunk, opts = {}) {
         for (let j = 0; j < dv; j++) {
           for (let i = 0; i < du;) {
             const m = mask[n];
-            if (!m) { i++; n++; continue; }
+            if (!m) {
+              i++;
+              n++;
+              continue;
+            }
             const aoBits = (m >> 8) & 0xff;
             const uniform = aoBits === 0xff || aoBits === 0 || aoBits === 0x55 || aoBits === 0xaa;
             let w = 1;
@@ -122,7 +148,8 @@ export function meshChunk(world, chunk, opts = {}) {
             emitQuad(out, m, d, sign, s, U, V, i, j, w, h);
             faces++;
             for (let l = 0; l < h; l++) for (let k = 0; k < w; k++) mask[n + k + l * du] = 0;
-            i += w; n += w;
+            i += w;
+            n += w;
           }
         }
       }
@@ -136,15 +163,23 @@ function emitQuad(out, m, d, sign, s, U, V, i, j, w, h) {
   const aoBits = (m >> 8) & 0xff;
   const b = out[TRANS[block] ? 1 : 0];
   const plane = sign > 0 ? s + 1 : s;
-  const corners = [[i, j], [i + w, j], [i + w, j + h], [i, j + h]];
-  const nrm = [0, 0, 0]; nrm[d] = sign;
+  const corners = [
+    [i, j],
+    [i + w, j],
+    [i + w, j + h],
+    [i, j + h],
+  ];
+  const nrm = [0, 0, 0];
+  nrm[d] = sign;
   const face = d === 1 ? (sign > 0 ? 0 : 2) : 1; // 0 顶 1 侧 2 底
   const tile = tileFor(block, face);
   const base = b.count;
   const aos = [];
   for (let c = 0; c < 4; c++) {
     const p = [0, 0, 0];
-    p[d] = plane; p[U] = corners[c][0]; p[V] = corners[c][1];
+    p[d] = plane;
+    p[U] = corners[c][0];
+    p[V] = corners[c][1];
     b.pos.push(p[0], p[1], p[2]);
     b.nrm.push(nrm[0], nrm[1], nrm[2]);
     const a = AO_CURVE[(aoBits >> (c * 2)) & 3];
@@ -168,13 +203,23 @@ function emitQuad(out, m, d, sign, s, U, V, i, j, w, h) {
 
 function makeBuilder() {
   return {
-    pos: [], nrm: [], col: [], tile: [], glow: [], idx: [], count: 0,
+    pos: [],
+    nrm: [],
+    col: [],
+    tile: [],
+    glow: [],
+    idx: [],
+    count: 0,
     finish() {
       if (!this.count) return null;
       return {
-        position: new Float32Array(this.pos), normal: new Float32Array(this.nrm), color: new Float32Array(this.col),
-        tile: new Float32Array(this.tile), glow: new Float32Array(this.glow), index: new Uint32Array(this.idx)
+        position: new Float32Array(this.pos),
+        normal: new Float32Array(this.nrm),
+        color: new Float32Array(this.col),
+        tile: new Float32Array(this.tile),
+        glow: new Float32Array(this.glow),
+        index: new Uint32Array(this.idx),
       };
-    }
+    },
   };
 }

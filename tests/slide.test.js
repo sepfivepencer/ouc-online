@@ -16,12 +16,15 @@ describe('slide', () => {
   it('starts faster than the run, slows down all the way and covers about 10 m', () => {
     const s = createSlide();
     s.start(SPEED.sprint, 0);
-    let last = Infinity, dist = 0, first = 0;
+    let last = Infinity,
+      dist = 0,
+      first = 0;
     while (s.active) {
       const v = s.update(dt);
       first ||= v;
       expect(v).toBeLessThanOrEqual(last);
-      last = v; dist += v * dt;
+      last = v;
+      dist += v * dt;
     }
     expect(first).toBeGreaterThan(SPEED.sprint);
     expect(last).toBe(SLIDE.end);
@@ -41,26 +44,40 @@ describe('slide', () => {
 });
 
 describe('slide pose', () => {
-  it.each(PRESETS.map((p) => [p.name, p]))('%s goes low without sinking into the ground, then stands up again', (_, avatar) => {
-    const ch = createCharacter(avatar), v = new THREE.Vector3();
-    let time = 0;
-    const run = (sec, state) => { for (let i = 0; i < sec * 60; i++) { time += dt; animateCharacter(ch, { speed: 14, onGround: true, time, ...state }, dt); } };
-    const bounds = () => {
-      let min = Infinity, max = -Infinity;
-      ch.root.updateMatrixWorld(true);
-      ch.root.traverse((o) => {
-        if (!o.isMesh) return;
-        for (let i = 0; i < o.geometry.attributes.position.count; i += 3) { o.getVertexPosition(i, v).applyMatrix4(o.matrixWorld); min = Math.min(min, v.y); max = Math.max(max, v.y); }
-      });
-      return [min, max];
-    };
-    run(1, {});
-    run(0.6, { sliding: true });
-    const [min, max] = bounds();
-    expect(min).toBeGreaterThan(-0.06);
-    expect(min).toBeLessThan(0.06);
-    expect(max).toBeLessThan(1.5);
-    run(1, { speed: 0 });
-    expect(ch.joints.hips.position.y).toBeGreaterThan(0.72);
-  });
+  it.each(PRESETS.map((p) => [p.name, p]))(
+    '%s goes low without sinking into the ground, then stands up again',
+    (_, avatar) => {
+      const ch = createCharacter(avatar),
+        v = new THREE.Vector3();
+      let time = 0;
+      const run = (sec, state) => {
+        for (let i = 0; i < sec * 60; i++) {
+          time += dt;
+          animateCharacter(ch, { speed: 14, onGround: true, time, ...state }, dt);
+        }
+      };
+      const bounds = () => {
+        let min = Infinity,
+          max = -Infinity;
+        ch.root.updateMatrixWorld(true);
+        ch.root.traverse((o) => {
+          if (!o.isMesh) return;
+          for (let i = 0; i < o.geometry.attributes.position.count; i += 3) {
+            o.getVertexPosition(i, v).applyMatrix4(o.matrixWorld);
+            min = Math.min(min, v.y);
+            max = Math.max(max, v.y);
+          }
+        });
+        return [min, max];
+      };
+      run(1, {});
+      run(0.6, { sliding: true });
+      const [min, max] = bounds();
+      expect(min).toBeGreaterThan(-0.06);
+      expect(min).toBeLessThan(0.06);
+      expect(max).toBeLessThan(1.5);
+      run(1, { speed: 0 });
+      expect(ch.joints.hips.position.y).toBeGreaterThan(0.72);
+    },
+  );
 });

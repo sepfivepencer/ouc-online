@@ -3,8 +3,13 @@
 /** 分米、相对上一个点的差 -> 米 */
 function unpack(list, from = 0) {
   const out = [];
-  let x = 0, z = 0;
-  for (let i = from; i < list.length; i += 2) { x += list[i]; z += list[i + 1]; out.push([x / 10, z / 10]); }
+  let x = 0,
+    z = 0;
+  for (let i = from; i < list.length; i += 2) {
+    x += list[i];
+    z += list[i + 1];
+    out.push([x / 10, z / 10]);
+  }
   return out;
 }
 
@@ -18,13 +23,31 @@ export function expandDistrict(raw) {
     buildings: raw.buildings.map((q, i) => {
       const [inside, levels, pitched, kind] = q;
       return {
-        id: `district/${i}`, inside: inside === 1, kind: raw.kinds[kind], levels, levelsEstimated: true, height: levels * 3.3, footprint: unpack(q, 4),
-        roofShape: pitched ? 'gabled' : 'flat', ...(pitched && raw.roof ? { roofColour: raw.roof } : {})
+        id: `district/${i}`,
+        inside: inside === 1,
+        kind: raw.kinds[kind],
+        levels,
+        levelsEstimated: true,
+        height: levels * 3.3,
+        footprint: unpack(q, 4),
+        roofShape: pitched ? 'gabled' : 'flat',
+        ...(pitched && raw.roof ? { roofColour: raw.roof } : {}),
       };
     }),
-    roads: raw.roads.map((q, i) => ({ id: `district/r${i}`, inside: q[0] === 1, width: q[1], kind: q[2], points: unpack(q, 3) })),
-    yards: raw.yards.map(([inside, ring, ...holes]) => ({ inside: inside === 1, polygon: unpack(ring), holes: holes.map((h) => unpack(h)) })),
-    stops: raw.stops ?? [], gates: raw.gates ?? []
+    roads: raw.roads.map((q, i) => ({
+      id: `district/r${i}`,
+      inside: q[0] === 1,
+      width: q[1],
+      kind: q[2],
+      points: unpack(q, 3),
+    })),
+    yards: raw.yards.map(([inside, ring, ...holes]) => ({
+      inside: inside === 1,
+      polygon: unpack(ring),
+      holes: holes.map((h) => unpack(h)),
+    })),
+    stops: raw.stops ?? [],
+    gates: raw.gates ?? [],
   };
 }
 
@@ -36,6 +59,8 @@ export function mergeDistrict(campus, district) {
     ...campus,
     buildings: campus.buildings.concat(inside(district.buildings)),
     roads: campus.roads.concat(inside(district.roads)),
-    areas: campus.areas.concat(inside(district.yards).map((y) => ({ kind: 'yard', polygon: y.polygon, holes: y.holes })))
+    areas: campus.areas.concat(
+      inside(district.yards).map((y) => ({ kind: 'yard', polygon: y.polygon, holes: y.holes })),
+    ),
   };
 }

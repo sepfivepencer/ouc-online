@@ -6,12 +6,23 @@ export const PALETTE = paletteJson;
 
 /** 类型 -> 渲染属性 */
 export const TYPE_INFO = {
-  grass: { solid: true }, paving: { solid: true }, road: { solid: true }, brick: { solid: true },
-  stone: { solid: true }, wall: { solid: true }, roof_tile: { solid: true }, roof_metal: { solid: true },
-  glass: { solid: true, transparent: true }, window_lit: { solid: true, emissive: true },
-  wood: { solid: true }, metal: { solid: true }, foliage: { solid: true },
-  trunk: { solid: true }, water: { solid: false, transparent: true, liquid: true },
-  lamp: { solid: true, emissive: true }, decor: { solid: true }
+  grass: { solid: true },
+  paving: { solid: true },
+  road: { solid: true },
+  brick: { solid: true },
+  stone: { solid: true },
+  wall: { solid: true },
+  roof_tile: { solid: true },
+  roof_metal: { solid: true },
+  glass: { solid: true, transparent: true },
+  window_lit: { solid: true, emissive: true },
+  wood: { solid: true },
+  metal: { solid: true },
+  foliage: { solid: true },
+  trunk: { solid: true },
+  water: { solid: false, transparent: true, liquid: true },
+  lamp: { solid: true, emissive: true },
+  decor: { solid: true },
 };
 export const TYPE_NAMES = Object.keys(TYPE_INFO);
 
@@ -28,7 +39,9 @@ for (const r of PALETTE.ranges) {
 for (let i = 1; i < 256; i++) {
   const hex = PALETTE.colors[String(i)] || '#ff00ff';
   const n = parseInt(hex.slice(1), 16);
-  COLORS[i * 3] = (n >> 16) & 255; COLORS[i * 3 + 1] = (n >> 8) & 255; COLORS[i * 3 + 2] = n & 255;
+  COLORS[i * 3] = (n >> 16) & 255;
+  COLORS[i * 3 + 1] = (n >> 8) & 255;
+  COLORS[i * 3 + 2] = n & 255;
 }
 
 export const typeName = (index) => (index > 0 ? TYPE_NAMES[TYPE_OF[index]] : 'air');
@@ -43,14 +56,22 @@ export const idx = (type, n = 0) => RANGE_START[type] + n;
 /** 在指定类型的分段里找和 '#rrggbb' 最接近的颜色编号（简单的加权 RGB 距离） */
 export function nearestColour(hex, types) {
   const n = parseInt(hex.slice(1), 16);
-  const r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255;
-  let best = 0, bestD = Infinity;
+  const r = (n >> 16) & 255,
+    g = (n >> 8) & 255,
+    b = n & 255;
+  let best = 0,
+    bestD = Infinity;
   for (const range of PALETTE.ranges) {
     if (!types.includes(range.type)) continue;
     for (let i = range.start; i <= range.end; i++) {
-      const dr = COLORS[i * 3] - r, dg = COLORS[i * 3 + 1] - g, db = COLORS[i * 3 + 2] - b;
+      const dr = COLORS[i * 3] - r,
+        dg = COLORS[i * 3 + 1] - g,
+        db = COLORS[i * 3 + 2] - b;
       const d = 2 * dr * dr + 4 * dg * dg + 3 * db * db;
-      if (d < bestD) { bestD = d; best = i; }
+      if (d < bestD) {
+        bestD = d;
+        best = i;
+      }
     }
   }
   return best;

@@ -12,7 +12,8 @@ export function buildWorld(campus, opts = {}) {
   const cfg = makeConfig(opts.config);
   const warnings = [];
   const projection = createProjection(campus.origin);
-  const prepared = [], volumes = [];
+  const prepared = [],
+    volumes = [];
   for (const { entry, buffer } of opts.landmarks || []) {
     if (entry.enabled === false) continue;
     try {
@@ -20,13 +21,26 @@ export function buildWorld(campus, opts = {}) {
       warnings.push(...w);
       const lm = prepareLandmark(entry, merged, projection, cfg);
       prepared.push(lm);
-      if (opts.keepVolumes) volumes.push({ id: entry.id, merged, anchor: lm.anchor, heading: lm.heading, up: entry.offset?.up || 0, s: cfg.voxelSize });
+      if (opts.keepVolumes)
+        volumes.push({
+          id: entry.id,
+          merged,
+          anchor: lm.anchor,
+          heading: lm.heading,
+          up: entry.offset?.up || 0,
+          s: cfg.voxelSize,
+        });
     } catch (err) {
       warnings.push(`[地标 ${entry.id}] 加载失败，保留自动生成的建筑：${err.message}`);
     }
   }
   const cleared = findClearedBuildings(campus.buildings, prepared, cfg);
-  const result = voxelizeCampus(campus, { config: cfg, skipBuildings: new Set(cleared.map((c) => c.id)), surroundings: opts.surroundings, trees: opts.trees });
+  const result = voxelizeCampus(campus, {
+    config: cfg,
+    skipBuildings: new Set(cleared.map((c) => c.id)),
+    surroundings: opts.surroundings,
+    trees: opts.trees,
+  });
   for (const lm of prepared) stampLandmark(result.world, lm);
   const landmarks = prepared.map(({ blocks, footprint, ...rest }) => ({ ...rest, blockCount: blocks.v.length }));
   return { ...result, landmarks, cleared, warnings, volumes };

@@ -20,11 +20,18 @@ const mix = (a, b, t) => /** @type {RGB} */ (a.map((v, i) => Math.round(v + (b[i
 const rgb = (a) => `rgb(${a.join(',')})`;
 
 /** 一天的关键帧：[时刻 0-1, 天顶色, 地平线色] */
-const KEYS = /** @type {[number, RGB, RGB][]} */ ([
-  [0, '#0d1330', '#26305c'], [0.2, '#33407a', '#f39a6b'], [0.28, '#5fa8e6', '#ffd9a0'],
-  [0.5, '#4f9ee8', '#bfe4ff'], [0.72, '#5a86d6', '#ffc48a'], [0.8, '#4a3a7a', '#ff7a5a'],
-  [0.9, '#141a3d', '#2e3566'], [1, '#0d1330', '#26305c']
-].map(([t, a, b]) => [t, hex(a), hex(b)]));
+const KEYS = /** @type {[number, RGB, RGB][]} */ (
+  [
+    [0, '#0d1330', '#26305c'],
+    [0.2, '#33407a', '#f39a6b'],
+    [0.28, '#5fa8e6', '#ffd9a0'],
+    [0.5, '#4f9ee8', '#bfe4ff'],
+    [0.72, '#5a86d6', '#ffc48a'],
+    [0.8, '#4a3a7a', '#ff7a5a'],
+    [0.9, '#141a3d', '#2e3566'],
+    [1, '#0d1330', '#26305c'],
+  ].map(([t, a, b]) => [t, hex(a), hex(b)])
+);
 
 /**
  * 某一时刻的天顶色和地平线色
@@ -57,7 +64,8 @@ export function nightness(t) {
  */
 export function clockText(t) {
   const min = Math.floor((((t % 1) + 1) % 1) * 1440);
-  const h = Math.floor(min / 60), m = min % 60;
+  const h = Math.floor(min / 60),
+    m = min % 60;
   return `${String(h).padStart(2, '0')}:${String(m - (m % 10)).padStart(2, '0')}`;
 }
 
@@ -85,11 +93,25 @@ export function createHomeSky(host) {
   const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
   const rnd = seeded(7);
   const stars = Array.from({ length: 90 }, () => [rnd(), rnd() * 0.6, rnd() * 6]);
-  const clouds = Array.from({ length: 7 }, () => ({ x: rnd(), y: 0.08 + rnd() * 0.35, w: (14 + rnd() * 22) | 0, v: 0.00004 + rnd() * 0.00008 }));
-  const hills = /** @type {[number, RGB][]} */ ([[0.62, hex('#3d7a3f')], [0.7, hex('#4f8a46')], [0.78, hex('#5e9e52')]]);
+  const clouds = Array.from({ length: 7 }, () => ({
+    x: rnd(),
+    y: 0.08 + rnd() * 0.35,
+    w: (14 + rnd() * 22) | 0,
+    v: 0.00004 + rnd() * 0.00008,
+  }));
+  const hills = /** @type {[number, RGB][]} */ ([
+    [0.62, hex('#3d7a3f')],
+    [0.7, hex('#4f8a46')],
+    [0.78, hex('#5e9e52')],
+  ]);
   const NIGHT = hex('#141a32');
 
-  let W = 0, H = 0, raf = 0, running = false, last = 0, clockShown = '';
+  let W = 0,
+    H = 0,
+    raf = 0,
+    running = false,
+    last = 0,
+    clockShown = '';
 
   function fit() {
     W = canvas.width = Math.ceil(window.innerWidth / PX);
@@ -118,10 +140,11 @@ export function createHomeSky(host) {
     const still = motion.matches;
     const t = still ? STILL_T : (ms / DAY_MS + START_T) % 1;
     const [top, bot] = skyColors(t);
-    const bands = 10, skyH = H * 0.72;
+    const bands = 10,
+      skyH = H * 0.72;
     for (let i = 0; i < bands; i++) {
       g.fillStyle = rgb(mix(top, bot, i / (bands - 1)));
-      g.fillRect(0, Math.floor(skyH * i / bands), W, Math.ceil(skyH / bands) + 1);
+      g.fillRect(0, Math.floor((skyH * i) / bands), W, Math.ceil(skyH / bands) + 1);
     }
 
     const night = nightness(t);
@@ -185,13 +208,28 @@ export function createHomeSky(host) {
     raf = 0;
   }
 
-  window.addEventListener('resize', () => { fit(); if (running) { pause(); kick(); } });
+  window.addEventListener('resize', () => {
+    fit();
+    if (running) {
+      pause();
+      kick();
+    }
+  });
   document.addEventListener('visibilitychange', () => (document.hidden ? pause() : kick()));
-  motion.addEventListener?.('change', () => { pause(); kick(); });
+  motion.addEventListener?.('change', () => {
+    pause();
+    kick();
+  });
   fit();
 
   return {
-    start() { running = true; kick(); },
-    stop() { running = false; pause(); }
+    start() {
+      running = true;
+      kick();
+    },
+    stop() {
+      running = false;
+      pause();
+    },
   };
 }

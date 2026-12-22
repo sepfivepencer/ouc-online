@@ -17,14 +17,68 @@ export function paletteRgb(index) {
 export function modelBoxes(m, { glow, gain = 1 } = {}) {
   const rgb = m.colors.map((h) => [1, 3, 5].map((i) => Math.min(1, lin(parseInt(h.slice(i, i + 2), 16) / 255) * gain)));
   return m.boxes.map(([x, y, z, w, h, d, c]) => ({
-    at: [(x + w / 2) * m.cell, y * m.cell, (z + d / 2) * m.cell], size: [w * m.cell, h * m.cell, d * m.cell], c: rgb[c], glow: glow?.(y * m.cell) ?? 0
+    at: [(x + w / 2) * m.cell, y * m.cell, (z + d / 2) * m.cell],
+    size: [w * m.cell, h * m.cell, d * m.cell],
+    c: rgb[c],
+    glow: glow?.(y * m.cell) ?? 0,
   }));
 }
 
 const FACES = [
-  [[1, 0, 0], [[1, 0, 1], [1, 0, 0], [1, 1, 0], [1, 1, 1]]], [[-1, 0, 0], [[0, 0, 0], [0, 0, 1], [0, 1, 1], [0, 1, 0]]],
-  [[0, 1, 0], [[0, 1, 1], [1, 1, 1], [1, 1, 0], [0, 1, 0]]], [[0, -1, 0], [[0, 0, 0], [1, 0, 0], [1, 0, 1], [0, 0, 1]]],
-  [[0, 0, 1], [[0, 0, 1], [1, 0, 1], [1, 1, 1], [0, 1, 1]]], [[0, 0, -1], [[1, 0, 0], [0, 0, 0], [0, 1, 0], [1, 1, 0]]]
+  [
+    [1, 0, 0],
+    [
+      [1, 0, 1],
+      [1, 0, 0],
+      [1, 1, 0],
+      [1, 1, 1],
+    ],
+  ],
+  [
+    [-1, 0, 0],
+    [
+      [0, 0, 0],
+      [0, 0, 1],
+      [0, 1, 1],
+      [0, 1, 0],
+    ],
+  ],
+  [
+    [0, 1, 0],
+    [
+      [0, 1, 1],
+      [1, 1, 1],
+      [1, 1, 0],
+      [0, 1, 0],
+    ],
+  ],
+  [
+    [0, -1, 0],
+    [
+      [0, 0, 0],
+      [1, 0, 0],
+      [1, 0, 1],
+      [0, 0, 1],
+    ],
+  ],
+  [
+    [0, 0, 1],
+    [
+      [0, 0, 1],
+      [1, 0, 1],
+      [1, 1, 1],
+      [0, 1, 1],
+    ],
+  ],
+  [
+    [0, 0, -1],
+    [
+      [1, 0, 0],
+      [0, 0, 0],
+      [0, 1, 0],
+      [1, 1, 0],
+    ],
+  ],
 ];
 
 /**
@@ -32,11 +86,18 @@ const FACES = [
  *   at = 底面中心；c = 调色板编号或线性 RGB
  */
 export function boxGeometry(boxes) {
-  const pos = [], nrm = [], col = [], tile = [], glow = [], index = [];
-  const uvm = [], bev = []; // 细腻画风用：面内坐标（米）、到四条棱的距离（1/64 米）
+  const pos = [],
+    nrm = [],
+    col = [],
+    tile = [],
+    glow = [],
+    index = [];
+  const uvm = [],
+    bev = []; // 细腻画风用：面内坐标（米）、到四条棱的距离（1/64 米）
   for (const b of boxes) {
     const rgb = Array.isArray(b.c) ? b.c : paletteRgb(b.c);
-    const [w, h, d] = b.size, [cx, y0, cz] = b.at;
+    const [w, h, d] = b.size,
+      [cx, y0, cz] = b.at;
     for (const [n, corners] of FACES) {
       const base = pos.length / 3;
       const shade = n[1] === 1 ? 1 : n[1] === -1 ? 0.6 : 0.9;
@@ -48,9 +109,22 @@ export function boxGeometry(boxes) {
         glow.push(b.glow ?? 0);
       }
       const P = (k) => corners[k].map((v, a) => v * b.size[a]);
-      const span = (i, j) => { const p = P(i), q = P(j); return Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]); };
-      const fw = span(0, 1), fh = span(0, 3);
-      for (const [u, v] of [[0, 0], [fw, 0], [fw, fh], [0, fh]]) { uvm.push(u, v); bev.push(u * 64, (fw - u) * 64, v * 64, (fh - v) * 64); }
+      const span = (i, j) => {
+        const p = P(i),
+          q = P(j);
+        return Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]);
+      };
+      const fw = span(0, 1),
+        fh = span(0, 3);
+      for (const [u, v] of [
+        [0, 0],
+        [fw, 0],
+        [fw, fh],
+        [0, fh],
+      ]) {
+        uvm.push(u, v);
+        bev.push(u * 64, (fw - u) * 64, v * 64, (fh - v) * 64);
+      }
       index.push(base, base + 1, base + 2, base, base + 2, base + 3);
     }
   }

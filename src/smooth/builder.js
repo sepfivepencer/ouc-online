@@ -58,7 +58,9 @@ export class MeshBuilder {
   vertex(p, n, rgb, tile, u, v, glow, fac) {
     const i = this.count++, i3 = i * 3, i4 = i * 4, a = this.a;
     a.position[i3] = p[0]; a.position[i3 + 1] = p[1]; a.position[i3 + 2] = p[2];
-    a.normal[i3] = n[0] * 127; a.normal[i3 + 1] = n[1] * 127; a.normal[i3 + 2] = n[2] * 127;
+    // 退化的面求不出法线：给个朝上的，长度为 0 的法线在着色器里会变成 NaN，被泛光抹成一大块黑
+    const ok = Math.abs(n[0]) + Math.abs(n[1]) + Math.abs(n[2]) > 0.1;
+    a.normal[i3] = ok ? n[0] * 127 : 0; a.normal[i3 + 1] = ok ? n[1] * 127 : 127; a.normal[i3 + 2] = ok ? n[2] * 127 : 0;
     for (let k = 0; k < 3; k++) a.color[i3 + k] = Math.min(1, rgb[k]) * 65535;
     a.tile[i] = tile; a.glow[i] = glow; a.bid[i] = this.id;
     a.uvm[i * 2] = u; a.uvm[i * 2 + 1] = v;

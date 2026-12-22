@@ -1,7 +1,7 @@
 // 校园平面图（2D canvas），小地图的底图。
 const AREA_COLORS = {
   grass: '#7fb069', forest: '#4f8a46', garden: '#9cc97a', water: '#5a9bd4', pitch: '#62a85a',
-  track: '#c0624a', plaza: '#d8cfbd', parking: '#a8a49c', sand: '#e3d19a'
+  track: '#c0624a', plaza: '#d8cfbd', yard: '#cfcabc', parking: '#a8a49c', sand: '#e3d19a'
 };
 const BUILDING_COLORS = {
   teaching: '#e7dcc8', dormitory: '#d9a679', library: '#c9b28f', sports: '#b9c6d3',

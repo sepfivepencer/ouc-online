@@ -14,16 +14,16 @@ ZOOM, CELL, HALF = 12, 64, 60  # 瓦片级别、格子边长（米）、半边�
 # 海岸线从北到南；sea 是海在折线的哪一侧
 COASTS = {
     'ouc-west': {
-        'sea': 'east', 'beach': 34,
+        'sea': 'east', 'beach': 34, 'forecast': {'lat': 35.765, 'lon': 120.05},  # forecast：取潮位和海浪的位置
         'line': [[640, -4200], [700, -2900], [768, -1767], [748, -1322], [864, -1070], [990, -856], [980, -702],
                  [768, -605], [612, -430], [496, -217], [481, -23], [496, 248], [554, 461], [719, 529], [709, 616],
                  [535, 733], [302, 888], [186, 1043], [70, 1198], [-17, 1372], [-76, 1620], [-300, 2300], [-700, 3000], [-500, 4200]],
     },
 }
 
-# 每校的招牌环境：street 行道树树种权重；groves 按名字指定整片树种；lotus 种荷花的水面；bikes 停放的自行车多少；sea 海鸥和船
+# 每校的招牌环境：street 行道树树种权重；groves 按名字指定整片树种；lotus 种荷花的水面；bikes 停放的自行车多少；boats 渔船
 SCENES = {
-    'ouc-west': {'street': {'blossom': 0.45, 'evergreen': 0.35, 'plain': 0.2}, 'bikes': 0.5, 'gulls': 16, 'boats': 5},
+    'ouc-west': {'street': {'blossom': 0.45, 'evergreen': 0.35, 'plain': 0.2}, 'bikes': 0.5, 'boats': 5},
     'tsinghua': {'street': {'ginkgo': 0.45, 'plain': 0.45, 'evergreen': 0.1}, 'groves': {'百年银杏林': 'ginkgo', '世纪林': 'evergreen'},
                  'lotus': ['荷花池', '水木清华池'], 'bikes': 1.6},
 }

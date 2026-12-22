@@ -45,7 +45,7 @@ function open(school, { checkVersion = true } = {}) {
 /** 换画风：重新生成当前学校，人还站在原来的地方 */
 function switchStyle(style) {
   if (loading || !view?.campus) return;
-  const { campus } = view, resume = tour.snapshot();
+  const campus = view.school, resume = tour.snapshot();
   saveStyle(style);
   run(`正在换成${STYLES[style]}画风`, current, async (signal, updated) => {
     // 重新生成时要再下载一遍地标模型，网站更新后旧文件已经不在了

@@ -6,12 +6,14 @@ import { cleanRing, triangulate, offsetRing, clipHalf, signedArea, edgesOf } fro
 
 export const LAYERS = ['base', 'green', 'paved', 'court', 'bank', 'water', 'walk', 'kerb', 'road', 'mark'];
 const Y = 1;
-const C = {
+/** 地面各部分的颜色（线性 RGB） */
+export const GROUND_RGB = {
   grass: hexRgb('#69a548'), lawn: hexRgb('#74b04c'), woods: hexRgb('#568c42'), garden: hexRgb('#6fab4a'),
-  plaza: hexRgb('#cfc6b4'), parking: hexRgb('#8b9097'), pitch: hexRgb('#5fb24a'), track: hexRgb('#cf5f48'), sand: hexRgb('#ecd9a8'),
+  plaza: hexRgb('#cfc6b4'), parking: hexRgb('#8b9097'), pitch: hexRgb('#5fb24a'), track: hexRgb('#cf5f48'), sand: hexRgb('#ecd9a8'), yard: hexRgb('#c3beb1'),
   bank: hexRgb('#b9ac90'), water: hexRgb('#3fb0c8'), walk: hexRgb('#d3cab9'), kerb: hexRgb('#e6e0d2'),
   major: hexRgb('#6d737d'), minor: hexRgb('#757b85'), service: hexRgb('#878c93'), path: hexRgb('#d9cdb6'), steps: hexRgb('#c9bda6'), white: hexRgb('#f4f2ea')
 };
+const C = GROUND_RGB;
 const ORDER = { path: 0, steps: 0, service: 1, minor: 2, major: 3 };
 
 /** 三角形最长不超过这么多格：上千米的大三角形贴着镜头时深度算不准，会盖住离地一两厘米的东西 */
@@ -63,7 +65,7 @@ export function buildGround(campus, { s, bounds, coast }) {
 
   const AREA = {
     grass: ['green', C.lawn, 'grass_top'], garden: ['green', C.garden, 'grass_top'], forest: ['green', C.woods, 'grass_top'],
-    parking: ['paved', C.parking, 'asphalt'], plaza: ['paved', C.plaza, 'paving'], sand: ['paved', C.sand, 'sand'],
+    parking: ['paved', C.parking, 'asphalt'], plaza: ['paved', C.plaza, 'paving'], yard: ['paved', C.yard, 'paving'], sand: ['paved', C.sand, 'sand'],
     pitch: ['court', C.pitch, 'grass_side'], track: ['court', C.track, 'plaster'], water: ['water', C.water, 'water']
   };
   for (const a of campus.areas) {

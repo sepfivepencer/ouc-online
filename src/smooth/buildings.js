@@ -68,8 +68,9 @@ function ringShade(b, ring, y, rgb, tile) {
  * @param {import('./builder.js').MeshBuilder} b
  * @param {object} bd campus.json 的建筑
  * @param {object} cfg @param {number} seed 和方块世界用同一个种子，颜色才一致
+ * @param {{simple?:boolean}} [opts] simple：远处的房子，省掉勒脚、檐口、屋顶设备和入口
  */
-export function buildBuilding(b, bd, cfg, seed) {
+export function buildBuilding(b, bd, cfg, seed, { simple: plain = false } = {}) {
   const s = cfg.voxelSize;
   const ring = cleanRing(bd.footprint.map(([x, z]) => [x / s, z / s]));
   if (ring.length < 3 || Math.abs(signedArea(ring)) < 3) return false;
@@ -132,30 +133,30 @@ export function buildBuilding(b, bd, cfg, seed) {
   for (const h of holes) walls(h, true);
 
   // ---- 勒脚和檐口 ----
-  if (grounded) ringBand(b, ring, y0, y0 + 0.55, 0.12, 0, baseRgb, TILE_ID.stone, { occ: 1 });
+  if (grounded && !plain) ringBand(b, ring, y0, y0 + 0.55, 0.12, 0, baseRgb, TILE_ID.stone, { occ: 1 });
   const flatTiles = [TILE_ID.paving, TILE_ID.plaster_top];
 
   // ---- 屋顶 ----
   const simple = ring.length <= 14;
   if (roof !== 'flat' && !['dome', 'cone', 'onion'].includes(roof) && !(simple && (isConvex(ring) || rectCover(ring)))) roof = 'flat';
   if (roof === 'flat') {
-    ringBand(b, ring, y1 - 0.42, y1 + 0.05, 0.34, 0, trim, TILE_ID.plaster, { under: true });
+    if (!plain) ringBand(b, ring, y1 - 0.42, y1 + 0.05, 0.34, 0, trim, TILE_ID.plaster, { under: true });
     ringBand(b, ring, y1 + 0.05, y1 + 0.85, 0, 0.32, wall, patternTile, { inner: true, top: false });
-    ringBand(b, ring, y1 + 0.85, y1 + 1.03, 0.1, 0.42, COPING, TILE_ID.plaster, { inner: true, under: true });
+    if (!plain) ringBand(b, ring, y1 + 0.85, y1 + 1.03, 0.1, 0.42, COPING, TILE_ID.plaster, { inner: true, under: true });
     for (const h of holes) {
       const back = h.slice().reverse();
       holeParapet(b, back, y1, wall, patternTile);
     }
     const deck = area > 500 && rng() < 0.25 ? hexRgb('#a3aa98') : DECK;
-    polyTop(b, offsetRing(ring, -0.3), holes, y1 + 0.02, mul(deck, 0.9 + rng() * 0.2), flatTiles[rng() < 0.5 ? 0 : 1], true);
-    rooftop(b, ring, holes, y1 + 0.02, rng, bd.kind, wall, patternTile, area);
+    polyTop(b, offsetRing(ring, -0.3), holes, y1 + 0.02, mul(deck, 0.9 + rng() * 0.2), flatTiles[rng() < 0.5 ? 0 : 1], !plain);
+    if (!plain) rooftop(b, ring, holes, y1 + 0.02, rng, bd.kind, wall, patternTile, area);
   } else {
     const rr = lift(rgbOf(roofIdx)), rt = TYPE_NAMES[TYPE_OF[roofIdx]] === 'roof_metal' ? TILE_ID.roof_metal : TILE_ID.roof_tile;
     slopedRoof(b, { bd, ring, holes, roof, y: y1, rgb: rr, tile: rt, wall, patternTile, trim, cfg, s });
   }
 
   // ---- 入口 ----
-  if (grounded) entrance(b, ring, y0, sto, bd, trim, area, bseed);
+  if (grounded && !plain) entrance(b, ring, y0, sto, bd, trim, area, bseed);
   return true;
 }
 

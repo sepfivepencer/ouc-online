@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { boxGeometry } from './boxModel.js';
 import { idx, typeName } from './palette.js';
 import { hash3 } from './rng.js';
+import { hexRgb } from '../smooth/builder.js';
 
 const MAX = 5200;
 const G = [idx('grass', 1), idx('grass', 3), idx('grass', 5)];
@@ -17,12 +18,12 @@ const flower = (rgb, seed) => [...blades(.2, 4, seed), ...[0, 1, 2].flatMap((i) 
 
 /**
  * @param {number} [R] 草丛的半径（米）
- * @param {THREE.BufferGeometry[]} [shapes] 换用别的草丛模型（细腻画风），顺序同下面的 defs
+ * @param {{all:THREE.BufferGeometry[], flower:(hex:string, seed:number)=>THREE.BufferGeometry}} [shapes] 换用别的草丛模型（细腻画风），顺序同下面的 defs
  */
 export function createGrassTufts(parent, material, R = 30, shapes) {
   const defs = [blades(.24, 7, 1), blades(.4, 8, 2), flower([.85, .7, .08], 3), flower([.78, .78, .85], 4), flower([.5, .16, .6], 5)];
   const meshes = defs.map((d, i) => {
-    const m = new THREE.InstancedMesh(shapes?.[i] ?? boxGeometry(d), material, MAX);
+    const m = new THREE.InstancedMesh(shapes?.all[i] ?? boxGeometry(d), material, MAX);
     m.frustumCulled = false; m.receiveShadow = true; m.count = 0;
     parent.add(m);
     return m;
@@ -32,6 +33,15 @@ export function createGrassTufts(parent, material, R = 30, shapes) {
   const mat = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), p = new THREE.Vector3(), s = new THREE.Vector3();
   return {
     setWorld(w) { world = w; last.set(1e9, 1e9); },
+    /** 换成当地这个月开的花：最多三种颜色 @param {string[]} colours */
+    setFlowers(colours) {
+      if (!colours.length) return;
+      for (let i = 0; i < 3; i++) {
+        const m = meshes[2 + i], hex = colours[i % colours.length];
+        m.geometry.dispose();
+        m.geometry = shapes ? shapes.flower(hex, 3 + i) : boxGeometry(flower(hexRgb(hex), 3 + i));
+      }
+    },
     /** flowers：0-1，花的多少（冬天没有）；cover：积雪盖住矮草 */
     update(x, z, { flowers, cover }) {
       if (!world) return;

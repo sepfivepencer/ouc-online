@@ -2,11 +2,11 @@
 
 export const DESKTOP = {
   maxPixelRatio: 2, lodDistance: 200, shadowMapSize: 2048, shadowRange: 110, shadowEvery: 1,
-  bloom: true, simpleLight: false, lamps: 4, propRange: 1, grassRadius: 30, treeRadius: 78, particles: 1, nightDim: 0.2
+  bloom: true, simpleLight: false, lamps: 4, propRange: 1, grassRadius: 30, treeRadius: 78, particles: 1, nightDim: 0.2, birds: 42, people: 72
 };
 export const MOBILE = {
   maxPixelRatio: 1.5, lodDistance: 180, shadowMapSize: 1024, shadowRange: 60, shadowEvery: 2,
-  bloom: false, simpleLight: true, lamps: 2, propRange: 0.6, grassRadius: 18, treeRadius: 42, particles: 0.5, nightDim: 0 // 没有泛光，夜里少压暗一些
+  bloom: false, simpleLight: true, lamps: 2, propRange: 0.6, grassRadius: 18, treeRadius: 42, particles: 0.5, nightDim: 0, birds: 16, people: 24 // 没有泛光，夜里少压暗一些
 };
 
 /** 手机的清晰度档位，从最省到最清楚；一开始用 MOBILE.maxPixelRatio 那一档 */

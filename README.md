@@ -13,7 +13,15 @@
 - **两种画风**：「细腻」沿真实轮廓重建建筑，墙面是直的、弧墙是顺的，窗洞有深度，坡屋顶是真正的斜面，树冠蓬松，道路边缘平滑；「方块」是原来的像素体素。工具栏的「🎨」按钮切换，人留在原地，选择会记住；网址加 `?style=voxel` 或 `?style=smooth` 可以直接指定
 - **校园生成**：底层是 1 方块 = 1 米的体素世界；教学楼、宿舍、图书馆、体育馆等用不同外墙；平顶、四坡、双坡、单坡、穹顶屋顶；窗户、门、楼层线脚；草地、道路、广场、跑道、水面、程序生成的树
 - **天气和季节**：默认跟随学校当地的实时天气（Open-Meteo）、时间和日期。太阳按经纬度计算；云、雾、雨、雪、雷电、积雪、积水会随天气变化；树按树种开花、变黄、落叶。也可以在「天气」面板里手动切换
-- **校园环境**：行道树、人行道、草丛野花、路灯（夜里真的照亮地面）、长椅、自行车、灌木；内置学校还有真实地形和招牌环境：海大西海岸的海、沙滩、海鸥和西边的山，清华的荷塘和银杏
+- **真实世界的数据**（打开「天气」面板能看到此刻的情况）：
+  - 校外街区：内置学校边界外约 800 米的房子、马路、公交站和校门按真实位置生成（Overture Maps），楼层数是估计的
+  - 树：清华的两万多棵树按卫星树冠高度图种，位置、高矮、冠幅都是真的；其他学校没有可靠数据，仍由程序生成
+  - 海：海大西海岸的潮位、浪高、水温跟随预报，涨潮退潮时水边线会移动。近岸潮位是近似值，不能用来判断能不能下海
+  - 天空：约 5000 颗真实的星星、行星、月亮的位置和月相；中国空间站和国际空间站过境时会从头顶飞过；PM2.5 高时远处发灰，沙尘天发黄
+  - 飞机：附近的真实航班（需要部署共享缓存 Worker，没部署时没有飞机）
+  - 鸟和野花：按当月在学校附近真实记录到的种类出现（iNaturalist），走近会惊飞，旁边会显示鸟名
+  - 作息：按法定节假日、调休、周末和寒暑假决定上不上课，打上下课铃（可以关），课间和饭点路上人多，假期人少，下雨打伞。海大用的是高校常见作息，不是官方时间，在 `data/calendar/timetables.json` 里改
+- **校园环境**：行道树、人行道、草丛野花、路灯（夜里真的照亮地面）、长椅、自行车、灌木；内置学校还有真实地形和招牌环境：海大西海岸的海、沙滩和西边的山，清华的荷塘和银杏
 - **室内**：走到楼前按 E 进去。每层的范围由外墙推出，按用途布置成图书馆、教室、宿舍、食堂、体育馆、礼堂、展厅，有楼梯，窗外能看到校园。室内布局是按用途生成的，不是真实平面图
 - **渲染**：4 倍多重采样抗锯齿、方向光阴影、雾、天空、昼夜切换和时间流动、夜间窗户和路灯发光、可选泛光。细腻画风的砖、瓦、窗都由着色器按米画出来，棱角磨圆，墙角有柔和暗部；方块画风用 32×32 像素材质图集和逐顶点环境光遮蔽
 - **手机**：虚拟摇杆和触屏按钮、适配小屏和横屏；默认用省电的画质，并按实际帧率自动调整清晰度（`src/app/quality.js`）
@@ -77,19 +85,28 @@ src/
   data/        Nominatim、Overpass、投影、campus.json 转换与 Schema、IndexedDB 缓存、内置学校
   engine/      体素世界（32×32 区块）、体素化、mesher、LOD、Worker、材质图集、天空昼夜、物理、射线
   smooth/      细腻画风：建筑、屋顶、地标、地面的平滑网格，树，材质
-  weather/     太阳位置、季节、天气代码到画面参数的换算、Open-Meteo 请求
+  weather/     太阳、月亮、星星、空间站的位置，季节，天气、海况、空气质量的请求和换算
+  life/        校历和作息、铃声、行人路网、鸟的长相和习性、野花花期、航班（除铃声外都是纯函数）
   interior/    室内布局（plan.js 是纯函数）、家具模型、进出楼时的方块修改和还原
   landmarks/   .vox 解析、manifest 校验、放置与清场、按需加载
   app/         首页、校园视图、游览（角色、镜头、标签、小地图、搜索、截图）、人物模型和捏脸面板、开发者模式
 data/
   schools/<id>/campus.json         内置学校
   schools/<id>/surroundings.json   可选：外围真实地形、海岸线、招牌环境（行道树树种、荷塘等）
+  schools/<id>/district.json       可选：校外街区、公交站、校门
+  schools/<id>/trees.json          可选：真实的树
+  schools/<id>/nature.json         可选：附近的鸟和植物记录
+  calendar/                        法定节假日、各校作息表
+  sky/stars.json                   星表
   assets/                          Poly Haven 素材转成的小物件和材质
   landmarks/                       共享调色板、模板、各学校的地标
 scripts/
   fetch-school.mjs                 预生成内置学校数据
   landmarks/                       地标、模板、调色板生成脚本（Python）
   surroundings.py                  生成外围地形
+  district.py trees.py nature.py   生成内置学校的校外街区、树、鸟和植物
+  holidays.py                      更新节假日（国务院每年 11 月公布，每年跑一次）
+  stars.py                         打包星表
   polyhaven.py                     把 Poly Haven 模型和材质转成方块风格
 docs/landmark-spec.md              地标模型规范
 tests/                             vitest 单元测试
@@ -167,7 +184,12 @@ Three.js · Vite · Web Worker · IndexedDB · ajv（JSON Schema）· vitest · 
 - 地图数据来自 [OpenStreetMap](https://www.openstreetmap.org/copyright)，© OpenStreetMap contributors，按 [ODbL](https://opendatacommons.org/licenses/odbl/) 许可提供。界面右下角和截图里都有标注。由 OSM 生成的 `data/schools/*/campus.json` 同样适用 ODbL。
 - 学校搜索使用 [Nominatim](https://nominatim.org/)，遵守其[使用规则](https://operations.osmfoundation.org/policies/nominatim/)：只在提交搜索时请求、每秒最多 1 次、带标识（浏览器自动发送 Referer，脚本设置 User-Agent）。
 - 校园要素来自 [Overpass API](https://overpass-api.de/)。
-- 实时天气来自 [Open-Meteo](https://open-meteo.com/)（[CC BY 4.0](https://open-meteo.com/en/license)）。免费接口只限非商业使用，网站如果开始盈利需要换成付费方案，见其[条款](https://open-meteo.com/en/terms)。只发送学校的大致坐标，不发送用户位置。
+- 天气、海况和空气质量来自 [Open-Meteo](https://open-meteo.com/)（[CC BY 4.0](https://open-meteo.com/en/license)）。免费接口只限非商业使用，网站如果开始盈利需要换成付费方案，见其[条款](https://open-meteo.com/en/terms)。只发送学校的大致坐标，不发送用户位置。
 - 外围地形来自 [Terrain Tiles](https://registry.opendata.aws/terrain-tiles/)（Mapzen / AWS Open Data，含 SRTM、GMTED2010 等公开高程数据，[署名要求](https://github.com/tilezen/joerd/blob/master/docs/attribution.md)）。
+- 校外街区来自 [Overture Maps](https://overturemaps.org/)（ODbL），其中东亚建筑轮廓来自 [Zenodo 8174931](https://zenodo.org/records/8174931)（CC BY 4.0）。`data/schools/*/district.json` 同样适用 ODbL。
+- 清华的树来自 [Meta 和世界资源研究所的全球树冠高度图 v2](https://registry.opendata.aws/dataforgood-fb-forests/)（CC BY 4.0）。
+- 鸟和植物的种类、记录次数来自 [iNaturalist](https://www.inaturalist.org/) 的观察记录，不使用照片。非内置学校打开时只发送约 1 公里精度的学校坐标。
+- 空间站轨道来自 [CelesTrak](https://celestrak.org/)，航班来自 [adsb.lol](https://www.adsb.lol/)（ODbL）。
+- 星表来自 [d3-celestial](https://github.com/ofrohn/d3-celestial)（BSD-3-Clause），节假日来自 [holiday-cn](https://github.com/NateScarlet/holiday-cn)（MIT），轨道计算用 [satellite.js](https://github.com/shashwatak/satellite-js)（MIT），许可证全文见 `public/third-party-licenses.txt`。
 - 庭院灯、野餐桌、盆栽、礁石、浮标模型和草地、沙子、树皮等材质由 [Poly Haven](https://polyhaven.com/license) 的 CC0 素材转成。
 - 其余材质、人物、地标模型均为本项目原创；模型中不包含校徽或学校 Logo。

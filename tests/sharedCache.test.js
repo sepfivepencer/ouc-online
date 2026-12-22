@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
-import { handle, parseParams, looksValid } from '../worker/core.js';
-import { fetchFromCache, fetchCampusRaw } from '../src/data/overpass.js';
+import { handle, parseParams, looksValid, KEEP_DAYS } from '../worker/core.js';
+import { fetchFromCache, fetchCampusRaw, snapBbox } from '../src/data/overpass.js';
 
 const enc = (o) => new TextEncoder().encode(JSON.stringify(o));
 const GOOD = { version: 0.6, elements: [{ type: 'way', id: 1, tags: { building: 'yes' } }] };
@@ -11,7 +11,7 @@ function memoryKV() {
   return {
     m,
     async getWithMetadata(k) { const v = m.get(k); return v ? { value: v.value.buffer.slice(0), metadata: v.metadata } : { value: null, metadata: null }; },
-    async put(k, value, { metadata } = {}) { m.set(k, { value: new Uint8Array(value), metadata }); }
+    async put(k, value, { metadata, expirationTtl } = {}) { m.set(k, { value: new Uint8Array(value), metadata, expirationTtl }); }
   };
 }
 
@@ -49,6 +49,78 @@ describe('shared cache worker', () => {
   });
 });
 
+describe('缓存 Worker 的额度保护', () => {
+  const ask = (env, { bbox = BBOX, headers = {} } = {}, overpass = vi.fn(async () => new Response(enc(GOOD)))) => handle(new Request(`https://w/osm?${bbox}`, { headers }), env, overpass);
+
+  it('KV 写不进去时照常返回数据', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const env = { CAMPUS_CACHE: { ...memoryKV(), async put() { throw new Error('KV put() limit exceeded for the day.'); } } };
+    const r = await ask(env);
+    expect(r.status).toBe(200);
+    expect(await r.json()).toEqual(GOOD);
+    expect(warn).toHaveBeenCalledOnce();
+    warn.mockRestore();
+  });
+  it('范围只差一点点时共用同一份缓存', async () => {
+    const env = { CAMPUS_CACHE: memoryKV() };
+    const overpass = vi.fn(async () => new Response(enc(GOOD)));
+    await ask(env, { bbox: 'bbox=36.00012,120.00034,36.00981,120.00977' }, overpass);
+    const r = await ask(env, { bbox: 'bbox=36.00008,120.00041,36.00990,120.00969' }, overpass);
+    expect(r.headers.get('X-Cache')).toBe('HIT');
+    expect(overpass).toHaveBeenCalledOnce();
+    const [saved] = env.CAMPUS_CACHE.m.values();
+    expect(saved.expirationTtl).toBe(KEEP_DAYS * 86400);
+  });
+  it('重新下载太多次返回 429，已经缓存的不受影响，有旧数据时先给旧的', async () => {
+    const kv = memoryKV();
+    let left = 1;
+    const env = { CAMPUS_CACHE: kv, MISS_LIMITER: { limit: vi.fn(async () => ({ success: left-- > 0 })) } };
+    const headers = { 'CF-Connecting-IP': '203.0.113.7' };
+    expect((await ask(env, { headers })).status).toBe(200);
+    expect(env.MISS_LIMITER.limit).toHaveBeenCalledWith({ key: '203.0.113.7' });
+
+    const overpass = vi.fn();
+    const other = 'bbox=37.00000,120.00000,37.01000,120.01000';
+    expect((await ask(env, { headers, bbox: other }, overpass)).status).toBe(429);
+    expect(overpass).not.toHaveBeenCalled();
+    expect((await ask(env, { headers })).headers.get('X-Cache')).toBe('HIT');
+    expect(env.MISS_LIMITER.limit).toHaveBeenCalledTimes(2);
+
+    for (const v of kv.m.values()) v.metadata = { cachedAt: '2020-01-01T00:00:00Z' };
+    expect((await ask(env, { headers })).headers.get('X-Cache')).toBe('STALE');
+  });
+  it('只让自己的网页读取', async () => {
+    const env = { CAMPUS_CACHE: memoryKV() };
+    for (const origin of ['https://gtaschool.tech', 'http://localhost:5173']) {
+      const r = await ask(env, { headers: { Origin: origin } });
+      expect(r.status).toBe(200);
+      expect(r.headers.get('Access-Control-Allow-Origin')).toBe(origin);
+      expect(r.headers.get('Vary')).toBe('Origin');
+    }
+    const overpass = vi.fn();
+    for (const origin of ['https://evil.example', 'https://gtaschool.tech.evil.example', 'null']) {
+      const r = await ask({ CAMPUS_CACHE: memoryKV() }, { headers: { Origin: origin } }, overpass);
+      expect(r.status).toBe(403);
+      expect(r.headers.get('Access-Control-Allow-Origin')).toBeNull();
+    }
+    expect(overpass).not.toHaveBeenCalled();
+  });
+});
+
+describe('snapBbox', () => {
+  it('只向外扩，最多扩一格', () => {
+    expect(snapBbox({ south: 35.77412, west: 120.02891, north: 35.78401, east: 120.0401 })).toEqual({ south: 35.774, west: 120.028, north: 35.785, east: 120.041 });
+    expect(snapBbox({ south: -33.8899, west: -70.6612, north: -33.8801, east: -70.6501 })).toEqual({ south: -33.89, west: -70.662, north: -33.88, east: -70.65 });
+  });
+  it('已经对齐的范围不会再变（网站和 Worker 各算一次，结果必须相同）', () => {
+    for (let i = 0; i < 2000; i++) {
+      const south = (i * 37) / 1000, west = -180 + (i * 163) / 1000;
+      const once = snapBbox({ south, west, north: south + 0.0123, east: west + 0.0456 });
+      expect(snapBbox(once)).toEqual(once);
+    }
+  });
+});
+
 describe('client uses the shared cache first', () => {
   const school = { id: 'w1', name: '测试大学', lat: 36.005, lon: 120.005, osm: { type: 'way', id: 1 }, bbox: { south: 36, north: 36.01, west: 120, east: 120.01 } };
   it('reads from the cache and never calls Overpass', async () => {
@@ -68,6 +140,15 @@ describe('client uses the shared cache first', () => {
     expect(raw).toEqual(GOOD);
     expect(fetchImpl.mock.calls.some(([u]) => String(u).includes('overpass'))).toBe(true);
   });
+  it('网站发出的范围和 Worker 存的键一致', async () => {
+    const bbox = { south: 35.774123, west: 120.028917, north: 35.784011, east: 120.040155 };
+    let asked;
+    await fetchFromCache('https://c', { areaId: 3600012345, bbox }, { fetchImpl: async (url) => { asked = new URL(url); return new Response(JSON.stringify(GOOD)); } });
+    expect(asked.searchParams.get('bbox')).toBe('35.774,120.028,35.785,120.041');
+    // 还没更新的旧页面发 5 位小数，也落到同一个键
+    const old = new URL('https://c/osm?area=3600012345&bbox=35.77412,120.02892,35.78401,120.04016');
+    expect(parseParams(asked).key).toBe(parseParams(old).key);
+  });
   it('fetchFromCache rejects non-Overpass JSON', async () => {
     await expect(fetchFromCache('https://c', { bbox: school.bbox }, { fetchImpl: async () => new Response('{"x":1}') })).rejects.toThrow();
   });
@@ -81,9 +162,9 @@ describe('航班转发', () => {
   ] };
   it('按半度的格子问，只留在飞的，单位换成米', async () => {
     const upstream = vi.fn(async () => new Response(JSON.stringify(reply)));
-    const r = await handle(new Request('https://w/planes?lat=35.774&lon=120.028'), {}, upstream);
+    const r = await handle(new Request('https://w/planes?lat=35.774&lon=120.028', { headers: { Origin: 'https://gtaschool.tech' } }), {}, upstream);
     expect(upstream.mock.calls[0][0]).toBe('https://api.adsb.lol/v2/point/36/120/45');
-    expect(r.headers.get('Access-Control-Allow-Origin')).toBe('*');
+    expect(r.headers.get('Access-Control-Allow-Origin')).toBe('https://gtaschool.tech');
     expect(await r.json()).toEqual({ at: 5000, planes: [['CA1234', 36.1, 120.2, 10058, 231, 90, 'A320', 2]] });
   });
   it('参数不对返回 400，对方出错返回 502', async () => {

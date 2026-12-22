@@ -3,11 +3,13 @@
 // 这样别人没法往缓存里塞假数据，Worker 也不会变成任意查询的开放代理。
 // 另外替浏览器转发校园附近的航班（adsb.lol 不允许网页直接读），同一片区域三分钟内只问一次。
 // 为了留在免费额度内（每个请求 10 ms CPU）：不解析 JSON，只检查开头和结尾的几百字节。
-import { buildQuery, OVERPASS_ENDPOINTS, QUERY_VERSION } from '../src/data/overpass.js';
+import { buildQuery, OVERPASS_ENDPOINTS, QUERY_VERSION, snapBbox } from '../src/data/overpass.js';
 import { APP_USER_AGENT } from '../src/data/http.js';
 
 /** 缓存保留多久（天）；过期后下次请求会重新下载 */
 export const MAX_AGE_DAYS = 60;
+/** KV 里最多留多久（天）：比 MAX_AGE_DAYS 长，Overpass 坏掉时还有旧数据可用；到期自动删除，1 GB 空间不会越积越满 */
+export const KEEP_DAYS = 120;
 /** 和前端的单校区上限一致（3 km），留一点余量 */
 const MAX_SPAN_DEG = 0.05;
 /** KV 单个值上限 25 MiB；更大的学校不进缓存，前端会自动改为直连 */
@@ -17,15 +19,12 @@ const MAX_BYTES = 25 * 1024 * 1024;
 export const PLANES_TTL = 180;
 const PLANES_NM = 45;
 
-const CORS = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Methods': 'GET, OPTIONS',
-  'Access-Control-Expose-Headers': 'X-Cache, X-Cached-At'
-};
+/** 能用这个 Worker 的网页：线上网站和本地开发。只挡得住别人的网页，脚本可以伪造 Origin，刷量靠限流挡 */
+const ALLOWED_ORIGINS = /^(https:\/\/gtaschool\.tech|http:\/\/(localhost|127\.0\.0\.1)(:\d+)?)$/;
 
-const json = (status, body) => new Response(JSON.stringify(body), { status, headers: { ...CORS, 'Content-Type': 'application/json; charset=utf-8' } });
+const json = (status, body) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json; charset=utf-8' } });
 
-/** 解析并检查参数：bbox=south,west,north,east（必填），area=Overpass area id（可选） */
+/** 解析并检查参数：bbox=south,west,north,east（必填，会向外对齐到格子），area=Overpass area id（可选） */
 export function parseParams(url) {
   const nums = (url.searchParams.get('bbox') || '').split(',').map(Number);
   if (nums.length !== 4 || nums.some((n) => !Number.isFinite(n))) return { error: 'bbox 格式应为 south,west,north,east' };
@@ -36,8 +35,8 @@ export function parseParams(url) {
   const areaText = url.searchParams.get('area');
   const areaId = areaText ? Number(areaText) : null;
   if (areaText && !(Number.isInteger(areaId) && areaId > 2400000000)) return { error: 'area 无效' };
-  const bbox = { south, west, north, east };
-  const key = `osm/v${QUERY_VERSION}/${areaId ?? 'bbox'}/${south},${west},${north},${east}.json`;
+  const bbox = snapBbox({ south, west, north, east });
+  const key = `osm/v${QUERY_VERSION}/${areaId ?? 'bbox'}/${bbox.south},${bbox.west},${bbox.north},${bbox.east}.json`;
   return { bbox, areaId, key };
 }
 
@@ -97,13 +96,33 @@ async function planes(url, fetchImpl) {
   }
 }
 
+/** 同一个 IP 短时间内要重新下载的学校太多。已经缓存的学校不走这里，所以共用一个 IP 的校园网不受影响 */
+async function tooManyMisses(request, env) {
+  if (!env.MISS_LIMITER) return false;
+  const { success } = await env.MISS_LIMITER.limit({ key: request.headers.get('CF-Connecting-IP') ?? 'unknown' });
+  return !success;
+}
+
 /**
  * @param {Request} request
- * @param {{CAMPUS_CACHE: KVNamespace}} env
+ * @param {{CAMPUS_CACHE: KVNamespace, MISS_LIMITER?: RateLimit}} env
  * @param {typeof fetch} [fetchImpl]
  */
 export async function handle(request, env, fetchImpl = fetch) {
-  if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
+  const origin = request.headers.get('Origin');
+  if (origin && !ALLOWED_ORIGINS.test(origin)) return json(403, { error: '这个接口只给 gtaschool.tech 使用' });
+  const res = await route(request, env, fetchImpl);
+  res.headers.set('Vary', 'Origin');
+  if (origin) {
+    res.headers.set('Access-Control-Allow-Origin', origin);
+    res.headers.set('Access-Control-Allow-Methods', 'GET, OPTIONS');
+    res.headers.set('Access-Control-Expose-Headers', 'X-Cache, X-Cached-At');
+  }
+  return res;
+}
+
+async function route(request, env, fetchImpl) {
+  if (request.method === 'OPTIONS') return new Response(null, { status: 204 });
   if (request.method !== 'GET') return json(405, { error: '只支持 GET' });
   const url = new URL(request.url);
   if (url.pathname === '/health') return json(200, { ok: true, queryVersion: QUERY_VERSION });
@@ -117,16 +136,23 @@ export async function handle(request, env, fetchImpl = fetch) {
   const cachedAt = found?.metadata?.cachedAt;
   const fresh = hit && cachedAt && Date.now() - Date.parse(cachedAt) < MAX_AGE_DAYS * 86400_000;
   if (hit && (fresh || url.searchParams.get('stale') === '1')) {
-    return new Response(hit.body, { headers: { ...CORS, 'Content-Type': 'application/json', 'X-Cache': 'HIT', 'X-Cached-At': cachedAt || '', 'Cache-Control': 'public, max-age=3600' } });
+    return new Response(hit.body, { headers: { 'Content-Type': 'application/json', 'X-Cache': 'HIT', 'X-Cached-At': cachedAt || '', 'Cache-Control': 'public, max-age=3600' } });
   }
-  const { bytes, errors } = await fromOverpass(buildQuery({ areaId: p.areaId, bbox: p.bbox }), fetchImpl);
+  const limited = await tooManyMisses(request, env);
+  const { bytes, errors } = limited ? {} : await fromOverpass(buildQuery({ areaId: p.areaId, bbox: p.bbox }), fetchImpl);
   if (!bytes) {
-    // 下载失败但有过期的旧数据：先给旧的
-    if (hit) return new Response(hit.body, { headers: { ...CORS, 'Content-Type': 'application/json', 'X-Cache': 'STALE', 'X-Cached-At': cachedAt || '' } });
+    // 不能下载，但有过期的旧数据：先给旧的
+    if (hit) return new Response(hit.body, { headers: { 'Content-Type': 'application/json', 'X-Cache': 'STALE', 'X-Cached-At': cachedAt || '' } });
+    if (limited) return json(429, { error: '下载新学校太频繁，请一分钟后再试' });
     return json(502, { error: 'Overpass 暂时不可用', detail: errors });
   }
   const now = new Date().toISOString();
-  await env.CAMPUS_CACHE.put(p.key, bytes, { metadata: { cachedAt: now } });
-  return new Response(bytes, { headers: { ...CORS, 'Content-Type': 'application/json', 'X-Cache': 'MISS', 'X-Cached-At': now } });
+  try {
+    await env.CAMPUS_CACHE.put(p.key, bytes, { metadata: { cachedAt: now }, expirationTtl: KEEP_DAYS * 86400 });
+  } catch (e) {
+    // 例如当天的免费写入次数用完了：数据已经拿到，照常返回，只是这次不缓存
+    console.warn('KV 写入失败，这次只返回数据、不缓存：', e);
+  }
+  return new Response(bytes, { headers: { 'Content-Type': 'application/json', 'X-Cache': 'MISS', 'X-Cached-At': now } });
 }
 

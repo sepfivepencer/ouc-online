@@ -241,12 +241,13 @@ export function createCampusView(container, opts = {}) {
       tufts.dispose();
       lampLights.dispose();
       precipitation.dispose();
-      env.nightSky.dispose();
+      env.dispose();
       heightMap.dispose();
       for (const m of Object.values(materials)) m.dispose();
       post.dispose();
       atlas.dispose();
       renderer.dispose();
+      renderer.forceContextLoss(); // dispose() 不会关掉 WebGL 上下文，而浏览器同时只允许十几个
       container.replaceChildren();
     }
   };

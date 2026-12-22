@@ -275,6 +275,14 @@ export function createEnvironment(scene, renderer, opts = {}) {
       sun.position.copy(focus).addScaledVector(sun.userData.dir, 400);
       sky.position.copy(targetPos);
       nightSky.update(targetPos, renderer);
+    },
+    dispose() {
+      nightSky.dispose();
+      for (const o of [sky, hemi, sun, sun.target]) o.removeFromParent();
+      sky.geometry.dispose();
+      sky.material.dispose();
+      hemi.dispose();
+      sun.dispose(); // 连同阴影贴图
     }
   };
 }

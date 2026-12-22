@@ -7,10 +7,15 @@ export const BUILTIN_SCHOOLS = [
   { id: 'ouc-west', name: '中国海洋大学 西海岸校区', city: '青岛', country: '中国' }
 ].filter((s) => files[`/data/schools/${s.id}/campus.json`]);
 
-export async function loadBuiltinCampus(id) {
+/**
+ * @param {string} id
+ * @param {{signal?:AbortSignal}} [opts]
+ * @returns {Promise<object|null>} 不是内置学校时返回 null；下载失败时抛错
+ */
+export async function loadBuiltinCampus(id, { signal } = {}) {
   const getUrl = files[`/data/schools/${id}/campus.json`];
   if (!getUrl) return null;
-  const res = await fetch(await getUrl());
+  const res = await fetch(await getUrl(), { signal });
   if (!res.ok) throw new Error(`内置数据加载失败：HTTP ${res.status}`);
   return res.json();
 }

@@ -45,7 +45,7 @@ export function createPostFX(renderer, scene, camera, { samples = 4, grade = fal
     renderer.getSize(size);
     // EffectComposer 自带的画布没有抗锯齿，这里换成多重采样的
     const pr = renderer.getPixelRatio();
-    composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(size.x * pr, size.y * pr, { type: THREE.HalfFloatType, samples }));
+    composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(size.x * pr, size.y * pr, { type: THREE.HalfFloatType, samples, stencilBuffer: true }));
     composer.setPixelRatio(pr);
     composer.setSize(size.x, size.y);
     composer.addPass(new RenderPass(scene, camera));

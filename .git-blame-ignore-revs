@@ -1,0 +1,5 @@
+# git blame 和 GitHub 的 Blame 页面会跳过这里列出的提交，显示真正写那一行的提交
+# 本地要先运行一次：git config blame.ignoreRevsFile .git-blame-ignore-revs
+
+# 全仓库用 Prettier 排版
+9759d160304f6c02ed119bcb4a79e2428f6b5fb7

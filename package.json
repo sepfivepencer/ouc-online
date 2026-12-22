@@ -7,7 +7,9 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "lint": "eslint src tests worker",
+    "lint": "eslint src tests worker api",
+    "format": "prettier --write \"**/*.{js,mjs,css}\"",
+    "format:check": "prettier --check \"**/*.{js,mjs,css}\"",
     "test": "vitest run",
     "test:browser": "playwright test",
     "fetch-school": "node scripts/fetch-school.mjs",
@@ -18,6 +20,7 @@
     "@playwright/test": "^1.63.0",
     "eslint": "^10.17.0",
     "globals": "^17.15.1",
+    "prettier": "^3.10.3",
     "vite": "^6.4.6",
     "vitest": "^5.1.2"
   },

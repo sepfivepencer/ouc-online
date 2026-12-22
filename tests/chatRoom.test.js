@@ -15,12 +15,8 @@ beforeEach(() => {
   sockets = fake.sockets;
   states = [];
   errors = [];
-  room = createChatRoom({
-    url: 'wss://api/rooms/r15505849',
-    onChange: (s) => states.push(s),
-    onError: (...e) => errors.push(e),
-    WebSocketImpl: fake.FakeSocket,
-  });
+  room = createChatRoom({ url: 'wss://api/rooms/r15505849', WebSocketImpl: fake.FakeSocket });
+  room.listen({ change: (s) => states.push(s), error: (...e) => errors.push(e) });
 });
 afterEach(() => {
   room.dispose();

@@ -2,6 +2,25 @@
 import * as THREE from 'three';
 import { el } from './ui.js';
 
+const v = new THREE.Vector3();
+/**
+ * 把 HTML 元素放到 3D 位置的正上方，每帧调用一次。
+ * @returns {(node:HTMLElement, pos:THREE.Vector3, rise?:number)=>void} rise：再抬高多少
+ */
+export function overhead(layer, camera) {
+  const w = layer.clientWidth,
+    h = layer.clientHeight;
+  return (node, pos, rise = 0) => {
+    v.copy(pos)
+      .setY(pos.y + rise)
+      .project(camera);
+    const show = v.z < 1 && Math.abs(v.x) < 1.1 && Math.abs(v.y) < 1.1;
+    node.style.display = show ? '' : 'none';
+    if (show)
+      node.style.transform = `translate(-50%, -100%) translate(${((v.x + 1) / 2) * w}px, ${((1 - v.y) / 2) * h}px)`;
+  };
+}
+
 export function createLabels(parent, camera) {
   const layer = el('div', { class: 'labels' });
   parent.append(layer);
@@ -9,7 +28,6 @@ export function createLabels(parent, camera) {
   let items = [];
   let near = [];
   let timer = 0;
-  const v = new THREE.Vector3();
   let visible = true;
   let tag = null; // 会动的标签：旁边那只鸟叫什么
   const tagEl = el('div', { class: 'label tag' });
@@ -63,17 +81,7 @@ export function createLabels(parent, camera) {
           }
         near = next;
       }
-      const w = layer.clientWidth,
-        h = layer.clientHeight;
-      const put = (node, pos, rise = 0) => {
-        v.copy(pos)
-          .setY(pos.y + rise)
-          .project(camera);
-        const show = v.z < 1 && Math.abs(v.x) < 1.1 && Math.abs(v.y) < 1.1;
-        node.style.display = show ? '' : 'none';
-        if (show)
-          node.style.transform = `translate(-50%, -100%) translate(${((v.x + 1) / 2) * w}px, ${((1 - v.y) / 2) * h}px)`;
-      };
+      const put = overhead(layer, camera);
       for (const it of near) put(it.el, it.pos);
       if (tag) put(tagEl, tag.pos, tag.rise ?? 0.6);
     },

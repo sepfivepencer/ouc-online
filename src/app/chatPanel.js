@@ -1,20 +1,16 @@
 // 校园里的聊天面板：左边一个「💬 聊天」按钮，点开是这所学校的聊天室；登录并起了昵称的人还有「好友」一栏。
-// 聊天室的连接在 chatRoom.js，好友和私聊窗口在 friendsPanel.js。
+// 房间的连接在 chatRoom.js，好友和私聊窗口在 friendsPanel.js。
 import { el, toast } from './ui.js';
 import { confirmButton, createMessageList, createSayForm, when } from './chatParts.js';
-import { createChatRoom, roomIdOf } from './chatRoom.js';
 import { createFriendsPanel } from './friendsPanel.js';
 import { explain } from './loginForm.js';
 
 /**
  * @param {HTMLElement} host
- * @param {{account:ReturnType<import('./account.js').createAccount>, campus:object, onLogin:()=>void, onOpen?:()=>void}} opts
- *   onLogin：没登录的人想发言；onOpen：面板打开了，手机上要收起别的面板
- * @returns {{open:()=>void, close:()=>void, dispose:()=>void}|null} 没配置账号接口时没有聊天室
+ * @param {{account:ReturnType<import('./account.js').createAccount>, room:ReturnType<import('./chatRoom.js').createChatRoom>, onLogin:()=>void, onOpen?:()=>void}} opts
+ *   onLogin：没登录的人想发言；onOpen：面板或私聊窗口打开了，手机上要收起别的面板
  */
-export function createChatPanel(host, { account, campus, onLogin, onOpen }) {
-  const url = account.roomUrl(roomIdOf(campus));
-  if (!url) return null;
+export function createChatPanel(host, { account, room, onLogin, onOpen }) {
   let opened = false,
     /** 连上过一次才显示按钮：聊天室还没部署或连不上时，不放一个点了没用的按钮 */
     ready = false,
@@ -253,10 +249,9 @@ export function createChatPanel(host, { account, campus, onLogin, onOpen }) {
     if (!onFriends) messages.toBottom();
   }
 
-  const room = createChatRoom({
-    url,
-    onChange: () => render(),
-    onError(text, of) {
+  const stopListening = room.listen({
+    change: () => render(),
+    error(text, of) {
       toast(text);
       if (of === 'say') say.putBack(sending);
     },
@@ -298,9 +293,25 @@ export function createChatPanel(host, { account, campus, onLogin, onOpen }) {
   return {
     open,
     close,
+    isFriend: (id) => friends.relation(id) === 'friend',
+    /**
+     * 在校园里点了一个人：是好友就打开私聊
+     * @returns {HTMLElement|null} 不是好友时，返回「加好友」之类的按钮
+     */
+    meet(person) {
+      if (person.id && friends.relation(person.id) === 'friend') {
+        onOpen?.();
+        friends.open(person.id);
+        return null;
+      }
+      const action = person.id ? friends.action(person) : null;
+      if (!person.id) toast('这位同学没有登录或没起昵称，加不了好友');
+      else if (!action) toast('登录并起个昵称后，可以加 TA 为好友');
+      return action;
+    },
     dispose() {
       unwatch();
-      room.dispose();
+      stopListening();
       friends.dispose();
       button.remove();
       panel.remove();

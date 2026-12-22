@@ -568,6 +568,47 @@ body {
   pointer-events: none !important;
   overflow: hidden;
 }
+/* 其他人头顶的昵称，可以点 */
+.names {
+  position: absolute;
+  inset: 0;
+  pointer-events: none !important;
+  overflow: hidden;
+}
+.name-spot {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+.name-spot > * {
+  pointer-events: auto;
+  font: inherit;
+  font-size: 12px;
+  white-space: nowrap;
+  padding: 2px 8px;
+  color: #fff;
+  background: rgba(43, 38, 32, 0.72);
+  border: 0;
+  border-radius: 10px;
+}
+.name-spot > button {
+  cursor: pointer;
+}
+.name-spot > .friend {
+  background: var(--accent);
+}
+.name-spot > :not(.name) {
+  color: var(--ink);
+  background: var(--panel);
+  border: 2px solid #2b2620;
+}
+.touch .name-spot > button {
+  padding: 6px 10px;
+}
 .label {
   position: absolute;
   left: 0;

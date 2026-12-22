@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { startPoint } from '../src/app/spawn.js';
+import { scatter, startPoint } from '../src/app/spawn.js';
 import { validateManifest } from '../src/landmarks/manifest.js';
 import { createProjection } from '../src/data/projection.js';
 import { World } from '../src/engine/world.js';
@@ -48,6 +48,21 @@ describe('spawn point', () => {
     expect(lm).toEqual({ x: 5.5, z: 14.5, yaw: Math.PI });
     const mid = startPoint({ ...view, result: { landmarks: [], bounds: { x0: -10, x1: 20, z0: 0, z1: 8 } } });
     expect(mid).toEqual({ x: 5.5, z: 4.5, yaw: Math.PI });
+  });
+
+  it('spreads people out by a few steps, but never into a wall', () => {
+    const world = plaza();
+    const start = { x: 0.5, z: 0.5, yaw: 1 };
+    const spots = [0, 0.3, 0.6, 0.9].map((v) => scatter(world, start, () => v));
+    for (const p of spots) {
+      expect(Math.hypot(p.x - 0.5, p.z - 0.5)).toBeGreaterThanOrEqual(1.5);
+      expect(Math.hypot(p.x - 0.5, p.z - 0.5)).toBeLessThanOrEqual(4.5);
+      expect(p.yaw).toBe(1);
+    }
+    expect(new Set(spots.map((p) => p.x)).size).toBe(4);
+    for (let z = -9; z <= 9; z++)
+      for (let x = -9; x <= 9; x++) if (x || z) for (let y = 1; y < 9; y++) world.set(x, y, z, idx('wall', 0));
+    expect(scatter(world, start)).toBe(start);
   });
 
   it('rejects an incomplete spawn', () => {

@@ -1,6 +1,7 @@
 // 出生点：打开学校时人站在哪、朝哪边看。
 import { typeName } from '../engine/palette.js';
 import { createProjection } from '../data/projection.js';
+import { collides, standHeight } from '../engine/physics.js';
 
 /** 找一个适合出生的位置：从 (x, z) 向外螺旋，优先路面和铺装 */
 export function findSpawn(world, x0, z0, maxR = 120) {
@@ -18,6 +19,25 @@ export function findSpawn(world, x0, z0, maxR = 120) {
     }
   }
   return fallback || { x: x0, z: z0 };
+}
+
+/** 地面高度；这里站不了人（楼里、水里、树干上）时返回 null */
+export function groundAt(world, x, z) {
+  const y = standHeight(world, x, z, 2);
+  return world.get(Math.floor(x), 0, Math.floor(z)) && !collides(world, { x, y, z }) ? y : null;
+}
+
+/** 从起点随机走开几步：大家打开同一所学校时起点一样，不错开就会叠在一起 */
+export function scatter(world, start, rng = Math.random) {
+  for (let i = 0; i < 8; i++) {
+    const a = rng() * Math.PI * 2,
+      r = 1.5 + rng() * 3;
+    const x = start.x + Math.cos(a) * r,
+      z = start.z + Math.sin(a) * r,
+      y = groundAt(world, x, z);
+    if (y != null) return { ...start, x, z, y: y + 1 };
+  }
+  return start;
 }
 
 /** 经纬度和朝向（度，从正北顺时针）→ 方块坐标和角色朝向（弧度，0 = 朝南） */

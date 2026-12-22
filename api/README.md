@@ -58,7 +58,7 @@ sed -i '' 's/REPLACE_WITH_D1_ID/你的id/' wrangler.toml
 grep database_id wrangler.toml
 ```
 
-这个 id 不是密钥，建议也在 GitHub 上改好提交，以后更新时就不用再填。
+这个 id 不是密钥。改动留在这台电脑上就行，以后 `git pull` 不会冲掉它；换了电脑，用 `npx wrangler d1 list` 查到再填一次。
 
 然后建表，问是否继续时输入 `y`：
 
@@ -140,6 +140,10 @@ cd api
 npx wrangler d1 migrations apply gtaschool-db --remote   # 没有新的迁移文件时什么也不做
 npx wrangler deploy
 ```
+
+如果 `git pull` 说 `wrangler.toml` 的本地改动会被覆盖，先执行 `git stash`，再 `git pull`，最后 `git stash pop`，填好的 id 就会放回去。
+
+更新后打开 https://api.gtaschool.tech/health ，应仍是四个 `true`。
 
 ## 免费额度（2026-12 查询）
 

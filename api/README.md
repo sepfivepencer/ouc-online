@@ -49,6 +49,8 @@
 
 ## 第一次部署（Mac，约 25 分钟）
 
+gtaschool.tech 已经做完这一节，平时更新看后面的「自动部署」。这里留给换账号或从头搭一套时用。
+
 需要：Cloudflare 账号，Node.js 22.19 或更新版本（`node -v` 查看）。
 
 ### 1. 检查域名已经在 Cloudflare
@@ -69,14 +71,7 @@ npx wrangler d1 create gtaschool-db
 
 最后一条会输出 `database_id`（一串带横线的字符）。问要不要帮你写进配置文件时，输入 `n`。
 
-把 `wrangler.toml` 里的 `REPLACE_WITH_D1_ID` 换成它（引号保留）：
-
-```bash
-sed -i '' 's/REPLACE_WITH_D1_ID/你的id/' wrangler.toml
-grep database_id wrangler.toml
-```
-
-这个 id 不是密钥。改动留在这台电脑上就行，以后 `git pull` 不会冲掉它；换了电脑，用 `npx wrangler d1 list` 查到再填一次。
+用文本编辑器打开 `wrangler.toml`，把 `database_id` 引号里的内容换成它，并提交到仓库，自动部署也要用。这个 id 不是密钥：没有你的 Cloudflare 账号，知道它也打不开数据库。
 
 然后建表，问是否继续时输入 `y`：
 
@@ -150,24 +145,55 @@ GitHub 仓库 → **Settings** → **Secrets and variables** → **Actions** →
 
 想先关掉登录功能，删掉这个变量再发布一次即可，云端数据不受影响。
 
-## 更新
+## 自动部署
+
+`api/` 有改动的 PR 合并到 `main` 后，`.github/workflows/api.yml` 会自动检查代码、更新数据库、部署 Worker，最后打开 `/health` 自查，大约两三分钟。**平时只管合并 PR，不用在自己电脑上运行命令。** 进度看仓库的 **Actions** → “Deploy API”，绿色就是成功；失败时 GitHub 会发邮件。
+
+开 PR 时只检查：在临时的本地数据库里执行一遍迁移文件，再试着打包，不会碰线上。
+
+### 只需设置一次
+
+**1. 生成 API Token。** 打开 [Cloudflare 的 Account API tokens](https://dash.cloudflare.com/?to=/:account/settings/api-tokens)（在 **Manage account** → **Settings** → **Access management** 里），点 **Create token**，名字填 `github-deploy-api`，选 **Start from scratch**，权限只加这三项：
+
+| 范围 | 权限 | 级别 | 用来 |
+| --- | --- | --- | --- |
+| Entire Account | Workers Scripts | Edit | 上传 Worker |
+| Entire Account | D1 | Edit | 执行迁移文件 |
+| Specified Domains → `gtaschool.tech` | Workers Routes | Edit | 每次部署都会确认一遍 `api.gtaschool.tech` 这个域名 |
+
+前两项是一条 policy，第三项点 **Add policy** 再加一条。Edit 在有的页面上写作 Write，是同一个意思。最后点 **Review token** → **Create token**，Token 只显示这一次。
+
+**2. 存进 GitHub。** 打开 [仓库的 Actions secrets](https://github.com/sepfivepencer/ouc-online/settings/secrets/actions)，点 **New repository secret**，存两个（要在 **Secrets** 里，不是旁边的 **Variables**）：
+
+| Name | 内容 |
+| --- | --- |
+| `CLOUDFLARE_API_TOKEN` | 刚才生成的 Token |
+| `CLOUDFLARE_ACCOUNT_ID` | 账号编号。在 `api` 目录运行 `npx wrangler whoami` 能看到，Cloudflare 后台网址 `dash.cloudflare.com/` 后面那一串也是它 |
+
+**3. 试一次。** **Actions** → “Deploy API” → **Run workflow**，变绿就好了。
+
+**Token 能改线上的接口和数据库，不要发给任何人，也不要写进代码。** 泄露了马上在 Cloudflare 的同一个页面删掉它，再生成一个新的，更新 GitHub 里的 `CLOUDFLARE_API_TOKEN`。GitHub 登录、Resend 和 `EMAIL_KEY` 这几个密钥一直存在 Cloudflare，自动部署不会动它们，也不用存进 GitHub。
+
+### 出了问题
+
+- **检查没过**：线上没有变化，还是旧版。点进红色的那一步看原因。
+- **`Authentication error`**：Token 过期、被删了，或者少了上面三项权限之一。
+- **新版有毛病，要退回去**：在 GitHub 上打开那个 PR，点 **Revert**，合并它生成的新 PR，会自动部署回旧代码。数据库的改动不会退回，所以迁移文件只增加表和列，不删、不改名，旧代码才能照常运行。
+- **GitHub Actions 用不了，要自己部署**：
 
 ```bash
 cd ~/Downloads/gtaschool-api
-git stash        # 先收起填好的数据库 id
 git pull
-git stash pop    # 再放回来
 cd api
-grep database_id wrangler.toml                           # 应该是你的 id，不是 REPLACE_WITH_D1_ID
-npx wrangler d1 migrations apply gtaschool-db --remote   # 没有新的迁移文件时什么也不做
+npx wrangler d1 migrations apply gtaschool-db --remote
 npx wrangler deploy
 ```
 
-先更新数据库再部署，顺序不要反。更新后打开 https://api.gtaschool.tech/health ，应全是 `true`。
+先更新数据库再部署，顺序不要反。`git pull` 提示 `wrangler.toml` 的本地改动会被覆盖时，先执行 `git checkout -- api/wrangler.toml` 再拉：以前数据库 id 只填在自己电脑上，现在仓库里已经有了。
 
 ## 管理聊天室
 
-管理员按 GitHub 编号认，写在 `wrangler.toml` 的 `ADMIN_GITHUB_IDS` 里，改了要重新部署。**要用 GitHub 登录**，用邮箱登录的是另一个账号，不是管理员。
+管理员按 GitHub 编号认，写在 `wrangler.toml` 的 `ADMIN_GITHUB_IDS` 里，改完合并到 `main` 就生效。**要用 GitHub 登录**，用邮箱登录的是另一个账号，不是管理员。
 
 - 鼠标移到（手机上点一下）别人的消息，会多出「删除」和「禁言」。禁言 7 天，在所有学校都不能发言，说过的话也会全部删掉。
 - 被举报的消息会标出次数，但要进到那所学校才看得到。3 个人举报后自动删除，人数在 `room.js` 开头改。

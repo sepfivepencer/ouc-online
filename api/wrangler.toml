@@ -1,5 +1,5 @@
 # 账号接口：Cloudflare Worker + D1（免费额度，不需要绑卡）。和 worker/ 的地图缓存分开部署，互不影响
-# 第一次部署见 api/README.md
+# 合并到 main 后由 .github/workflows/api.yml 自动部署，设置见 api/README.md
 name = "gtaschool-api"
 main = "index.js"
 compatibility_date = "2026-12-01"
@@ -20,7 +20,7 @@ ADMIN_GITHUB_IDS = "251722799"
 [[d1_databases]]
 binding = "DB"
 database_name = "gtaschool-db"
-database_id = "REPLACE_WITH_D1_ID"
+database_id = "6ac88953-fd4f-4802-aa19-7744cf2dff66"
 
 # 限流：同一个账号每种操作（保存、私聊、加好友等）每分钟最多 30 次，免得有人把每天的写入额度刷光
 [[ratelimits]]

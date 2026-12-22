@@ -1,25 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { createChatRoom, roomIdOf } from '../src/app/chatRoom.js';
+import { fakeSockets } from './helpers/fakeSocket.js';
 
 let sockets, room, states, errors;
-class FakeSocket extends EventTarget {
-  constructor(url) {
-    super();
-    Object.assign(this, { url, sent: [], readyState: 1, closed: false });
-    sockets.push(this);
-  }
-  send(data) {
-    this.sent.push(data);
-  }
-  close() {
-    this.closed = true;
-  }
-  get(data) {
-    const text = typeof data === 'string' ? data : JSON.stringify(data);
-    this.dispatchEvent(Object.assign(new Event('message'), { data: text }));
-  }
-}
 const msg = (id, text = `第 ${id} 条`) => ({ id, user: 'u1', name: '小海', text, at: id });
 const hello = (messages = [], more) => ({ type: 'hello', me: null, online: [], guests: 1, messages, ...more });
 const ids = () => room.state.messages.map((m) => m.id);
@@ -27,14 +11,15 @@ const ids = () => room.state.messages.map((m) => m.id);
 beforeEach(() => {
   vi.useFakeTimers();
   vi.spyOn(Math, 'random').mockReturnValue(0.5);
-  sockets = [];
+  const fake = fakeSockets();
+  sockets = fake.sockets;
   states = [];
   errors = [];
   room = createChatRoom({
     url: 'wss://api/rooms/r15505849',
     onChange: (s) => states.push(s),
     onError: (...e) => errors.push(e),
-    WebSocketImpl: FakeSocket,
+    WebSocketImpl: fake.FakeSocket,
   });
 });
 afterEach(() => {

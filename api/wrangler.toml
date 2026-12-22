@@ -22,7 +22,7 @@ binding = "DB"
 database_name = "gtaschool-db"
 database_id = "REPLACE_WITH_D1_ID"
 
-# 限流：同一个账号每分钟最多保存 30 次，免得有人把每天的写入额度刷光
+# 限流：同一个账号每种操作（保存、私聊、加好友等）每分钟最多 30 次，免得有人把每天的写入额度刷光
 [[ratelimits]]
 name = "WRITE_LIMITER"
 namespace_id = "1002"
@@ -37,3 +37,12 @@ class_name = "Room"
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["Room"]
+
+# 收件箱：每个用户一个（inbox.js 里的 Inbox），把私聊推给开着的网页
+[[durable_objects.bindings]]
+name = "INBOXES"
+class_name = "Inbox"
+
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["Inbox"]

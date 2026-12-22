@@ -18,6 +18,7 @@ beforeEach(() => {
     RESEND_API_KEY: 're_x',
     MAIL_FROM: 'Site <login@mail.gtaschool.tech>',
     ROOMS: {},
+    INBOXES: {},
   };
   mails = [];
   github = { user: { id: 7, login: 'benson' }, token: { access_token: 'gho_x' }, calls: [] };

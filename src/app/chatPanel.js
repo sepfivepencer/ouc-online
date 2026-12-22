@@ -1,15 +1,10 @@
-// 校园里的聊天室面板：左边一个「💬 聊天」按钮，点开看消息、发言。连接在 chatRoom.js。
+// 校园里的聊天面板：左边一个「💬 聊天」按钮，点开是这所学校的聊天室；登录并起了昵称的人还有「好友」一栏。
+// 聊天室的连接在 chatRoom.js，好友和私聊窗口在 friendsPanel.js。
 import { el, toast } from './ui.js';
+import { confirmButton, createMessageList, createSayForm, when } from './chatParts.js';
 import { createChatRoom, roomIdOf } from './chatRoom.js';
+import { createFriendsPanel } from './friendsPanel.js';
 import { explain } from './loginForm.js';
-
-const clock = new Intl.DateTimeFormat('zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false });
-const date = new Intl.DateTimeFormat('zh-CN', { month: 'numeric', day: 'numeric' });
-/** 今天的只写时间，更早的加上日期 */
-export function when(at, now = Date.now()) {
-  const sameDay = new Date(at).toDateString() === new Date(now).toDateString();
-  return sameDay ? clock.format(at) : `${date.format(at)} ${clock.format(at)}`;
-}
 
 /**
  * @param {HTMLElement} host
@@ -23,6 +18,8 @@ export function createChatPanel(host, { account, campus, onLogin, onOpen }) {
   let opened = false,
     /** 连上过一次才显示按钮：聊天室还没部署或连不上时，不放一个点了没用的按钮 */
     ready = false,
+    /** 现在看的是「好友」一栏 */
+    onFriends = false,
     renaming = false,
     /** 看过的最后一条；null 表示刚进来，之前的消息都不算未读 */
     seen = null,
@@ -35,7 +32,7 @@ export function createChatPanel(host, { account, campus, onLogin, onOpen }) {
     {
       type: 'button',
       class: 'btn chat-btn hidden',
-      title: '聊天室（回车）',
+      title: '聊天（回车）',
       'aria-expanded': 'false',
       onclick: () => open(),
     },
@@ -43,57 +40,60 @@ export function createChatPanel(host, { account, campus, onLogin, onOpen }) {
     el('span', { class: 'btn-text' }, ' 聊天'),
     badge,
   );
+  const tab = (label, friends, ...more) =>
+    el('button', { type: 'button', class: 'chat-tab', onclick: () => show(friends) }, label, ...more);
+  const friendsBadge = el('span', { class: 'chat-badge hidden' });
+  const roomTab = tab('聊天室', false),
+    friendsTab = tab('好友', true, friendsBadge);
+
   const people = el('summary', {});
-  const names = el('p', {});
-  const list = el('ol', { class: 'chat-list', role: 'log', 'aria-label': '消息' });
+  const names = el('ul', {});
+  const messages = createMessageList({
+    keyOf: (m) => [m, room.state.me, friends.relation(m.user)],
+    isMine: (m) => m.user === room.state.me?.id,
+    row,
+  });
   const foot = el('div', { class: 'chat-foot' });
+  const roomView = el(
+    'div',
+    { class: 'chat-view' },
+    el('details', { class: 'chat-people' }, people, names),
+    messages.node,
+    foot,
+  );
+  const friends = createFriendsPanel({ account, onChange: () => render() });
   const panel = el(
     'section',
-    { class: 'chat-panel hidden', 'aria-label': '聊天室' },
+    { class: 'chat-panel hidden', 'aria-label': '聊天' },
     el(
       'header',
       { class: 'chat-head' },
-      el('details', { class: 'chat-people' }, people, names),
+      roomTab,
+      friendsTab,
       el(
         'button',
         { type: 'button', class: 'modal-close', title: '收起（Esc）', 'aria-label': '收起', onclick: () => close() },
         '×',
       ),
     ),
-    list,
-    foot,
+    roomView,
+    friends.list,
   );
   panel.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape' || e.isComposing) return;
     e.stopPropagation();
     close();
   });
-  host.append(button, panel);
+  host.append(button, panel, friends.box); // 窄屏上私聊窗口盖在面板上，所以放在后面
 
-  const input = el('input', {
-    type: 'text',
-    maxlength: '200',
-    autocomplete: 'off',
-    enterkeyhint: 'send',
+  const say = createSayForm({
+    label: '说点什么',
     placeholder: '说点什么，所有人都能看到',
-    'aria-label': '说点什么',
-  });
-  const sayForm = el(
-    'form',
-    {
-      class: 'chat-form',
-      onsubmit: (e) => {
-        e.preventDefault();
-        const text = input.value.trim();
-        if (!text) return;
-        if (!room.say(text)) return toast('聊天室断开了，正在重新连接');
-        sending = text;
-        input.value = '';
-      },
+    onSay(text) {
+      if (!room.say(text)) throw new Error('聊天室断开了，正在重新连接');
+      sending = text;
     },
-    input,
-    el('button', { type: 'submit', class: 'btn primary' }, '发送'),
-  );
+  });
   const loginButton = el('button', { type: 'button', class: 'btn primary', onclick: onLogin }, '登录后发言');
 
   function nicknameForm() {
@@ -120,7 +120,7 @@ export function createChatPanel(host, { account, campus, onLogin, onOpen }) {
           try {
             renaming = false; // 改成功后账号状态会变，跟着重画
             await account.setNickname(field.value);
-            input.focus();
+            say.input.focus();
           } catch (err) {
             console.warn('[聊天]', err);
             renaming = Boolean(old);
@@ -154,7 +154,7 @@ export function createChatPanel(host, { account, campus, onLogin, onOpen }) {
     else if (kind === 'name') foot.replaceChildren(nicknameForm());
     else
       foot.replaceChildren(
-        sayForm,
+        say.form,
         el(
           'p',
           { class: 'chat-me' },
@@ -164,34 +164,26 @@ export function createChatPanel(host, { account, campus, onLogin, onOpen }) {
       );
   }
 
-  /** 一条消息能做什么。危险的操作要再点一次确认 */
+  /** 一条消息能做什么 */
   function actions(m, me) {
     if (!me) return [];
-    const ask = (label, sure, run) => {
-      const b = el('button', { type: 'button' }, label);
-      b.addEventListener('click', () => {
-        if (b.textContent !== sure) {
-          b.textContent = sure;
-          return;
-        }
-        b.disabled = true;
-        run();
-      });
-      return b;
-    };
-    if (m.user === me.id) return [ask('撤回', '确定撤回？', () => room.remove(m.id))];
+    if (m.user === me.id) return [confirmButton('撤回', '确定撤回？', () => room.remove(m.id))];
+    const friend = friends.action({ id: m.user });
     if (me.admin)
       return [
-        ask('删除', '确定删除？', () => room.remove(m.id)),
-        ask('禁言', '禁言 7 天并删掉 TA 的全部消息？', () => room.mute(m.id)),
+        friend,
+        confirmButton('删除', '确定删除？', () => room.remove(m.id)),
+        confirmButton('禁言', '禁言 7 天并删掉 TA 的全部消息？', () => room.mute(m.id)),
       ];
     return [
-      ask('举报', '确定举报？', () => {
+      friend,
+      confirmButton('举报', '确定举报？', () => {
         if (room.report(m.id)) toast('已举报。几个人举报后，这条消息会自动删除');
       }),
     ];
   }
-  function row(m, me) {
+  function row(m) {
+    const { me } = room.state;
     const tools = el('span', { class: 'chat-tools' }, actions(m, me));
     return el(
       'li',
@@ -201,7 +193,7 @@ export function createChatPanel(host, { account, campus, onLogin, onOpen }) {
         onclick: (e) => {
           if (e.target.closest('button')) return;
           const on = tools.classList.contains('on');
-          list.querySelector('.chat-tools.on')?.classList.remove('on');
+          messages.node.querySelector('.chat-tools.on')?.classList.remove('on');
           tools.classList.toggle('on', !on);
         },
       },
@@ -217,55 +209,56 @@ export function createChatPanel(host, { account, campus, onLogin, onOpen }) {
     );
   }
 
-  /** 编号 -> {元素, 画的是什么}，只重画变了的，正在确认的按钮不会被别人的新消息打断 */
-  let rows = new Map();
-  function renderList({ messages, me, status }) {
-    const atBottom = list.scrollHeight - list.scrollTop - list.clientHeight < 40;
-    const last = messages.at(-1);
-    const justSaid = last && last.user === me?.id && !rows.has(last.id);
-    const next = new Map();
-    for (const m of messages) {
-      const key = JSON.stringify([m, me]);
-      const old = rows.get(m.id);
-      next.set(m.id, old?.key === key ? old : { key, node: row(m, me) });
-    }
-    rows = next;
-    const nodes = [...rows.values()].map((r) => r.node);
-    const empty = { connecting: '正在连接…', lost: '连不上聊天室，正在重试…', open: '还没有人说话，来说第一句吧' };
-    if (!nodes.length) nodes.push(el('li', { class: 'chat-empty' }, empty[status]));
-    if (nodes.length !== list.children.length || nodes.some((n, i) => n !== list.children[i]))
-      list.replaceChildren(...nodes);
-    // 往上翻看旧消息时，来了新消息也不跳走；自己刚说的一定要看得到
-    if (atBottom || justSaid) list.scrollTop = list.scrollHeight;
+  function renderPeople({ status, online, guests, me }) {
+    people.textContent = status === 'open' ? `在线 ${online.length + guests} 人` : '正在连接…';
+    names.replaceChildren(
+      ...online.map((p) => el('li', {}, p.name, p.id === me?.id ? '（我）' : friends.action(p))),
+      ...(guests ? [el('li', {}, `${guests} 位没登录或没起昵称的同学`)] : []),
+    );
+  }
+  function renderBadge(node, n) {
+    node.textContent = n > 99 ? '99+' : n;
+    node.classList.toggle('hidden', !n);
   }
 
-  function render(state) {
-    const { status, online, guests, messages, me } = state;
-    if (status === 'open' && !ready) {
+  function render() {
+    const { state } = room;
+    if (state.status === 'open' && !ready) {
       ready = true;
       button.classList.remove('hidden');
     }
-    const last = messages.at(-1)?.id ?? 0;
-    if (status === 'open' && (seen === null || opened)) seen = last;
-    const unread = seen === null ? 0 : messages.filter((m) => m.id > seen && m.user !== me?.id).length;
-    badge.textContent = unread > 99 ? '99+' : unread;
-    badge.classList.toggle('hidden', !unread);
+    if (!friends.ready) onFriends = false;
+    const last = state.messages.at(-1)?.id ?? 0;
+    if (state.status === 'open' && (seen === null || (opened && !onFriends))) seen = last;
+    const inRoom = seen === null ? 0 : state.messages.filter((m) => m.id > seen && m.user !== state.me?.id).length;
+    const unread = inRoom + friends.waiting;
+    renderBadge(badge, unread);
+    renderBadge(friendsBadge, friends.waiting);
     button.setAttribute('aria-label', unread ? `聊天，${unread} 条未读` : '聊天');
-    people.textContent = status === 'open' ? `在线 ${online.length + guests} 人` : '正在连接…';
-    names.textContent = [...online.map((p) => p.name), guests ? `${guests} 位没登录或没起昵称的同学` : '']
-      .filter(Boolean)
-      .join('、');
+    friendsTab.classList.toggle('hidden', !friends.ready);
+    roomTab.setAttribute('aria-pressed', String(!onFriends));
+    friendsTab.setAttribute('aria-pressed', String(onFriends));
+    roomView.classList.toggle('hidden', onFriends);
+    friends.list.classList.toggle('hidden', !onFriends);
     if (!opened) return;
-    renderList(state);
+    renderPeople(state);
+    const empty = { connecting: '正在连接…', lost: '连不上聊天室，正在重试…', open: '还没有人说话，来说第一句吧' };
+    messages.render(state.messages, empty[state.status]);
     renderFoot();
+  }
+  /** 换到「好友」或「聊天室」 */
+  function show(friendsOne) {
+    onFriends = friendsOne;
+    render();
+    if (!onFriends) messages.toBottom();
   }
 
   const room = createChatRoom({
     url,
-    onChange: render,
+    onChange: () => render(),
     onError(text, of) {
       toast(text);
-      if (of === 'say' && !input.value) input.value = sending;
+      if (of === 'say') say.putBack(sending);
     },
   });
   // 登录、退出、改昵称后重新连接，房间才知道你现在是谁
@@ -287,12 +280,13 @@ export function createChatPanel(host, { account, campus, onLogin, onOpen }) {
       panel.classList.remove('hidden');
       button.classList.add('hidden');
       button.setAttribute('aria-expanded', 'true');
-      render(room.state);
-      list.scrollTop = list.scrollHeight;
+      show(friends.waiting > 0);
     }
-    foot.querySelector('input, button').focus();
+    (onFriends ? friendsTab : foot.querySelector('input, button')).focus();
   }
+  /** 收起面板，私聊窗口也一起关 */
   function close() {
+    friends.close();
     if (!opened) return;
     opened = false;
     panel.classList.add('hidden');
@@ -307,6 +301,7 @@ export function createChatPanel(host, { account, campus, onLogin, onOpen }) {
     dispose() {
       unwatch();
       room.dispose();
+      friends.dispose();
       button.remove();
       panel.remove();
     },

@@ -1080,30 +1080,106 @@ body {
   border-radius: 6px;
   box-shadow: var(--shadow);
 }
+/* 私聊窗口，在聊天面板右边 */
+.chat-panel.direct {
+  left: 330px;
+  width: 280px;
+}
 .chat-head {
   display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 6px 8px 6px 12px;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 8px;
   border-bottom: 2px solid var(--line);
 }
-.chat-people {
+.chat-head strong {
+  padding-left: 4px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chat-head .modal-close {
+  margin-left: auto;
+}
+.chat-tab {
+  font: inherit;
+  font-size: 14px;
+  padding: 3px 8px;
+  cursor: pointer;
+  color: var(--muted);
+  background: none;
+  border: 0;
+  border-radius: 4px;
+}
+.chat-tab[aria-pressed='true'] {
+  font-weight: 600;
+  color: var(--ink);
+  background: var(--line);
+}
+.chat-view {
   flex: 1;
-  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.chat-people {
+  padding: 4px 12px;
   font-size: 13px;
-  line-height: 28px;
+  line-height: 24px;
+  border-bottom: 1px solid var(--line);
 }
 .chat-people summary {
   cursor: pointer;
-  font-weight: 600;
+  color: var(--muted);
 }
-.chat-people p {
+.chat-people ul {
   margin: 0;
-  max-height: 80px;
+  padding: 0;
+  max-height: 96px;
   overflow: auto;
-  line-height: 1.5;
+  list-style: none;
   overflow-wrap: anywhere;
+}
+.friend-list {
+  flex: 1;
+  padding: 8px 12px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  font-size: 14px;
+}
+.friend-list h3 {
+  margin: 10px 0 2px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.friend-list h3:first-child {
+  margin-top: 0;
+}
+.friend-list ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.friend-list li {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 34px;
+}
+.friend-name {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+button.friend-name {
+  font: inherit;
+  font-weight: 600;
+  padding: 5px 0;
+  text-align: left;
+  cursor: pointer;
+  color: var(--ink);
+  background: none;
+  border: 0;
 }
 .chat-list {
   flex: 1;
@@ -1150,7 +1226,9 @@ li:hover > .chat-meta > .chat-tools,
   visibility: visible;
 }
 .chat-tools button,
-.chat-me button {
+.chat-me button,
+.chat-people li > button,
+.friend-list li > button:not(.friend-name) {
   font: inherit;
   padding: 0 4px;
   cursor: pointer;
@@ -1195,6 +1273,10 @@ li:hover > .chat-meta > .chat-tools,
   .chat-btn,
   .chat-panel {
     bottom: 162px;
+  }
+  .chat-panel.direct {
+    left: 12px;
+    width: 310px;
   }
 }
 
@@ -1407,15 +1489,26 @@ li:hover > .chat-meta > .chat-tools,
   max-width: 460px;
   height: min(44dvh, 380px);
 }
+/* 手机上没有地方并排放，私聊窗口盖在聊天面板上，关掉就回到面板 */
+.touch .chat-panel.direct {
+  left: calc(8px + var(--left));
+  width: auto;
+}
+.touch .chat-tab {
+  min-height: 40px;
+}
 .touch .chat-list {
   -webkit-user-select: text;
   user-select: text;
 }
 .touch .chat-people {
-  line-height: 44px;
+  line-height: 36px;
 }
-.touch :is(.chat-tools, .chat-me) button {
+.touch :is(.chat-tools, .chat-me, .chat-people, .friend-list) button:not(.friend-name) {
   padding: 8px 8px;
+}
+.touch .friend-list li {
+  min-height: 44px;
 }
 
 .touch .touch-controls {
@@ -1552,6 +1645,9 @@ li:hover > .chat-meta > .chat-tools,
     height: calc(100dvh - 90px - var(--top) - var(--bottom));
     width: 340px;
     right: auto;
+  }
+  .touch .chat-panel.direct {
+    width: 340px;
   }
   .touch .enter-prompt {
     bottom: calc(40px + var(--bottom));

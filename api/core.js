@@ -1,7 +1,9 @@
 // 账号接口：登录后把角色和去过的学校存在云端（Cloudflare Worker + D1）。登录在 auth.js 和 email.js。
-import { currentUser, finishGithub, forgetCookie, logout, renewSession, startGithub } from './auth.js';
+import { currentUser, finishGithub, forgetCookie, logout, renewSession, startGithub, writer } from './auth.js';
 import { sendCode, verifyCode } from './email.js';
+import { deleteFriend, getFriends, getMessages, postMessage, putFriend, putRead } from './friends.js';
 import { HttpError, json, noContent, readJson } from './http.js';
+import { joinInbox } from './inbox.js';
 import { joinRoom } from './room.js';
 
 /** 每个人最多记多少所学校，超过就丢掉最早的。和前端的 MAX_RECENT 一致 */
@@ -19,11 +21,22 @@ const ROUTES = {
   'PUT /me/nickname': putNickname,
   'POST /me/schools': postSchools,
   'DELETE /me': deleteMe,
+  'GET /inbox': joinInbox,
+  'GET /friends': getFriends,
 };
+/** 地址里带编号的。编号作为第三个参数传给处理函数 */
+const ID_ROUTES = [
+  [/^GET \/rooms\/([nwr]\d{1,15})$/, joinRoom],
+  [/^PUT \/friends\/([0-9a-f-]{36})$/, putFriend],
+  [/^DELETE \/friends\/([0-9a-f-]{36})$/, deleteFriend],
+  [/^GET \/friends\/([0-9a-f-]{36})\/messages$/, getMessages],
+  [/^POST \/friends\/([0-9a-f-]{36})\/messages$/, postMessage],
+  [/^PUT \/friends\/([0-9a-f-]{36})\/read$/, putRead],
+];
 
 /**
  * @param {Request} request
- * @param {{DB:D1Database, SITE:string, API:string, GITHUB_CLIENT_ID?:string, GITHUB_CLIENT_SECRET?:string, EMAIL_KEY?:string, RESEND_API_KEY?:string, MAIL_FROM?:string, WRITE_LIMITER?:RateLimit, ROOMS?:DurableObjectNamespace, ADMIN_GITHUB_IDS?:string}} env
+ * @param {{DB:D1Database, SITE:string, API:string, GITHUB_CLIENT_ID?:string, GITHUB_CLIENT_SECRET?:string, EMAIL_KEY?:string, RESEND_API_KEY?:string, MAIL_FROM?:string, WRITE_LIMITER?:RateLimit, ROOMS?:DurableObjectNamespace, INBOXES?:DurableObjectNamespace, ADMIN_GITHUB_IDS?:string}} env
  * @param {typeof fetch} [fetchImpl]
  */
 export async function handle(request, env, fetchImpl = fetch) {
@@ -55,16 +68,19 @@ async function route(request, env, fetchImpl) {
   // 会改数据的请求必须来自自己的网站（Cookie 的 SameSite 之外再加一道）
   if (request.method !== 'GET' && request.headers.get('Origin') !== env.SITE)
     throw new HttpError(403, '这个接口只给 gtaschool.tech 使用');
-  const room = request.method === 'GET' && /^\/rooms\/([nwr]\d{1,15})$/.exec(pathname);
-  if (room) return joinRoom(request, env, room[1]);
-  const run = ROUTES[`${request.method} ${pathname}`];
+  const what = `${request.method} ${pathname}`;
+  for (const [pattern, run] of ID_ROUTES) {
+    const m = pattern.exec(what);
+    if (m) return run(request, env, m[1]);
+  }
+  const run = ROUTES[what];
   if (!run) throw new HttpError(404, '没有这个接口');
   return run(request, env, fetchImpl);
 }
 
 /** 部署后自查：数据库建好没有，两种登录的密钥填了没有，聊天室开通没有 */
 async function health(env) {
-  const db = await env.DB.prepare('SELECT 1 FROM users, email_codes, chat_reports LIMIT 1')
+  const db = await env.DB.prepare('SELECT 1 FROM users, email_codes, chat_reports, direct_messages LIMIT 1')
     .first()
     .then(
       () => true,
@@ -72,7 +88,7 @@ async function health(env) {
     );
   const github = Boolean(env.GITHUB_CLIENT_ID && env.GITHUB_CLIENT_SECRET);
   const email = Boolean(env.EMAIL_KEY && env.RESEND_API_KEY && env.MAIL_FROM);
-  const chat = Boolean(env.ROOMS);
+  const chat = Boolean(env.ROOMS && env.INBOXES);
   return json({ ok: db && github && email && chat, db, github, email, chat });
 }
 
@@ -88,15 +104,6 @@ async function getMe(request, env) {
   const res = json({ user: { name: user.name, nickname: user.nickname }, avatar: user.avatar, schools: results });
   await renewSession(res, env.DB, user.session);
   return res;
-}
-
-/** 要登录才能写，并且限制频率 */
-async function writer(request, env) {
-  const user = await currentUser(request, env.DB);
-  if (!user) throw new HttpError(401, '请先登录');
-  if (env.WRITE_LIMITER && !(await env.WRITE_LIMITER.limit({ key: user.id })).success)
-    throw new HttpError(429, '保存得太频繁了，请过一分钟再试');
-  return user;
 }
 
 async function putAvatar(request, env) {
@@ -153,7 +160,7 @@ function readSchool(s) {
   return { id, name, city: text(s.city), country: text(s.country), at: Math.min(Math.round(s.at), Date.now()) }; // 设备时钟快了也不会永远排第一
 }
 
-/** 删除账号：其他表里的数据跟着一起删（ON DELETE CASCADE），包括聊天室里说过的话 */
+/** 删除账号：其他表里的数据跟着一起删（ON DELETE CASCADE），包括聊天室里说过的话、好友和私聊 */
 async function deleteMe(request, env) {
   const user = await writer(request, env);
   await env.DB.prepare('DELETE FROM users WHERE id = ?').bind(user.id).run();

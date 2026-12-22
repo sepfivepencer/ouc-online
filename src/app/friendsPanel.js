@@ -132,6 +132,8 @@ export function createFriendsPanel({ account, onChange }) {
 
   return {
     list,
+    /** 打开和一个好友的私聊窗口 */
+    open,
     /** 私聊窗口 */
     box,
     close,

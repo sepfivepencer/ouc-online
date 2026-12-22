@@ -3,7 +3,7 @@ import { expect, test } from '@playwright/test';
 const said = (id, name, text) => ({ id, user: `u-${name}`, name, text, at: Date.now() });
 
 /** 断开外部网络，用假的账号服务和聊天室 */
-test('在校园里看聊天室，登录、起昵称后发言、加好友、私聊', async ({ page, baseURL }) => {
+test('在校园里看到别人，看聊天室，登录、起昵称后发言、加好友、私聊', async ({ page, baseURL }) => {
   let user = null;
   const LAN = { id: 'u-小蓝', name: '小蓝' };
   let friendship = { friends: [], asks: [], asked: [] },
@@ -41,6 +41,8 @@ test('在校园里看聊天室，登录、起昵称后发言、加好友、私�
       return route.abort();
     },
   );
+  /** 小蓝站在海大西海岸的出生点（data/landmarks/ouc-west/manifest.json） */
+  const others = [{ key: 'k2', ...LAN, avatar: 'QAEAAIICHX', at: [357730803, 1200289014, 100, 277, 0] }];
   const rooms = [];
   const messages = [said(1, '小蓝', '<b>图书馆</b>有位置吗')];
   await page.routeWebSocket(/\/rooms\//, (ws) => {
@@ -54,7 +56,7 @@ test('在校园里看聊天室，登录、起昵称后发言、加好友、私�
       messages.push(message);
       ws.send(JSON.stringify({ type: 'said', message }));
     });
-    ws.send(JSON.stringify({ type: 'hello', me, online: [{ id: 'x', name: '小蓝' }], guests: 1, messages }));
+    ws.send(JSON.stringify({ type: 'hello', me, key: 'k1', online: [LAN], guests: 1, messages, others }));
   });
   await page.routeWebSocket(/\/inbox$/, (ws) => {
     inbox = ws;
@@ -68,7 +70,9 @@ test('在校园里看聊天室，登录、起昵称后发言、加好友、私�
   await expect(page.locator('.tour-hud')).toBeVisible({ timeout: 120_000 });
   await expect(page.locator('#busy')).toBeHidden({ timeout: 30_000 });
 
-  // 这里只测聊天，停下 3D 画面：没有显卡时 CPU 全用来画它，点一下要等好几秒
+  await expect(page.locator('.names .name')).toHaveText('小蓝');
+
+  // 下面只测聊天，停下 3D 画面：没有显卡时 CPU 全用来画它，点一下要等好几秒
   await page.evaluate(() => {
     window.requestAnimationFrame = () => 0;
   });

@@ -19,11 +19,13 @@ import { createLiveWorld } from './liveWorld.js';
 import { createTouchControls } from './touchControls.js';
 import { isTouch } from './device.js';
 import { STYLES } from './visualStyle.js';
-import { findSpawn, startPoint, toPlace } from './spawn.js';
+import { findSpawn, scatter, startPoint, toPlace } from './spawn.js';
 import { createGuest } from './guest.js';
 import { buildShareUrl, sendLink } from './shareLink.js';
 import { account } from './account.js';
 import { createChatPanel } from './chatPanel.js';
+import { createChatRoom, roomIdOf } from './chatRoom.js';
+import { createCrowdView } from './crowdView.js';
 
 /** 建筑朝向（度）：最长那条边的方向，折算到 -45~45 */
 export function footprintHeading(footprint) {
@@ -112,9 +114,9 @@ export async function startTour(view, root, { onSwitchStyle, onLogin, resume, sh
   const search = createCampusSearch(searchHost, { onPick: (b) => goTo(b) });
   search.setItems(named);
 
-  const start = guest?.meeting ?? startPoint(view);
+  const start = guest?.meeting ?? scatter(world, startPoint(view));
   if (resume) player.teleport(resume.x, resume.z, resume.yaw, resume.y);
-  else player.teleport(start.x, start.z, start.yaw);
+  else player.teleport(start.x, start.z, start.yaw, start.y);
   tpc.state.yaw = resume?.look ?? start.yaw + Math.PI + (guest ? 0.45 : 0); // 镜头在身后；有朋友时偏一点，免得被自己挡住
   view.chunks.updateLod(player.position, Infinity); // 趁加载面板还在，先把出生点周围的近景做完
 
@@ -369,14 +371,39 @@ export async function startTour(view, root, { onSwitchStyle, onLogin, resume, sh
     },
     '☰',
   );
-  const chat = createChatPanel(hud, {
-    account,
-    campus,
-    onLogin,
-    onOpen: () => {
-      if (isTouch()) closeSheets();
-    },
-  });
+  // 没配置账号接口时没有房间，也就没有聊天、看不到别人
+  const roomUrl = account.roomUrl(roomIdOf(campus));
+  const room = roomUrl && createChatRoom({ url: roomUrl });
+  const chat =
+    room &&
+    createChatPanel(hud, {
+      account,
+      room,
+      onLogin,
+      onOpen: () => {
+        if (isTouch()) closeSheets();
+      },
+    });
+  const crowd =
+    room &&
+    createCrowdView(view, hud, {
+      room,
+      me: () => ({
+        avatar: player.avatar,
+        pose: interior.current
+          ? null
+          : {
+              x: player.position.x,
+              y: player.position.y,
+              z: player.position.z,
+              yaw: player.yaw,
+              air: !player.body.onGround,
+              sliding: player.low > 0.5,
+            },
+      }),
+      onPick: (person) => chat.meet(person),
+      isFriend: (id) => chat.isFriend(id),
+    });
   const closeSheets = () => {
     tools.classList.remove('open');
     weather.close();
@@ -460,6 +487,7 @@ export async function startTour(view, root, { onSwitchStyle, onLogin, resume, sh
     interior.update(player.position);
     live.update(dt, controls.target);
     guest?.update(dt);
+    crowd?.update(dt, mode === 'walk' ? player.position : controls.target, !interior.current);
     if ((tagTimer -= dt) <= 0) {
       tagTimer = 0.4;
       labels.setTag(mode === 'walk' && !interior.current ? (live.birds?.nearest(player.position) ?? null) : null);
@@ -523,7 +551,9 @@ export async function startTour(view, root, { onSwitchStyle, onLogin, resume, sh
     dispose() {
       off();
       unwatchAccount();
+      crowd?.dispose();
       chat?.dispose();
+      room?.dispose();
       window.removeEventListener('keydown', onKey);
       renderer.domElement.removeEventListener('pointerdown', onCanvasDown);
       interior.dispose();

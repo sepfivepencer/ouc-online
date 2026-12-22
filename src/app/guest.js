@@ -1,17 +1,11 @@
 // 从分享链接打开时，朋友的角色站在校园里等你。只有一个静止的人物，不联网。
 import { createCharacter, animateCharacter } from './character/model.js';
-import { findSpawn, startPoint, toWorld } from './spawn.js';
-import { collides, standHeight } from '../engine/physics.js';
+import { findSpawn, groundAt, startPoint, toWorld } from './spawn.js';
+import { standHeight } from '../engine/physics.js';
 
 /** 你出现在朋友面前几米；依次试的方向（弧度，0 = 正前方），略偏一点，自己的背影才不会挡住朋友 */
 const DISTANCE = 3;
 const ANGLES = [0.5, -0.5, 1.1, -1.1, 0, 1.8, -1.8, Math.PI];
-
-/** 地面高度；这里站不了人（楼里、水里、树干上）时返回 null */
-function groundAt(world, x, z) {
-  const y = standHeight(world, x, z, 2);
-  return world.get(Math.floor(x), 0, Math.floor(z)) && !collides(world, { x, y, z }) ? y : null;
-}
 
 /** 朋友站的位置。链接里没写、被改过或校园数据变了，就换到附近能站的地方 */
 export function guestSpot(view, place) {

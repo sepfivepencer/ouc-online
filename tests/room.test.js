@@ -132,9 +132,11 @@ describe('entering a room', () => {
     expect(hai.last('hello')).toEqual({
       type: 'hello',
       me: { id: 'u1', name: '小海', admin: false },
+      key: expect.any(String),
       messages: [],
       online: [{ id: 'u1', name: '小海' }],
       guests: 0,
+      others: [],
     });
     await hai.say('有人吗');
     const guest = await enter(OUC);
@@ -275,6 +277,79 @@ describe('when everyone has left', () => {
     expect(env.DB.count('chat_messages')).toBe(1);
     await pass(1000);
     expect(env.DB.count('chat_messages')).toBe(0);
+  });
+});
+
+describe('walking around', () => {
+  const LOOK = 'QAEAAIICHX';
+  const HERE = [358833330, 1200000000, 100, 90, 0],
+    THERE = [358833400, 1200000000, 100, 90, 0];
+  const appear = (ws, at = HERE, avatar = LOOK) => ws.emit({ type: 'appear', avatar, at });
+
+  it('shows everyone to those already there and to those who come later', async () => {
+    const hai = await enter(OUC, await user('小海')),
+      guest = await enter(OUC);
+    await appear(hai);
+    await appear(guest, THERE);
+    const { key } = hai.last('hello');
+    expect(guest.last('appear')).toEqual({ type: 'appear', key, id: 'u1', name: '小海', avatar: LOOK, at: HERE });
+    await hai.emit({ type: 'move', at: THERE });
+    expect(guest.last('move')).toEqual({ type: 'move', key, at: THERE });
+    expect(hai.last('move')).toBeUndefined(); // 自己不用收
+    const late = await enter(OUC);
+    expect(late.last('hello').others).toEqual([
+      { key, id: 'u1', name: '小海', avatar: LOOK, at: THERE },
+      { key: guest.last('hello').key, avatar: LOOK, at: THERE },
+    ]);
+    await hai.leave();
+    expect(late.last('left')).toEqual({ type: 'left', key });
+  });
+  it('does not say who someone without a nickname is', async () => {
+    const guest = await enter(OUC),
+      unnamed = await enter(OUC, await user(null));
+    await appear(unnamed);
+    expect(guest.last('appear')).toEqual({
+      type: 'appear',
+      key: unnamed.last('hello').key,
+      avatar: LOOK,
+      at: HERE,
+    });
+  });
+  it('ignores odd looks and hides people at odd places', async () => {
+    const a = await enter(OUC),
+      b = await enter(OUC);
+    await a.emit({ type: 'move', at: HERE }); // 还没说长什么样
+    for (const odd of [null, 7, 'short', '<b>1234567']) await appear(a, HERE, odd);
+    expect(b.got.filter((m) => ['appear', 'move'].includes(m.type))).toEqual([]);
+    await appear(a);
+    for (const odd of [undefined, 'x', [1, 2], [1, 2, 3, 4, 'x'], [1e99, 0, 0, 0, 0], [0.5, 0, 0, 0, 0]]) {
+      await a.emit({ type: 'move', at: odd });
+      expect(b.last('move').at, String(odd)).toBeNull();
+    }
+  });
+  it('has room for walking fast, but not for floods', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const a = await enter(OUC, await user('小海'));
+    await appear(a);
+    for (let i = 0; i < 60; i++) {
+      await a.emit({ type: 'move', at: [i, 0, 0, 0, 0] });
+      vi.advanceTimersByTime(250);
+    }
+    await a.say('边走边说');
+    expect(a.texts()).toEqual(['边走边说']);
+    expect(a.closed).toBeNull();
+    for (let i = 0; i < 120; i++) await a.emit({ type: 'move', at: [i, 0, 0, 0, 0] });
+    expect(a.closed).toBe(1008);
+  });
+  it('keeps someone muted after they walk on', async () => {
+    const a = await enter(OUC, await user('坏人')),
+      admin = await enter(OUC, await user('管理', ADMIN));
+    await appear(a);
+    await a.say('广告');
+    await admin.emit({ type: 'mute', id: a.last('said').message.id });
+    await a.emit({ type: 'move', at: THERE });
+    await a.say('还来');
+    expect(a.last('error').text).toMatch('禁言');
   });
 });
 

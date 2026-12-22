@@ -1,4 +1,4 @@
-// 学校聊天室。每所学校一个房间，房间是一个 Durable Object：连着所有在这所学校里的人，把一个人说的话转发给其他人。
+// 学校的房间。每所学校一个，是一个 Durable Object：连着所有在这所学校里的人，把一个人说的话、走到哪里转发给其他人。
 // 消息存在 D1（表在 migrations/0003_chat.sql）。最后一个人离开几分钟后，这一轮的消息全部清掉。
 import { currentUser, now } from './auth.js';
 import { HttpError } from './http.js';
@@ -14,12 +14,14 @@ export const MAX_TEXT = 200;
 export const REPORTS_TO_REMOVE = 3;
 /** 禁言多久（秒） */
 const MUTE = 7 * 86400;
-/** 每 10 秒：一个人最多说几句；一个连接最多发几次请求，超过就断开 */
+/** 每 10 秒：一个人最多说几句；一个连接最多发几次请求、报告几次位置，超过就断开 */
 const WINDOW = 10_000;
 const MAX_SAY = 5;
 const MAX_FRAMES = 30;
-/** 前端能让房间做的事，对应 Room 里同名的方法 */
+const MAX_MOVES = 100;
+/** 前端能让房间做的事，对应 Room 里同名的方法。ACTIONS 要登录，MOVES 不用 */
 const ACTIONS = ['say', 'report', 'remove', 'mute'];
+const MOVES = ['appear', 'move'];
 
 /** 换行和看不见的控制字符换成空格；表情里用来连接的字符要留着 */
 export const cleanText = (text) =>
@@ -33,6 +35,10 @@ export const cleanText = (text) =>
         .slice(0, MAX_TEXT)
         .join('')
     : '';
+
+/** 位置是 5 个整数：纬度、经度、高度、朝向、动作（src/app/crowd.js 里的 toWire）；写法不对就当作看不见 */
+const cleanPlace = (at) =>
+  Array.isArray(at) && at.length === 5 && at.every((n) => Number.isInteger(n) && Math.abs(n) <= 1.8e9) ? at : null;
 
 /**
  * 进房间：核对来源、查出是谁，再交给这所学校的房间。没登录也能进，只能看。
@@ -68,7 +74,9 @@ async function isAdmin(env, userId) {
 /**
  * 房间。用的是「休眠」接口：没人说话时程序可以从内存里撤走，连接不断，也不计时长。
  * 所以每个人是谁要存在连接上（attachment），不能只放在变量里。
- * @typedef {{room:string, id?:string, name?:string|null, admin?:boolean, mutedUntil?:number}} Person 没登录时只有 room
+ * @typedef {{room:string, key:string, id?:string, name?:string|null, admin?:boolean, mutedUntil?:number, avatar?:string, at?:number[]|null}} Person
+ *   key：这个连接的编号，同一个人开两个网页有两个；没登录时没有 id 和 name
+ *   avatar、at：角色的 10 个字符和位置，前端报告过才有；at 是 null 表示现在看不见（例如进楼了）
  */
 export class Room {
   constructor(ctx, env) {
@@ -88,12 +96,21 @@ export class Room {
 
   /** @param {WebSocket} ws @param {Person} person */
   async join(ws, person) {
+    const key = crypto.randomUUID().slice(0, 8);
     this.ctx.acceptWebSocket(ws);
-    ws.serializeAttachment(person);
+    ws.serializeAttachment({ ...person, key });
     try {
       const messages = await this.recent(person);
       const { id = null, name = null, admin = false } = person;
-      send(ws, { type: 'hello', me: id && { id, name, admin }, messages, ...this.people() });
+      const others = this.connected(ws).filter((p) => p.avatar);
+      send(ws, {
+        type: 'hello',
+        me: id && { id, name, admin },
+        key,
+        messages,
+        ...this.people(),
+        others: others.map(look),
+      });
     } catch (err) {
       console.error('进聊天室失败', err);
       ws.close(1011, '读不到消息');
@@ -103,14 +120,17 @@ export class Room {
   }
 
   async webSocketMessage(ws, data) {
-    if (this.tooFast(ws, MAX_FRAMES)) return ws.close(1008, '请求太频繁');
-    let msg;
+    let msg = null;
     try {
       msg = JSON.parse(data);
     } catch {
-      return;
+      // 不是我们的前端发的；下面照样计数
     }
     const person = ws.deserializeAttachment();
+    const moving = MOVES.includes(msg?.type);
+    if (moving ? this.tooFast(person.key, MAX_MOVES) : this.tooFast(ws, MAX_FRAMES))
+      return ws.close(1008, '请求太频繁');
+    if (moving) return this[msg.type](ws, person, msg);
     if (!ACTIONS.includes(msg?.type)) return;
     try {
       if (!person.id) throw new HttpError(401, '请先登录');
@@ -133,6 +153,7 @@ export class Room {
     return this.gone(ws);
   }
   async gone(ws) {
+    this.broadcast({ type: 'left', key: ws.deserializeAttachment().key }, ws);
     this.broadcast({ type: 'people', ...this.people(ws) }, ws);
     if (this.ctx.getWebSockets().some((other) => other !== ws)) return;
     // 最后一个人走了：定个闹钟。闹钟存在 Cloudflare，程序不在内存里也会响；再定一次会换掉之前的
@@ -143,6 +164,21 @@ export class Room {
   async alarm() {
     if (this.ctx.getWebSockets().length) return;
     await this.erase('room_id = ?', await this.ctx.storage.get('room'));
+  }
+
+  /** 我长这样，站在这里。刚连上和换了形象时发。位置只记在连接上，不存进数据库，断开就没了 */
+  appear(ws, person, { avatar, at }) {
+    if (typeof avatar !== 'string' || !/^[\w-]{10}$/.test(avatar)) return;
+    const next = { ...person, avatar, at: cleanPlace(at) };
+    ws.serializeAttachment(next);
+    this.broadcast({ type: 'appear', ...look(next) }, ws);
+  }
+  /** 我走到这里了 */
+  move(ws, person, { at }) {
+    if (!person.avatar) return;
+    const next = { ...person, at: cleanPlace(at) };
+    ws.serializeAttachment(next);
+    this.broadcast({ type: 'move', key: next.key, at: next.at }, ws);
   }
 
   async say(person, { text }) {
@@ -232,13 +268,19 @@ export class Room {
     return results.reverse().map(({ reports, ...m }) => (admin && reports ? { ...m, reports } : m));
   }
 
+  /** 现在连着的，每个连接一项 @param {WebSocket} [except] @returns {Person[]} */
+  connected(except) {
+    return this.ctx
+      .getWebSockets()
+      .filter((ws) => ws !== except)
+      .map((ws) => ws.deserializeAttachment() ?? {});
+  }
+
   /** 在线的人：开着几个网页也只算一个。没登录或没起昵称的只算人数 @param {WebSocket} [leaving] 正在断开的 */
   people(leaving) {
     const online = new Map();
     let guests = 0;
-    for (const ws of this.ctx.getWebSockets()) {
-      if (ws === leaving) continue;
-      const { id, name } = ws.deserializeAttachment() ?? {};
+    for (const { id, name } of this.connected(leaving)) {
       if (id && name) online.set(id, name);
       else guests++;
     }
@@ -262,6 +304,9 @@ export class Room {
     return false;
   }
 }
+
+/** 别人能看到的样子。没起昵称的人不给编号，和没登录一样 */
+const look = ({ key, id, name, avatar, at }) => ({ key, ...(name && { id, name }), avatar, at });
 
 function messageId(id) {
   if (!Number.isSafeInteger(id)) throw new HttpError(400, '消息编号不对');

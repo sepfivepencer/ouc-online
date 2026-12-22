@@ -8,9 +8,9 @@ export default [
   { rules: { 'no-unused-vars': ['error', { ignoreRestSiblings: true }] } },
   { files: ['src/**/*.js'], languageOptions: { globals: globals.browser } },
   { files: ['worker/**/*.js', 'api/**/*.js'], languageOptions: { globals: globals.serviceworker } },
-  // Cloudflare 才有的两个：聊天室用
+  // Cloudflare 才有的两个：聊天室和私聊用
   {
-    files: ['api/room.js'],
+    files: ['api/room.js', 'api/inbox.js'],
     languageOptions: { globals: { WebSocketPair: 'readonly', WebSocketRequestResponsePair: 'readonly' } },
   },
   {

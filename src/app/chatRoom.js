@@ -1,9 +1,6 @@
-// 聊天室的连接：连上这所学校的房间（api/room.js），收发消息，断线后自动重连。界面在 chatPanel.js。
+// 聊天室的连接：连上这所学校的房间（api/room.js），收发消息。界面在 chatPanel.js。
+import { createLiveSocket } from './liveSocket.js';
 
-/** 断线后等多久再连（毫秒），一次比一次久，免得服务器出问题时大家一起猛连 */
-const RETRY = [1000, 2000, 5000, 10_000, 30_000, 60_000, 120_000];
-/** 每隔这么久问一次连接还在不在。手机切换网络时，连接断了浏览器也不一定知道 */
-const PING_MS = 40_000;
 /** 屏幕上最多留多少条 */
 const MAX_SHOWN = 200;
 
@@ -17,39 +14,35 @@ export function roomIdOf({ id, osm }) {
   return /^[nwr]\d+$/.test(id) ? id : null;
 }
 
+/** 合并两组消息，按编号去重、排序：重连后服务器会再发一遍最近的消息 */
+export const mergeMessages = (a, b) =>
+  [...new Map([...a, ...b].map((m) => [m.id, m])).values()].sort((x, y) => x.id - y.id).slice(-MAX_SHOWN);
+
 /**
  * @typedef {{id:number, user:string, name:string, text:string, at:number, reports?:number}} Message
  * @param {{url:string, onChange:(state:object)=>void, onError:(text:string, of?:string)=>void, WebSocketImpl?:typeof WebSocket}} opts
  *   url：account.roomUrl 的结果；onError：房间拒绝了刚才的操作，of 是哪种操作（say、report、remove、mute）
  */
-export function createChatRoom({ url, onChange, onError, WebSocketImpl = globalThis.WebSocket }) {
+export function createChatRoom({ url, onChange, onError, WebSocketImpl }) {
   /** @type {{status:'connecting'|'open'|'lost', me:object|null, online:{id:string,name:string}[], guests:number, messages:Message[]}} */
   let state = { status: 'connecting', me: null, online: [], guests: 0, messages: [] };
-  let ws = null,
-    tries = 0,
-    retryTimer = 0,
-    pingTimer = 0,
-    waiting = false, // 发了 ping，还没收到 pong
-    disposed = false;
+  /** 刚连上、服务器还在读旧消息时，别人的新消息可能先到，先存在这里；读完后是 null */
+  let early = [];
   const set = (patch) => {
     state = { ...state, ...patch };
     onChange(state);
   };
-  /** 按编号去重、排序：重连后服务器会再发一遍最近的消息 */
-  const merge = (a, b) =>
-    [...new Map([...a, ...b].map((m) => [m.id, m])).values()].sort((x, y) => x.id - y.id).slice(-MAX_SHOWN);
 
   const handlers = {
     // 断线期间可能有消息被删掉，所以重连后以服务器发来的为准
     hello({ me, online, guests, messages }) {
-      tries = 0;
-      set({ status: 'open', me, online, guests, messages: merge(messages, early) });
+      const all = mergeMessages(messages, early);
       early = null;
+      set({ status: 'open', me, online, guests, messages: all });
     },
     said({ message }) {
-      // 刚连上、服务器还在读旧消息时，别人的新消息可能先到
       if (early) early.push(message);
-      else set({ messages: merge(state.messages, [message]) });
+      else set({ messages: mergeMessages(state.messages, [message]) });
     },
     removed({ ids }) {
       const gone = new Set(ids);
@@ -61,61 +54,22 @@ export function createChatRoom({ url, onChange, onError, WebSocketImpl = globalT
     people: ({ online, guests }) => set({ online, guests }),
     error: ({ text, of }) => onError(text, of),
   };
-  let early = [];
-
-  function connect() {
-    clearTimeout(retryTimer);
-    drop();
-    early = [];
-    waiting = false;
-    const mine = (ws = new WebSocketImpl(url));
-    mine.addEventListener('message', ({ data }) => {
-      if (mine !== ws) return;
-      if (data === 'pong') {
-        waiting = false;
-        return;
-      }
-      const msg = JSON.parse(data);
+  const socket = createLiveSocket({
+    url,
+    WebSocketImpl,
+    onConnecting: () => {
+      early = [];
+    },
+    onMessage: (msg) => {
       if (Object.hasOwn(handlers, msg.type)) handlers[msg.type](msg);
-    });
-    // 连不上和断开都会触发 close，不用另外处理 error
-    mine.addEventListener('close', () => {
-      if (mine === ws) lost();
-    });
-    pingTimer = setInterval(() => {
-      if (mine.readyState !== 1) return;
-      if (waiting) return lost();
-      waiting = true;
-      mine.send('ping');
-    }, PING_MS);
-  }
-  /** 丢掉现在的连接，它之后的事件都不理 */
-  function drop() {
-    clearInterval(pingTimer);
-    const old = ws;
-    ws = null;
-    old?.close();
-  }
-  function lost() {
-    drop();
-    if (disposed) return;
-    set({ status: 'lost', online: [], guests: 0 });
-    const wait = RETRY[Math.min(tries++, RETRY.length - 1)];
-    retryTimer = setTimeout(connect, wait * (0.75 + Math.random() / 2));
-  }
-  /** 网络恢复或切回这个网页时马上重连，不等倒计时 */
-  const wake = () => {
-    if (state.status === 'lost' && !document.hidden) connect();
-  };
-  globalThis.addEventListener?.('online', wake);
-  globalThis.document?.addEventListener('visibilitychange', wake);
-
+    },
+    onLost: () => set({ status: 'lost', online: [], guests: 0 }),
+  });
   const send = (msg) => {
     if (state.status !== 'open') return false;
-    ws.send(JSON.stringify(msg));
+    socket.send(msg);
     return true;
   };
-  connect();
 
   return {
     get state() {
@@ -129,16 +83,9 @@ export function createChatRoom({ url, onChange, onError, WebSocketImpl = globalT
     mute: (id) => send({ type: 'mute', id }),
     /** 登录、退出或改了昵称后调用：房间是在连接时认人的 */
     reconnect() {
-      tries = 0;
       set({ status: 'connecting' });
-      connect();
+      socket.reconnect();
     },
-    dispose() {
-      disposed = true;
-      clearTimeout(retryTimer);
-      drop();
-      globalThis.removeEventListener?.('online', wake);
-      globalThis.document?.removeEventListener('visibilitychange', wake);
-    },
+    dispose: socket.dispose,
   };
 }

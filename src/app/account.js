@@ -126,6 +126,10 @@ export function createAccount({
       if (me.user) await sync(me, fresh);
       else forget(); // 登录过期，或者在别的设备上删了账号
     },
+    /** 收件箱的地址，私聊从那里推过来 */
+    inboxUrl: api && `${api.replace(/^http/, 'ws')}/inbox`,
+    /** 带着登录状态调用接口；失败时抛出的错误可以直接给用户看 */
+    request: call,
     /** 往邮箱发一封 6 位验证码 */
     sendCode: (email) => call('POST', '/auth/email', { email }),
     /** 填对验证码就登录 */

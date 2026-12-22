@@ -1,5 +1,5 @@
 // 登录：GitHub OAuth（授权码 + PKCE）和登录状态。邮箱验证码在 email.js。
-import { cookie, json, randomToken, readCookie, redirect, sha256 } from './http.js';
+import { HttpError, cookie, json, randomToken, readCookie, redirect, sha256 } from './http.js';
 
 const DAY = 86400;
 /** 登录保持多久（秒）。常来的人会自动续期 */
@@ -136,6 +136,18 @@ export async function currentUser(request, db) {
       session: { token, hash, expiresAt: row.expires_at },
     }
   );
+}
+
+/**
+ * 要登录才能用的接口：查出是谁，并且限制频率。
+ * @param {string} [what] 各种操作分开计数，聊天聊得快不影响保存角色
+ */
+export async function writer(request, env, what = 'save') {
+  const user = await currentUser(request, env.DB);
+  if (!user) throw new HttpError(401, '请先登录');
+  if (env.WRITE_LIMITER && !(await env.WRITE_LIMITER.limit({ key: `${what}:${user.id}` })).success)
+    throw new HttpError(429, '操作得太频繁了，请过一分钟再试');
+  return user;
 }
 
 /**

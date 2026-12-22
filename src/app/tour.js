@@ -237,7 +237,7 @@ export async function startTour(view, root) {
   const btnShot = btn('📷 截图', '保存截图（P）', () => takeScreenshot(view, campus.name));
   hud.append(
     el('div', { class: 'tool-row' }, btnView, btnMode, btnMap, weather.button, btnDay, btnCycle, btnBloom, btnLabels, btnSkin, btnShot),
-    el('div', { class: 'help' }, 'WASD 移动 · Shift 跑 · 空格 跳 · E 进出建筑 · 拖动鼠标 转视角 · 滚轮 远近 · V 第一人称 · B 鸟瞰 · M 地图 · F3 开发者模式')
+    el('div', { class: 'help' }, 'WASD 移动 · 按住 Shift 加速跑 · 空格 跳 · E 进出建筑 · 拖动鼠标 转视角 · 滚轮 远近 · V 第一人称 · B 鸟瞰 · M 地图 · F3 开发者模式')
   );
 
   const onKey = (e) => {
@@ -260,7 +260,7 @@ export async function startTour(view, root) {
     if ((promptTimer -= dt) <= 0) { promptTimer = 0.2; updatePrompt(); }
     if (mode === 'walk') {
       player.update(dt, tpc.yaw);
-      tpc.update(dt, player.position, world);
+      tpc.update(dt, player.position, world, player.sprint);
       controls.target.copy(player.position);
       labels.update(dt, player.position, 70);
     } else {

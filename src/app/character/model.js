@@ -68,7 +68,7 @@ export function createCharacter(texture, slim = false) {
  */
 export function animateCharacter(ch, state, dt) {
   const p = ch.parts;
-  ch._phase = (ch._phase || 0) + dt * Math.min(state.speed, 9) * 2.2;
+  ch._phase = (ch._phase || 0) + dt * Math.min(state.speed, 11) * 2.2;
   ch._blend = THREE.MathUtils.lerp(ch._blend || 0, Math.min(state.speed / 4, 1.6), 1 - Math.exp(-dt * 10));
   const swing = Math.sin(ch._phase) * 0.75 * ch._blend;
   const t = state.time;
@@ -85,7 +85,7 @@ export function animateCharacter(ch, state, dt) {
     p.rightLeg.rotation.x = -swing;
     p.leftLeg.rotation.x = swing;
   }
-  p.body.rotation.x = ch._blend > 1.1 ? -0.12 : 0; // 跑步时身体前倾
+  p.body.rotation.x = ch._blend > 1.1 ? (state.speed > 10 ? -0.22 : -0.12) : 0; // 跑步时身体前倾
   p.head.rotation.y = Math.sin(t * 0.5) * 0.08 * (1 - Math.min(ch._blend, 1));
   ch.root.position.y = state.onGround ? Math.abs(Math.sin(ch._phase)) * 0.05 * ch._blend : 0;
 }

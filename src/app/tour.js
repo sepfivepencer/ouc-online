@@ -8,8 +8,8 @@ import { createLabels } from './labels.js';
 import { createMinimap } from './minimap.js';
 import { createCampusSearch } from './campusSearch.js';
 import { takeScreenshot } from './screenshot.js';
-import { openSkinManager } from './skinManager.js';
-import { loadSkin, getActiveSkinId } from './character/skins.js';
+import { openAvatarEditor } from './avatarEditor.js';
+import { loadAvatar } from './character/avatar.js';
 import { standHeight, collides } from '../engine/physics.js';
 import { typeName, isSolid } from '../engine/palette.js';
 import { raycastVoxels } from '../engine/raycast.js';
@@ -48,8 +48,7 @@ export function footprintHeading(footprint) {
 export async function startTour(view, root) {
   const { camera, controls, renderer, scene, result, campus } = view;
   const world = view.world;
-  const skin = await loadSkin(await getActiveSkinId());
-  const player = createPlayer(scene, skin);
+  const player = createPlayer(scene, await loadAvatar());
   player.setWorld(world);
   // 鸟瞰时标出自己的位置和朝向
   const marker = createPlayerMarker(scene);
@@ -233,10 +232,10 @@ export async function startTour(view, root) {
   btnBloom.classList.add('active');
   const btnLabels = btn('🏷 标签', '显示 / 隐藏建筑名称', () => { labels.setVisible(!labels.visible); btnLabels.classList.toggle('active', labels.visible); });
   btnLabels.classList.add('active');
-  const btnSkin = btn('👕 皮肤', '方块角色皮肤', () => openSkinManager({ onChange: (s) => player.setSkin(s) }));
+  const btnAvatar = btn('🧑 形象', '捏脸、换发型和衣服', () => openAvatarEditor({ onChange: (a) => player.setAvatar(a) }));
   const btnShot = btn('📷 截图', '保存截图（P）', () => takeScreenshot(view, campus.name));
   hud.append(
-    el('div', { class: 'tool-row' }, btnView, btnMode, btnMap, weather.button, btnDay, btnCycle, btnBloom, btnLabels, btnSkin, btnShot),
+    el('div', { class: 'tool-row' }, btnView, btnMode, btnMap, weather.button, btnDay, btnCycle, btnBloom, btnLabels, btnAvatar, btnShot),
     el('div', { class: 'help' }, 'WASD 移动 · 按住 Shift 加速跑 · 空格 跳 · E 进出建筑 · 拖动鼠标 转视角 · 滚轮 远近 · V 第一人称 · B 鸟瞰 · M 地图 · F3 开发者模式')
   );
 

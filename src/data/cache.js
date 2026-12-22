@@ -1,7 +1,7 @@
-// 浏览器本地缓存（IndexedDB）：校园数据、最近访问，后面皮肤也存这里。
+// 浏览器本地缓存（IndexedDB）：校园数据、最近访问、人物形象。
 const DB_NAME = 'ouc-online';
 const DB_VERSION = 2;
-export const STORES = ['campus', 'meta', 'skins', 'raw'];
+export const STORES = ['campus', 'meta', 'skins', 'raw']; // skins 是旧版方块皮肤，已不再使用，保留用户以前存的数据
 
 let dbPromise = null;
 

@@ -2,7 +2,6 @@
 import * as THREE from 'three';
 import { stepBody, collides, standHeight } from '../engine/physics.js';
 import { createCharacter, animateCharacter } from './character/model.js';
-import { textureFromPixels } from './character/skins.js';
 
 const JUMP = 8.6;
 /** 移动速度（米/秒）：室内空间小，冲刺慢一些 */
@@ -11,10 +10,10 @@ export const SPEED = { walk: 4.3, sprint: 14, sprintIndoor: 8.5 };
 /** 按住 Shift 时的目标速度 */
 export const moveSpeed = (sprinting, indoors) => (!sprinting ? SPEED.walk : indoors ? SPEED.sprintIndoor : SPEED.sprint);
 
-export function createPlayer(scene, skin) {
+export function createPlayer(scene, avatar) {
   const object = new THREE.Group();
   object.name = 'player';
-  let ch = createCharacter(textureFromPixels(skin.pixels), skin.slim);
+  let ch = createCharacter(avatar);
   object.add(ch.root);
   scene.add(object);
 
@@ -51,10 +50,10 @@ export function createPlayer(scene, skin) {
     /** 在室内卡住时只往上抬几格，不会被送到楼顶 */
     setWorld(w, { indoor = false } = {}) { world = w; indoors = indoor; },
     setEnabled(v) { enabled = v; if (!v) keys.clear(); },
-    setSkin(s) {
+    setAvatar(a) {
       object.remove(ch.root);
       ch.dispose();
-      ch = createCharacter(textureFromPixels(s.pixels), s.slim);
+      ch = createCharacter(a);
       object.add(ch.root);
     },
     /** 传送到 (x, z)；y 从 fromY（默认最高处）往下找能站的位置 */
@@ -71,6 +70,7 @@ export function createPlayer(scene, skin) {
       time += dt;
       if (!world) return;
       move.set(0, 0, 0);
+      let turn = 0; // 转身角速度，人物会往转弯方向侧身
       if (enabled) {
         if (keys.has('KeyW') || keys.has('ArrowUp')) move.z -= 1;
         if (keys.has('KeyS') || keys.has('ArrowDown')) move.z += 1;
@@ -84,7 +84,9 @@ export function createPlayer(scene, skin) {
         const want = Math.atan2(move.x, move.z);
         let d = want - yaw;
         d = Math.atan2(Math.sin(d), Math.cos(d));
-        yaw += d * Math.min(1, dt * 12);
+        const step = d * Math.min(1, dt * 12);
+        yaw += step;
+        turn = step / Math.max(dt, 1e-3);
       }
       // 平滑加减速
       const rate = !body.onGround ? 3 : target > SPEED.walk && this.speed < target ? 5 : 14; // 起跑有个加速过程，松手很快停下
@@ -99,7 +101,7 @@ export function createPlayer(scene, skin) {
       if (body.pos.y < -20 || collides(world, body.pos)) this.teleport(body.pos.x, body.pos.z, null, indoors ? body.pos.y + 3 : undefined);
       object.position.set(body.pos.x, body.pos.y, body.pos.z);
       object.rotation.y = yaw;
-      animateCharacter(ch, { speed: this.speed, onGround: body.onGround, time }, dt);
+      animateCharacter(ch, { speed: this.speed, onGround: body.onGround, time, turn }, dt);
     },
     dispose() {
       window.removeEventListener('keydown', onKey);

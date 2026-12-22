@@ -1,5 +1,5 @@
 // 地面：草地、广场、球场、水面、道路按矢量轮廓铺，边缘是直的 / 圆的，不再是 1 米一格的台阶。
-// 所有层都在同一个平面上，按层序用深度偏移错开；路口按“先描边、后填路面”的顺序自然接好。
+// 所有层都在同一个平面上，按层序用深度偏移和模板缓冲错开；路口按“先描边、后填路面”的顺序自然接好。
 import { alongPolyline } from '../data/polyline.js';
 import { TILE_ID, MeshBuilder, hexRgb } from './builder.js';
 import { cleanRing, triangulate, offsetRing, clipHalf, signedArea, edgesOf } from './polygon.js';
@@ -15,7 +15,7 @@ const C = {
 const ORDER = { path: 0, steps: 0, service: 1, minor: 2, major: 3 };
 
 /** 三角形最长不超过这么多格：上千米的大三角形贴着镜头时深度算不准，会盖住离地一两厘米的东西 */
-const CELL = 96;
+const CELL = 32;
 
 /** 沿 size 格一条的网格线把三角形切碎 */
 export function splitTriangle(t, size) {

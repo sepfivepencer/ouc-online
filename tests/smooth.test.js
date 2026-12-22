@@ -11,6 +11,8 @@ import { edgesOf } from '../src/smooth/polygon.js';
 import { meshVolume } from '../src/smooth/volume.js';
 import { buildSmooth } from '../src/smooth/build.js';
 import { currentStyle } from '../src/app/visualStyle.js';
+import { createSmoothCampus } from '../src/smooth/smoothCampus.js';
+import * as THREE from 'three';
 
 const areaOf = (tris) => tris.reduce((s, t) => s + Math.abs(signedArea(t)), 0);
 const turn = (r, deg) => { const a = (deg * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a); return r.map(([x, z]) => [x * c - z * s, x * s + z * c]); };
@@ -177,5 +179,24 @@ describe('visual style setting', () => {
     expect(currentStyle('?style=smooth', store('voxel'))).toBe('smooth');
     expect(currentStyle('?style=nonsense', store('nonsense'))).toBe('smooth');
     expect(currentStyle('', null)).toBe('smooth');
+  });
+});
+
+describe('ground draw order', () => {
+  it('upper layers draw first and mark their pixels so lower layers cannot cover them', () => {
+    const quad = () => { const b = new MeshBuilder(); b.quad([0, 1, 1], [1, 1, 1], [1, 1, 0], [0, 1, 0], [1, 1, 1], 0); return b.finish(); };
+    const scene = new THREE.Scene();
+    const ground = Object.fromEntries(LAYERS.map((k) => [k, quad()]));
+    createSmoothCampus(scene, {}, {}, { buildings: [], landmarks: [], ground, trees: [], ids: {} }, {});
+    const meshes = [];
+    scene.traverse((o) => { if (o.isMesh) meshes.push(o); });
+    expect(meshes).toHaveLength(LAYERS.length);
+    const drawn = meshes.slice().sort((a, b) => a.renderOrder - b.renderOrder);
+    expect(drawn.map((m) => LAYERS[meshes.indexOf(m)])).toEqual([...LAYERS].reverse());
+    for (let i = 0; i < drawn.length; i++) {
+      const m = drawn[i].material;
+      expect([m.stencilWrite, m.stencilFunc, m.stencilZPass]).toEqual([true, THREE.GreaterEqualStencilFunc, THREE.ReplaceStencilOp]);
+      if (i) expect(m.stencilRef).toBeLessThan(drawn[i - 1].material.stencilRef);
+    }
   });
 });

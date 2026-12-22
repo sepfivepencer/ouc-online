@@ -20,6 +20,10 @@ export function createSmoothMaterial(shared, opts = {}) {
     transparent: Boolean(opts.transparent), opacity: opts.opacity ?? 1, depthWrite: !opts.transparent, side: opts.side ?? THREE.FrontSide
   });
   if (opts.offset) Object.assign(mat, { polygonOffset: true, polygonOffsetFactor: opts.offset * 0.12, polygonOffsetUnits: opts.offset * 2 });
+  // 地面各层和室内地板几乎在同一平面，贴着镜头时光靠深度分不清上下。
+  // 上层先画，在模板缓冲里记下层号；下层的号小，就不会再盖上去。
+  const rank = opts.sheltered ? 255 : opts.offset ? 255 - opts.offset : 0;
+  if (rank) Object.assign(mat, { stencilWrite: true, stencilRef: rank, stencilFunc: THREE.GreaterEqualStencilFunc, stencilZPass: THREE.ReplaceStencilOp });
   const defines = ['indoor', 'sway', 'transparent', 'sheltered'].filter((k) => opts[k]).map((k) => `#define SM_${k.toUpperCase()}`).join('\n');
   mat.onBeforeCompile = (shader) => {
     for (const k of ['uNight', 'uGlowColor', 'uTime', 'uSnow', 'uWet', 'uWind', 'uSkyHor', 'uSkyTop', 'uDry', 'uHide', 'uSunDirW', 'uSunColor']) shader.uniforms[k] = shared[k];

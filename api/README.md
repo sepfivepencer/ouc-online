@@ -7,6 +7,8 @@
 | --- | --- |
 | `GET /auth/github` | 跳去 GitHub 登录 |
 | `GET /auth/github/callback` | GitHub 跳回来：核对、建立登录状态，再回到网站 |
+| `POST /auth/email` | 往邮箱发 6 位验证码 |
+| `POST /auth/email/verify` | 核对验证码，建立登录状态 |
 | `GET /me` | 用户名、角色、去过的学校；没登录时是 `{"user":null}` |
 | `PUT /me/avatar` | 保存角色，内容是 `{"avatar":"QAEAAIICHX"}` |
 | `POST /me/schools` | 记下去过的学校，一次可以传多所；第一次登录时用来合并这台设备上的记录 |
@@ -16,14 +18,18 @@
 
 ## 存了什么
 
-- 用户：GitHub 的编号和用户名。登录时不申请任何权限，看不到邮箱和仓库。
+- GitHub 登录：编号和用户名。登录时不申请任何权限，看不到邮箱和仓库。
+- 邮箱登录：只存邮箱的带密钥哈希，用来认出是同一个人，还原不出邮箱。名字是随机的「同学 1234」。
+- 发验证码的记录（邮箱和 IP 的哈希、次数）：用来限制发送次数，满一天后删掉。
 - 角色的 10 个字符，去过的学校（最多 50 所）和时间。
 - 登录凭证的哈希，不是凭证本身：数据库泄露了，也没法拿它冒充用户。
-- 用户可以在首页自己删除账号，四张表里的数据会一起删掉。
+- 用户可以在首页自己删除账号，云端和这个账号有关的数据会一起删掉。
 
-表的定义在 `migrations/0001_init.sql`。以后要改表，新建 `0002_….sql`，不要改已经执行过的文件。
+同一个人用 GitHub 和邮箱登录，目前是两个账号。
 
-## 第一次部署（Mac，约 15 分钟）
+表的定义在 `migrations/`，按编号顺序执行。以后要改表，新建下一个编号的文件，不要改已经执行过的文件。
+
+## 第一次部署（Mac，约 25 分钟）
 
 需要：Cloudflare 账号，Node.js 22.19 或更新版本（`node -v` 查看）。
 
@@ -60,7 +66,7 @@ grep database_id wrangler.toml
 npx wrangler d1 migrations apply gtaschool-db --remote
 ```
 
-看到 `0001_init.sql ✅` 就成功了。
+看到每个 `.sql` 文件后面都是 ✅ 就成功了。
 
 ### 3. 部署
 
@@ -82,24 +88,43 @@ npx wrangler deploy
 
 其他留空，点 **Register application**。在下一页复制 **Client ID**，再点 **Generate a new client secret** 复制密钥。密钥只显示这一次。
 
-### 5. 把密钥存进 Cloudflare
+### 5. 开通发信服务（Resend）
+
+1. 在 [resend.com](https://resend.com) 注册，免费版每天能发 100 封。
+2. 左栏 **Domains** → **Add Domain**，填 `mail.gtaschool.tech`，地区选离中国最近的，例如东京。
+3. 点 **Sign in to Cloudflare** 授权，它会自动加好 DNS 记录。等状态变成 **Verified**，一般几分钟。
+4. 左栏 **API Keys** → **Create API Key**，权限选只能发信（Sending access），复制生成的密钥，只显示这一次。
+
+### 6. 把密钥存进 Cloudflare
+
+先生成一个随机密钥，用来给邮箱算哈希：
+
+```bash
+openssl rand -base64 32
+```
+
+**把它存进密码管理器，以后不要换。** 换了以后，用邮箱登录的人就找不回原来的账号了。
+
+然后一条一条执行，每条都会让你粘贴对应的内容，粘贴时屏幕上不显示原文是正常的：
 
 ```bash
 npx wrangler secret put GITHUB_CLIENT_ID
 npx wrangler secret put GITHUB_CLIENT_SECRET
+npx wrangler secret put RESEND_API_KEY
+npx wrangler secret put EMAIL_KEY
 ```
 
-每条都会让你粘贴对应的内容，粘贴时屏幕上不显示原文是正常的。**密钥不要发给任何人，也不要写进代码。** 不小心泄露了，就在 GitHub 那一页删掉重新生成，再执行一次第二条。
+`EMAIL_KEY` 填刚才生成的那一串。**密钥不要发给任何人，也不要写进代码。** GitHub 或 Resend 的密钥不小心泄露了，就在它们的网站上删掉重新生成，再执行一次对应的命令。
 
-### 6. 检查
+### 7. 检查
 
-打开 https://api.gtaschool.tech/health ，应看到 `{"ok":true,"db":true,"github":true}`。
+打开 https://api.gtaschool.tech/health ，应看到 `{"ok":true,"db":true,"github":true,"email":true}`。
 
 - `db` 是 `false`：第 2 步的建表没成功。
-- `github` 是 `false`：第 5 步有一条没存上。
+- `github` 或 `email` 是 `false`：第 6 步对应的密钥没存上。只差 `email` 时可以先上线，点邮箱登录会提示还没开通。
 - 打不开：域名证书可能要等几分钟。
 
-### 7. 让网站用上它
+### 8. 让网站用上它
 
 GitHub 仓库 → **Settings** → **Secrets and variables** → **Actions** → **Variables** → **New repository variable**：Name 填 `API_URL`，Value 填 `https://api.gtaschool.tech`（结尾不要 `/`）。然后在 **Actions** → “Deploy to GitHub Pages” → **Run workflow** 手动发布一次，首页就会出现「账号」一栏。
 
@@ -122,6 +147,7 @@ npx wrangler deploy
 | D1 读取 | 每天 500 万行 | 每次打开网站几十行以内 |
 | D1 写入 | 每天 10 万行 | 改一次角色或进一所学校几行 |
 | D1 存储 | 共 5 GB | 每个用户几 KB |
+| Resend 发信 | 每天 100 封，每月 3000 封 | 每次邮箱登录 1 封；代码里限制每天最多 95 封 |
 
 超出后接口会报错，不会扣费。网站会提示连不上账号服务，角色先存在本地，恢复后自动同步。
 
@@ -129,6 +155,7 @@ npx wrangler deploy
 
 - **state 和 PKCE**：点登录时生成两个随机串存在 Cookie 里，回来时核对，别人没法骗你登进他的账号，截到授权码也用不了。
 - **Cookie 用 `__Host-`、`HttpOnly`、`SameSite=Lax`**：网页脚本读不到，别的网站发来的请求也不带它。接口和网站要同属 `gtaschool.tech`，所以不能用 workers.dev 地址。
+- **验证码限得很紧**：10 分钟过期，最多猜 5 次，用一次就作废。同一个邮箱一分钟一封、一天 5 封，同一个 IP 一天 30 封，免得有人拿它骚扰别人或刷光额度。数字在 `email.js` 开头改。
 - **只认自己的网站**：会改数据的请求，来源不是 `https://gtaschool.tech` 一律拒绝。换域名时改 `wrangler.toml` 里的 `SITE` 和 `API`。
 - Safari 对这类 Cookie 最多保留 7 天，每次打开网站会重新计时，所以超过 7 天没来的 Safari 用户要重新登录，数据不会丢。
 
@@ -141,6 +168,8 @@ SITE=http://localhost:5173
 API=http://localhost:8787
 GITHUB_CLIENT_ID=…
 GITHUB_CLIENT_SECRET=…
+RESEND_API_KEY=…
+EMAIL_KEY=随便写
 ```
 
 ```bash

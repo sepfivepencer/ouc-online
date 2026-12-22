@@ -101,6 +101,13 @@ export function createAccount({ api = API_URL, local = device, storage = safeSto
       if (me.user) await sync(me, fresh);
       else forget(); // 登录过期，或者在别的设备上删了账号
     },
+    /** 往邮箱发一封 6 位验证码 */
+    sendCode: (email) => call('POST', '/auth/email', { email }),
+    /** 填对验证码就登录 */
+    async loginWithCode(email, code) {
+      await call('POST', '/auth/email/verify', { email, code });
+      await this.start({ fresh: true });
+    },
     /** 捏脸面板每次改动后调用 */
     avatarChanged(avatar) {
       if (!storage.getItem(LOGGED_IN)) return;

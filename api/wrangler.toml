@@ -10,7 +10,9 @@ routes = [{ pattern = "api.gtaschool.tech", custom_domain = true }]
 [vars]
 SITE = "https://gtaschool.tech"
 API = "https://api.gtaschool.tech"
-# GitHub 的 Client ID 和密钥用 `npx wrangler secret put` 存在 Cloudflare，不写在这里
+# 验证码邮件的发件人，@ 后面的域名要在 Resend 里验证过
+MAIL_FROM = "gtaschool.tech <login@mail.gtaschool.tech>"
+# GITHUB_CLIENT_ID、GITHUB_CLIENT_SECRET、RESEND_API_KEY、EMAIL_KEY 用 `npx wrangler secret put` 存在 Cloudflare，不写在这里
 
 # 数据库。id 不是密钥，可以提交：没有你的 Cloudflare 账号，知道 id 也打不开
 [[d1_databases]]

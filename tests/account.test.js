@@ -24,6 +24,10 @@ function setup({ avatar = null, recent = [], cloud = null, saved = {} } = {}) {
     if (path === '/me/avatar') t.cloud.avatar = data.avatar;
     if (path === '/me/schools') t.cloud.schools = mergeSchools(data, t.cloud.schools).merged;
     if (method === 'DELETE') t.cloud = null;
+    if (path === '/auth/email/verify') {
+      if (data.code !== '123456') return answer({ error: '验证码不对' }, 400);
+      t.cloud = { avatar: ZHOU, schools: [] };
+    }
     return answer(path === '/me/avatar' || path === '/me/schools' ? null : { ok: true }, path === '/me/avatar' || path === '/me/schools' ? 204 : 200);
   };
   t.account = createAccount({ api: 'https://api', local, storage, fetchImpl, delay: 5 });
@@ -74,6 +78,17 @@ describe('first login', () => {
     expect(t.account.state.replaced).toBe(LAN);
     await t.account.restoreReplaced();
     expect([t.avatar, t.cloud.avatar, t.account.state.replaced]).toEqual([LAN, LAN, null]);
+  });
+});
+
+describe('email login', () => {
+  it('syncs right after the right code, and shows the reason for a wrong one', async () => {
+    const t = setup();
+    await t.account.sendCode('a@qq.com');
+    await expect(t.account.loginWithCode('a@qq.com', '000000')).rejects.toThrow('验证码不对');
+    expect(t.account.state.status).toBe('out');
+    await t.account.loginWithCode('a@qq.com', '123456');
+    expect([t.account.state.status, t.avatar]).toEqual(['in', ZHOU]);
   });
 });
 

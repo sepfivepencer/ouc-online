@@ -36,20 +36,20 @@ describe('school alias table', () => {
 
   it('matches Chinese names, short names, English names and abbreviations', () => {
     for (const q of ['北京航空航天大学', '北航', 'Beihang University', 'beihang university', 'BUAA', '北京航空航天大学（学院路校区）']) {
-      expect(findAliasCandidates(q)[0]?.id, q).toBe('r18849853');
+      expect(findAliasCandidates(q, SCHOOL_ALIASES)[0]?.id, q).toBe('r18849853');
     }
     for (const q of ['武汉大学', '武大', 'Wuhan University', 'WHU']) {
-      expect(findAliasCandidates(q)[0]?.id, q).toBe('r10717504');
+      expect(findAliasCandidates(q, SCHOOL_ALIASES)[0]?.id, q).toBe('r10717504');
     }
   });
 
   it('does not match on a bare city name', () => {
-    expect(findAliasCandidates('武汉')).toEqual([]);
-    expect(findAliasCandidates('北京')).toEqual([]);
+    expect(findAliasCandidates('武汉', SCHOOL_ALIASES)).toEqual([]);
+    expect(findAliasCandidates('北京', SCHOOL_ALIASES)).toEqual([]);
   });
 
   it('returns candidates in the same shape as Nominatim results', () => {
-    const [c] = findAliasCandidates('武汉大学');
+    const [c] = findAliasCandidates('武汉大学', SCHOOL_ALIASES);
     expect(c).toMatchObject({ id: 'r10717504', name: '武汉大学', isSchool: true, kind: 'university', osm: { type: 'relation', id: 10717504 } });
     expect(c.bbox.north).toBeGreaterThan(c.bbox.south);
   });

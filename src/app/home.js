@@ -1,6 +1,6 @@
 // 首页：搜索学校（只在提交时请求）、最近访问、内置示例
 import { $, el } from './ui.js';
-import { searchSchools, findAliasCandidates, parseOsmRef, SEARCH_HINT } from '../data/nominatim.js';
+import { searchSchools, findAliasCandidates, loadAliases, parseOsmRef, SEARCH_HINT } from '../data/nominatim.js';
 import { BUILTIN_SCHOOLS } from '../data/builtinSchools.js';
 import { getRecent } from '../data/cache.js';
 import { createHomeSky } from './homeSky.js';
@@ -29,7 +29,8 @@ export function setupHome({ onOpen }) {
     if (isTouch()) $('search-input').blur(); // 收起键盘，露出结果
     const show = (list) => results.replaceChildren(...list.map((s) => item(s, s.isSchool ? '' : ' · 非学校')));
     // 内置别名（常见高校）不用等网络，先显示出来
-    const local = parseOsmRef(q) ? [] : findAliasCandidates(q);
+    status.textContent = '正在搜索…';
+    const local = parseOsmRef(q) ? [] : findAliasCandidates(q, await loadAliases());
     show(local);
     status.textContent = local.length ? '正在搜索更多结果…（可以直接选择下面的学校）' : '正在搜索…';
     try {

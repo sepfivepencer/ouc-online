@@ -1,12 +1,9 @@
 // 入口：首页 -> 打开学校 -> 校园视图
+// 首页只加载搜索要用的代码；three.js 和生成校园的代码等打开学校时才下载，见 loadEngine。
 import './styles/app.css';
-import { $, toast, busy, busyStart } from './app/ui.js';
+import { $, toast, hideToast, busy, busyStart } from './app/ui.js';
 import { setupHome } from './app/home.js';
-import { openSchool } from './app/schoolStore.js';
-import { createCampusView } from './app/campusView.js';
-import { startTour } from './app/tour.js';
-import { openAvatarEditor } from './app/avatarEditor.js';
-import { isAbortError, scaleProgress } from './data/progress.js';
+import { isAbortError, orAbort, scaleProgress } from './data/progress.js';
 import { watchTouch } from './app/device.js';
 import { isOutdated, reloadInto, takePendingSchool } from './app/siteVersion.js';
 import { STYLES, currentStyle, saveStyle } from './app/visualStyle.js';
@@ -25,11 +22,26 @@ let current = null;
 const DATA_SHARE = 0.6;
 
 /**
+ * 下载打开学校才用得到的代码：数据转换和校验、3D 引擎、游览。下载过一次后立即返回。
+ * 网站更新后旧文件会 404，失败时由 run() 判断要不要刷新到新版本。
+ */
+async function loadEngine() {
+  try {
+    const [store, campusView, tour] = await Promise.all([import('./app/schoolStore.js'), import('./app/campusView.js'), import('./app/tour.js')]);
+    return { openSchool: store.openSchool, createCampusView: campusView.createCampusView, startTour: tour.startTour };
+  } catch (cause) {
+    throw new Error('3D 引擎没有下载完，请检查网络后刷新页面重试', { cause });
+  }
+}
+
+/**
  * @param {object} school
  * @param {{checkVersion?:boolean}} [opts] 刷新后接着打开时不再检查版本，避免反复刷新
  */
 function open(school, { checkVersion = true } = {}) {
   run(`正在打开 ${school.name}`, school, async (signal, updated) => {
+    busy('正在下载 3D 引擎…', 0);
+    const { openSchool } = await orAbort(loadEngine(), signal);
     const campus = await openSchool(school, {
       signal,
       onProgress: scaleProgress(busy, 0, DATA_SHARE),
@@ -93,6 +105,7 @@ async function run(title, school, task, { checkVersion = true } = {}) {
  * @param {{signal?:AbortSignal, onProgress?:(text:string, fraction?:number)=>void, resume?:object}} [opts] resume：换画风前的位置和天气
  */
 async function showCampus(campus, { signal, onProgress = busy, resume } = {}) {
+  const { createCampusView, startTour } = await loadEngine();
   home.hide();
   $('topbar').classList.remove('hidden');
   $('campus-name').textContent = campus.name;
@@ -127,7 +140,22 @@ $('btn-home').addEventListener('click', () => {
   goHome();
 });
 
-$('btn-avatar').addEventListener('click', () => openAvatarEditor());
+// 捏脸面板也用到 three.js，点了才下载
+$('btn-avatar').addEventListener('click', async ({ currentTarget: button }) => {
+  button.disabled = true;
+  toast('正在打开捏脸面板…', 30_000);
+  try {
+    const { openAvatarEditor } = await import('./app/avatarEditor.js');
+    await openAvatarEditor();
+    hideToast();
+  } catch (err) {
+    console.error(err);
+    if (await isOutdated()) location.reload();
+    else toast('捏脸面板没有下载完，请检查网络后刷新页面重试', 8000);
+  } finally {
+    button.disabled = false;
+  }
+});
 
 const pending = takePendingSchool();
 if (pending) {

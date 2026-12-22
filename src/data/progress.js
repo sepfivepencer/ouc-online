@@ -33,6 +33,15 @@ export function abortError() {
   return new DOMException('已取消', 'AbortError');
 }
 
+/** 等 promise，但用户一取消就立刻抛出取消原因。用于自己没法中断的步骤，例如 import() */
+export function orAbort(promise, signal) {
+  return new Promise((resolve, reject) => {
+    if (signal.aborted) reject(signal.reason);
+    signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+    promise.then(resolve, reject);
+  });
+}
+
 export const isAbortError = (err) => err?.name === 'AbortError';
 
 function clamp01(x) {

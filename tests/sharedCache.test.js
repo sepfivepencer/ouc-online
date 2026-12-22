@@ -72,3 +72,23 @@ describe('client uses the shared cache first', () => {
     await expect(fetchFromCache('https://c', { bbox: school.bbox }, { fetchImpl: async () => new Response('{"x":1}') })).rejects.toThrow();
   });
 });
+
+describe('航班转发', () => {
+  const reply = { now: 5000, ac: [
+    { hex: '1', flight: 'CA1234  ', lat: 36.1, lon: 120.2, alt_baro: 33000, gs: 450, track: 90.4, t: 'A320', seen_pos: 2.4 },
+    { hex: '2', flight: 'GND', lat: 36, lon: 120, alt_baro: 'ground', gs: 10, track: 0 },
+    { hex: '3', lat: 36, lon: 120, alt_baro: 9000, gs: 300 }
+  ] };
+  it('按半度的格子问，只留在飞的，单位换成米', async () => {
+    const upstream = vi.fn(async () => new Response(JSON.stringify(reply)));
+    const r = await handle(new Request('https://w/planes?lat=35.774&lon=120.028'), {}, upstream);
+    expect(upstream.mock.calls[0][0]).toBe('https://api.adsb.lol/v2/point/36/120/45');
+    expect(r.headers.get('Access-Control-Allow-Origin')).toBe('*');
+    expect(await r.json()).toEqual({ at: 5000, planes: [['CA1234', 36.1, 120.2, 10058, 231, 90, 'A320', 2]] });
+  });
+  it('参数不对返回 400，对方出错返回 502', async () => {
+    expect((await handle(new Request('https://w/planes?lat=abc&lon=1'), {}, vi.fn())).status).toBe(400);
+    expect((await handle(new Request('https://w/planes'), {}, vi.fn())).status).toBe(400);
+    expect((await handle(new Request('https://w/planes?lat=36&lon=120'), {}, async () => new Response('', { status: 429 }))).status).toBe(502);
+  });
+});

@@ -16,6 +16,7 @@ import { raycastVoxels } from '../engine/raycast.js';
 import { createInterior } from '../interior/interior.js';
 import { guessKind } from '../engine/scenery.js';
 import { createWeatherPanel } from './weatherPanel.js';
+import { createLiveWorld } from './liveWorld.js';
 import { createTouchControls } from './touchControls.js';
 import { isTouch } from './device.js';
 import { STYLES } from './visualStyle.js';
@@ -68,7 +69,11 @@ export async function startTour(view, root, { onSwitchStyle, resume } = {}) {
     ...result.buildings.filter((b) => b.name).map((b) => ({ name: b.name, x: (b.box.x0 + b.box.x1 + 1) / 2, z: (b.box.z0 + b.box.z1 + 1) / 2, top: b.top + 1, box: b.box })),
     ...result.landmarks.map((l) => ({ name: l.name, x: l.anchor.x, z: l.anchor.z, top: l.box.y1, box: l.box }))
   ];
-  labels.setItems(named);
+  const signs = [
+    ...result.stops.map((q) => ({ name: `🚌 ${q.name}`, x: q.x / view.config.voxelSize, z: q.z / view.config.voxelSize, top: q.y + 2.6 })),
+    ...result.gates.map((q) => ({ name: `⛩ ${q.name}`, x: q.x / view.config.voxelSize, z: q.z / view.config.voxelSize, top: 4 }))
+  ];
+  labels.setItems(named.concat(signs));
 
   const search = createCampusSearch(searchHost, { onPick: (b) => goTo(b) });
   search.setItems(named);
@@ -88,7 +93,7 @@ export async function startTour(view, root, { onSwitchStyle, resume } = {}) {
   ];
   const prompt = el('button', { class: 'enter-prompt hidden', type: 'button', onclick: () => useDoor() });
   hud.append(prompt);
-  let nearby = null, promptTimer = 0, wasFirstPerson = false;
+  let nearby = null, promptTimer = 0, tagTimer = 0, wasFirstPerson = false;
 
   /** 玩家面前 3 格内有墙、而且在某栋楼的包围盒边上 */
   function findNearby() {
@@ -217,6 +222,8 @@ export async function startTour(view, root, { onSwitchStyle, resume } = {}) {
     syncDay();
   });
   const weather = createWeatherPanel(hud, view.env, campus, { onTime: syncDay });
+  const live = createLiveWorld(view, { onAir: weather.setAir, onBell: (text) => { if (!interior.busy) toast(text, 3000); } });
+  weather.setFacts(live.lines);
   const btnCycle = btn('⏱ 时间流动', '昼夜循环（T）', () => {
     view.env.setCycle(!view.env.cycle);
     btnCycle.classList.toggle('active', view.env.cycle);
@@ -284,6 +291,11 @@ export async function startTour(view, root, { onSwitchStyle, resume } = {}) {
   }
   const off = view.onFrame((dt) => {
     interior.update(player.position);
+    live.update(dt, controls.target);
+    if ((tagTimer -= dt) <= 0) {
+      tagTimer = 0.4;
+      labels.setTag(mode === 'walk' && !interior.current ? live.birds?.nearest(player.position) ?? null : null);
+    }
     if ((promptTimer -= dt) <= 0) { promptTimer = 0.2; updatePrompt(); }
     if (mode === 'walk') {
       player.update(dt, tpc.yaw);
@@ -299,7 +311,7 @@ export async function startTour(view, root, { onSwitchStyle, resume } = {}) {
   });
 
   return {
-    player, goTo, setMode, setFirstPerson, minimap, interior, weather, useDoor, enterable,
+    player, goTo, setMode, setFirstPerson, minimap, interior, weather, live, useDoor, enterable,
     get mode() { return mode; },
     /** 换画风前记下位置、时间和天气 */
     snapshot() {
@@ -310,7 +322,7 @@ export async function startTour(view, root, { onSwitchStyle, resume } = {}) {
       off();
       window.removeEventListener('keydown', onKey);
       renderer.domElement.removeEventListener('pointerdown', onCanvasDown);
-      interior.dispose(); weather.dispose(); touchControls.dispose(); btnMenu.remove();
+      interior.dispose(); live.dispose(); weather.dispose(); touchControls.dispose(); btnMenu.remove();
       player.dispose(); marker.dispose(); tpc.dispose(); labels.dispose(); minimap.dispose(); search.dispose();
       hud.remove();
     }

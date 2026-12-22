@@ -21,6 +21,15 @@ function lump(b, c, r, rgb, tile, { squash = 1, bumpy = 0.12, detail = 1, flat =
   }
   g.dispose();
 }
+/** 平滑的椭球：动物和人的身体 */
+export function ellipsoid(b, at, r, rgb, detail = 1) {
+  const g = new THREE.IcosahedronGeometry(1, detail), p = g.attributes.position;
+  for (let i = 0; i < p.count; i += 3) {
+    const V = [i, i + 1, i + 2].map((k) => [p.getX(k), p.getY(k), p.getZ(k)]);
+    b.tri(...V.map((v) => v.map((q, a) => at[a] + q * r[a])), rgb, T.plaster, { normals: V.map((v) => { const n = v.map((q, a) => q / r[a]), l = Math.hypot(...n); return n.map((q) => q / l); }) });
+  }
+  g.dispose();
+}
 function wheel(b, z, r) {
   const n = 14, w = 0.028;
   for (let k = 0; k < n; k++) {
@@ -36,7 +45,7 @@ function wheel(b, z, r) {
   for (let k = 0; k < 4; k++) rod(b, [0, r + Math.cos(k * 0.785) * r * 0.9, z + Math.sin(k * 0.785) * r * 0.9], [0, r - Math.cos(k * 0.785) * r * 0.9, z - Math.sin(k * 0.785) * r * 0.9], 0.008, STEEL, 3);
 }
 /** 任意两点之间的圆杆 */
-function rod(b, p, q, r, rgb, sides = 5) {
+export function rod(b, p, q, r, rgb, sides = 5) {
   const A = new THREE.Vector3(...p), B = new THREE.Vector3(...q), d = B.clone().sub(A).normalize();
   const u = new THREE.Vector3(0, 1, 0).cross(d); if (u.lengthSq() < 0.01) u.set(1, 0, 0); u.normalize();
   const v = d.clone().cross(u);
@@ -79,6 +88,8 @@ const flower = (rgb, seed) => (b) => {
 };
 const make = (fn) => { const b = new MeshBuilder(); fn(b); return smoothGeometry(b.finish()); };
 
+/** 某种颜色的一丛野花 */
+export const smoothFlower = (hex, seed) => make(flower(H(hex), seed));
 /** 脚边草丛和野花的几何体，顺序和 grassTufts.js 一致 */
 export const smoothTufts = () => [(b) => tuft(b, 11, .26, 1), (b) => tuft(b, 13, .42, 2), flower(H('#ffd84a'), 3), flower(H('#ffffff'), 4), flower(H('#b56be0'), 5)].map(make);
 

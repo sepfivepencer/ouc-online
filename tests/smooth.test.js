@@ -23,6 +23,7 @@ function check(m) {
   expect(m.position.every(Number.isFinite)).toBe(true);
   expect(m.uvm.every(Number.isFinite)).toBe(true);
   expect(m.index.every((i) => i < n)).toBe(true);
+  for (let i = 0; i < n; i++) if (!m.normal[i * 3] && !m.normal[i * 3 + 1] && !m.normal[i * 3 + 2]) expect.fail(`第 ${i} 个顶点的法线长度是 0`);
   for (const [k, size] of [['normal', 3], ['color', 3], ['tile', 1], ['glow', 1], ['uvm', 2], ['bev', 4], ['occ', 4], ['fac', 4], ['bid', 1]]) expect(m[k].length, k).toBe(n * size);
 }
 const vertices = (m) => Array.from({ length: m.position.length / 3 }, (_, i) => ({ p: [...m.position.subarray(i * 3, i * 3 + 3)], n: [...m.normal.subarray(i * 3, i * 3 + 3)].map((v) => v / 127), tile: m.tile[i] }));
@@ -71,6 +72,11 @@ describe('smooth style: mesh builder', () => {
     expect(m.bev[0] * EDGE_SCALE).toBe(0);
     expect(m.bev[4] * EDGE_SCALE).toBe(1);
     expect(m.bev[1] * EDGE_SCALE).toBe(FAR);
+  });
+  it('gives degenerate faces a usable normal', () => {
+    const b = new MeshBuilder();
+    b.quad([0, 0, 0], [0, 0, 0], [1, 1, 0], [0, 1, 0], [1, 1, 1], TILE_ID.plaster);
+    check(b.finish());
   });
   it('returns null when nothing was added', () => expect(new MeshBuilder().finish()).toBeNull());
 });

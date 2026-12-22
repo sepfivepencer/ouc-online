@@ -11,16 +11,22 @@ export function createLabels(parent, camera) {
   let timer = 0;
   const v = new THREE.Vector3();
   let visible = true;
+  let tag = null; // 会动的标签：旁边那只鸟叫什么
+  const tagEl = el('div', { class: 'label tag' });
+  tagEl.style.display = 'none';
+  layer.append(tagEl);
 
   return {
     /** buildings：[{name, x, z, top}]（方块坐标） */
     setItems(list) {
-      layer.replaceChildren();
+      layer.replaceChildren(tagEl);
       items = list.filter((b) => b.name).map((b) => ({ name: b.name, pos: new THREE.Vector3(b.x, b.top + 2.5, b.z), el: null }));
       near = [];
     },
     setVisible(on) { visible = on; layer.classList.toggle('hidden', !on); },
     get visible() { return visible; },
+    /** 跟着东西走的标签；null 时不显示 @param {{name:string, pos:THREE.Vector3, rise?:number}|null} t */
+    setTag(t) { tag = t; if (t) tagEl.textContent = t.name; else tagEl.style.display = 'none'; },
     /** focus：用来判断远近的位置（第三人称 = 角色；鸟瞰 = 镜头焦点） */
     update(dt, focus, radius = 70, max = 14) {
       if (!visible) return;
@@ -36,12 +42,14 @@ export function createLabels(parent, camera) {
         near = next;
       }
       const w = layer.clientWidth, h = layer.clientHeight;
-      for (const it of near) {
-        v.copy(it.pos).project(camera);
+      const put = (node, pos, rise = 0) => {
+        v.copy(pos).setY(pos.y + rise).project(camera);
         const show = v.z < 1 && Math.abs(v.x) < 1.1 && Math.abs(v.y) < 1.1;
-        it.el.style.display = show ? '' : 'none';
-        if (show) it.el.style.transform = `translate(-50%, -100%) translate(${((v.x + 1) / 2) * w}px, ${((1 - v.y) / 2) * h}px)`;
-      }
+        node.style.display = show ? '' : 'none';
+        if (show) node.style.transform = `translate(-50%, -100%) translate(${((v.x + 1) / 2) * w}px, ${((1 - v.y) / 2) * h}px)`;
+      };
+      for (const it of near) put(it.el, it.pos);
+      if (tag) put(tagEl, tag.pos, tag.rise ?? 0.6);
     },
     dispose() { layer.remove(); }
   };

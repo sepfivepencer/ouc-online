@@ -29,7 +29,7 @@ export const windName = (deg) => WIND_NAMES[Math.round((((deg % 360) + 360) % 36
  * @property {number} [wind_speed_10m] km/h @property {number} [wind_direction_10m] 风的来向（度）
  *
  * @param {Current} c
- * @returns 画面参数：cloud/gloom/rain/snow/wet/snowCover 都是 0-1；fogNear/fogFar 是米；wind 是米/秒（x 东、z 南）
+ * @returns 画面参数：cloud/gloom/rain/snow/wet/snowCover/smog/dust 都是 0-1（smog、dust 由 airQuality.js 填）；fogNear/fogFar 是米；wind 是米/秒（x 东、z 南）
  */
 export function toParams(c) {
   const code = c.weather_code ?? 0;
@@ -50,7 +50,7 @@ export function toParams(c) {
     cloud: Math.max(cloud, isRain || isSnow ? 0.85 : 0, fog ? 0.6 : 0),
     gloom: clamp((cloud - 0.55) * 0.9 + heavy * (isRain ? 0.45 : 0.15) + (fog ? 0.15 : 0), 0, 0.85),
     fogNear: far * (fog ? 0.02 : 0.12), fogFar: far,
-    haze: clamp(1 - far / 2500, 0, 1),
+    haze: clamp(1 - far / 2500, 0, 1), smog: 0, dust: 0,
     rain: isRain ? heavy : 0, snow: isSnow ? heavy : 0, thunder: code >= 95 ? 1 : 0,
     wet: isRain ? clamp(0.5 + heavy, 0, 1) : clamp((c.precipitation ?? 0) * 0.5, 0, 0.4),
     // 地面积雪：有实测雪深就按雪深，没有就按正在下的雪估计
@@ -67,6 +67,8 @@ export const PRESETS = {
   fog: { label: '雾', icon: '🌫', current: { weather_code: 45, cloud_cover: 90, visibility: 260, wind_speed_10m: 5, wind_direction_10m: 90 } },
   rain: { label: '雨', icon: '🌧', current: { weather_code: 63, cloud_cover: 100, precipitation: 2, wind_speed_10m: 22, wind_direction_10m: 45 } },
   storm: { label: '雷雨', icon: '⛈', current: { weather_code: 95, cloud_cover: 100, precipitation: 6, wind_speed_10m: 38, wind_direction_10m: 90 } },
+  smog: { label: '雾霾', icon: '😷', current: { weather_code: 2, cloud_cover: 35, wind_speed_10m: 4, wind_direction_10m: 200 }, air: { pm25: 260, pm10: 290, dust: 5, aod: 0.9 } },
+  dust: { label: '沙尘', icon: '🟠', current: { weather_code: 2, cloud_cover: 30, wind_speed_10m: 36, wind_direction_10m: 310 }, air: { pm25: 60, pm10: 900, dust: 800, aod: 1.2 } },
   snow: { label: '雪', icon: '🌨', current: { weather_code: 73, cloud_cover: 100, snow_depth: 0.08, wind_speed_10m: 10, wind_direction_10m: 340 } }
 };
 

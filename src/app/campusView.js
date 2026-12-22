@@ -6,7 +6,7 @@ import { createAtlasTexture } from '../engine/atlas.js';
 import { createVoxelMaterial } from '../engine/voxelMaterial.js';
 import { createSmoothMaterial } from '../smooth/material.js';
 import { createSmoothCampus } from '../smooth/smoothCampus.js';
-import { smoothPropGeometry, smoothTufts } from '../smooth/props.js';
+import { smoothPropGeometry, smoothTufts, smoothFlower } from '../smooth/props.js';
 import { createEnvironment } from '../engine/environment.js';
 import { createPostFX } from '../engine/postfx.js';
 import { generateWorld } from '../engine/worldClient.js';
@@ -23,7 +23,10 @@ import { placeScenery } from '../engine/scenery.js';
 import { createGrassTufts } from '../engine/grassTufts.js';
 import { createLampLights } from '../engine/lampLights.js';
 import { createOutskirts } from '../engine/outskirts.js';
-import { loadSurroundings } from '../data/surroundings.js';
+import { loadSchoolFile } from '../data/schoolFiles.js';
+import { expandDistrict, mergeDistrict } from '../data/district.js';
+import { decodeTrees } from '../data/trees.js';
+import { treeMix } from '../life/nature.js';
 import { dayOfYear, localHours, guessUtcOffset } from '../weather/solar.js';
 import { isMobile } from './device.js';
 import { DESKTOP, MOBILE, LEVELS, createGovernor } from './quality.js';
@@ -44,20 +47,24 @@ export function createCampusView(container, opts = {}) {
   controls.enableDamping = true;
   controls.maxPolarAngle = Math.PI * 0.48;
 
+  let gone = false; // 已经离开这所学校
   const env = createEnvironment(scene, renderer, { time: opts.time ?? 10, shadowMapSize: q.shadowMapSize, shadowRange: q.shadowRange, nightDim: q.nightDim, smooth });
+  import('../../data/sky/stars.json').then((m) => { if (!gone) env.setStars(m.default); }).catch((err) => console.warn('[星空] 星表加载失败：', err.message));
   const atlas = createAtlasTexture();
   const makeMaterial = (o) => (smooth ? createSmoothMaterial(env.shared, { ...o, simple: q.simpleLight }) : createVoxelMaterial(atlas, env.shared, { ...o, simple: q.simpleLight }));
   const materials = {
     opaque: makeMaterial({}),
     transparent: makeMaterial({ transparent: true, opacity: 0.72, roughness: 0.15 }),
     sway: makeMaterial({ sway: true }),
-    indoor: makeMaterial({ indoor: true, roughness: 0.75 })
+    indoor: makeMaterial({ indoor: true, roughness: 0.75 }),
+    drape: makeMaterial({ roughness: 0.95 }) // 贴在地形上的马路：往镜头方向偏一点，不和地面闪
   };
+  Object.assign(materials.drape, { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -12 });
   const heightMap = createHeightMap();
   const precipitation = createPrecipitation(scene, heightMap, env.shared, q.particles, smooth);
   const shapes = smooth ? smoothPropGeometry() : {};
   const props = new PropField(scene, Object.fromEntries(Object.entries(sceneryModels()).map(([k, m]) => [k, { ...m, geometry: shapes[k] ?? m.geometry, material: m.sway ? materials.sway : materials.opaque }])), q.propRange);
-  const tufts = createGrassTufts(scene, materials.sway, q.grassRadius, smooth ? smoothTufts() : undefined);
+  const tufts = createGrassTufts(scene, materials.sway, q.grassRadius, smooth ? { all: smoothTufts(), flower: smoothFlower } : undefined);
   const lampLights = createLampLights(scene, q.lamps);
   let outskirts = null, model = null;
   const cfg = makeConfig(opts.config);
@@ -112,9 +119,9 @@ export function createCampusView(container, opts = {}) {
     precipitation.update(camera, env);
     props.setHidden('lotus', env.season !== 'summer');
     props.update(focus);
-    tufts.update(focus.x, focus.z, { flowers: env.season === 'winter' ? 0 : env.season === 'autumn' ? 0.35 : 1, cover: env.params.snowCover });
+    tufts.update(focus.x, focus.z, { flowers: view.flowers ?? (env.season === 'winter' ? 0 : env.season === 'autumn' ? 0.35 : 1), cover: env.params.snowCover });
     lampLights.update(dt, focus, env.night);
-    outskirts?.update(env);
+    outskirts?.update(env, view.sea);
     post.render(env.night);
   };
   renderer.setAnimationLoop(() => {
@@ -125,10 +132,23 @@ export function createCampusView(container, opts = {}) {
 
   const view = {
     renderer, scene, camera, controls, dev, env, post, chunks, materials, heightMap, config: cfg, governor,
-    style: smooth ? 'smooth' : 'voxel',
+    style: smooth ? 'smooth' : 'voxel', quality: q,
     /** 细腻画风的模型；方块画风为 null */
     get model() { return model; },
-    world: null, result: null, campus: null,
+    world: null, result: null,
+    /** campus：并进了校外街区的校园；school：原始的校园数据，重新生成时用它 */
+    campus: null, school: null,
+    /** 当前海况（weather/marine.js 的 marineAt），liveWorld 每隔一会儿更新 */
+    sea: null,
+    /** 本地动植物记录（scripts/nature.py），只有内置学校有 */
+    nature: null,
+    /** 地形和海岸（scripts/surroundings.py） */
+    surroundings: null,
+    /** 野花的多少 0-1；null 时按季节 */
+    flowers: null,
+    setFlowers(colours, amount) { tufts.setFlowers(colours); view.flowers = amount; tufts.setWorld(view.world); },
+    /** 沿海岸线取点，没有海时为 null */
+    get shore() { return outskirts?.shore ?? null; },
     /** manifest 指定的出生点（经纬度和朝向），没有就是 null */
     spawn: null,
     get fps() { return fps; },
@@ -140,17 +160,20 @@ export function createCampusView(container, opts = {}) {
      * @param {object} campus
      * @param {{onProgress?:(text:string, fraction?:number)=>void, signal?:AbortSignal}} [opts]
      */
-    async load(campus, { onProgress, signal } = {}) {
+    async load(school, { onProgress, signal } = {}) {
       job?.cancel();
       chunks.clear();
       model?.dispose();
       model = null;
       const t0 = performance.now();
       onProgress?.('加载地标…', 0);
-      const [{ landmarks, warnings, spawn }, surroundings] = await Promise.all([loadLandmarksFor(campus, { signal }), loadSurroundings(campus, { signal })]);
+      const file = (kind) => loadSchoolFile(school, kind, { signal });
+      const [{ landmarks, warnings, spawn }, surroundings, rawDistrict, rawTrees, nature] = await Promise.all([loadLandmarksFor(school, { signal }), file('surroundings'), file('district'), file('trees'), file('nature')]);
       signal?.throwIfAborted();
+      const district = expandDistrict(rawDistrict), campus = mergeDistrict(school, district), trees = decodeTrees(rawTrees);
+      if (trees) trees.mix = treeMix(nature?.plants);
       const current = job = generateWorld({
-        campus, landmarks, surroundings, config: cfg, style: view.style,
+        campus, landmarks, surroundings, district, trees, config: cfg, style: view.style,
         onProgress: scaleProgress(onProgress, 0.05, 1),
         onRegion: (m) => chunks.addRegion(m)
       });
@@ -182,7 +205,13 @@ export function createCampusView(container, opts = {}) {
       env.setPlace({ lat: campus.origin.lat, lon: campus.origin.lon, utcOffset, day: dayOfYear(now, utcOffset) });
       env.setTime(localHours(now, utcOffset));
       outskirts?.dispose();
-      outskirts = createOutskirts(scene, materials.opaque, env.shared, { surroundings, bounds, voxelSize: cfg.voxelSize, smooth });
+      outskirts = createOutskirts(scene, materials.opaque, env.shared, {
+        surroundings, bounds, voxelSize: cfg.voxelSize, smooth, district, trees, districtMeshes: result.district, groundMaterial: materials.drape,
+        roads: campus.roads.concat(district?.roads.filter((r) => !r.inside) ?? [])
+      });
+      delete result.district;
+      result.stops = outskirts.stops;
+      result.gates = district?.gates ?? [];
       model?.plant(outskirts.trees);
       const items = placeScenery({ campus, world: result.world, result, voxelSize: cfg.voxelSize, surroundings });
       props.setItems(items);
@@ -193,12 +222,14 @@ export function createCampusView(container, opts = {}) {
       view.world = result.world;
       view.result = result;
       view.campus = campus;
-      view.spawn = spawn ?? null;
+      view.school = school;
+      Object.assign(view, { nature, surroundings, spawn: spawn ?? null, flowers: null });
       dev.setContext({ campus, projection: createProjection(campus.origin), result });
       console.info(`[voxel] ${result.stats.chunks} 个区块，${smooth ? `模型 ${model.stats().triangles} 个三角形` : `远景 ${result.stats.faces} 个面`}（体素化 ${result.stats.voxelizeMs} ms，网格 ${result.stats.meshMs} ms，总计 ${Math.round(performance.now() - t0)} ms）`);
       return result;
     },
     dispose() {
+      gone = true;
       job?.cancel();
       renderer.setAnimationLoop(null);
       watcher.disconnect();
@@ -210,6 +241,7 @@ export function createCampusView(container, opts = {}) {
       tufts.dispose();
       lampLights.dispose();
       precipitation.dispose();
+      env.nightSky.dispose();
       heightMap.dispose();
       for (const m of Object.values(materials)) m.dispose();
       post.dispose();

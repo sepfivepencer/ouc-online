@@ -42,7 +42,7 @@ export function strokePolyline(points, width, s, cb) {
         const t = Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / len2));
         const ex = ax + t * dx - px, ez = az + t * dz - pz;
         if (ex * ex + ez * ez <= r * r) {
-          const k = x * 73856093 ^ z * 19349663;
+          const k = (x + 1e6) * 4194304 + z + 1e6; // 每格一个编号，不能用会撞的哈希，否则路面上会漏出草地
           if (seen.has(k) && seen.size < 1e6) continue;
           seen.add(k);
           cb(x, z);

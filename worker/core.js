@@ -1,6 +1,7 @@
 // 共享校园数据缓存的逻辑（Cloudflare Worker + KV，免费额度、不需要绑卡）。
 // 浏览器只能“按参数要数据”，不能上传：未命中时由 Worker 自己去 Overpass 下载、检查后存进 KV，
 // 这样别人没法往缓存里塞假数据，Worker 也不会变成任意查询的开放代理。
+// 另外替浏览器转发校园附近的航班（adsb.lol 不允许网页直接读），同一片区域三分钟内只问一次。
 // 为了留在免费额度内（每个请求 10 ms CPU）：不解析 JSON，只检查开头和结尾的几百字节。
 import { buildQuery, OVERPASS_ENDPOINTS, QUERY_VERSION } from '../src/data/overpass.js';
 import { APP_USER_AGENT } from '../src/data/http.js';
@@ -11,6 +12,10 @@ export const MAX_AGE_DAYS = 60;
 const MAX_SPAN_DEG = 0.05;
 /** KV 单个值上限 25 MiB；更大的学校不进缓存，前端会自动改为直连 */
 const MAX_BYTES = 25 * 1024 * 1024;
+
+/** adsb.lol 不登录时每个出口 IP 每天 500 次：同一格子缓存三分钟，中间的位置由浏览器按航向和速度推算 */
+export const PLANES_TTL = 180;
+const PLANES_NM = 45;
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -67,6 +72,31 @@ async function fromOverpass(query, fetchImpl) {
   return { errors };
 }
 
+/** 取整到 0.5 度的格子：一片区域的人共用一份缓存，也看不出是谁在看哪所学校 */
+export function planesCell(url) {
+  const [lat, lon] = ['lat', 'lon'].map((k) => (url.searchParams.get(k) ? Math.round(Number(url.searchParams.get(k)) * 2) / 2 : NaN));
+  return Math.abs(lat) <= 85 && Math.abs(lon) <= 180 ? { lat, lon } : null;
+}
+
+/** 附近的航班：[[呼号, 纬度, 经度, 高度（米）, 地速（米/秒）, 航向（度）, 机型, 数据几秒前的]] */
+async function planes(url, fetchImpl) {
+  const cell = planesCell(url);
+  if (!cell) return json(400, { error: 'lat、lon 无效' });
+  try {
+    const res = await fetchImpl(`https://api.adsb.lol/v2/point/${cell.lat}/${cell.lon}/${PLANES_NM}`, { headers: { 'User-Agent': APP_USER_AGENT }, cf: { cacheEverything: true, cacheTtlByStatus: { '200-299': PLANES_TTL, '400-599': 60 } } });
+    if (!res.ok) return json(502, { error: `adsb.lol: HTTP ${res.status}` });
+    // now 是数据生成的时刻：响应可能来自缓存，浏览器靠它往后推算
+    const { ac = [], now } = await res.json();
+    const list = ac.filter((a) => Number.isFinite(a.lat) && Number.isFinite(a.lon) && Number.isFinite(a.alt_baro) && a.gs > 60 && Number.isFinite(a.track))
+      .map((a) => [(a.flight || '').trim(), a.lat, a.lon, Math.round(a.alt_baro * 0.3048), Math.round(a.gs * 0.5144), Math.round(a.track), a.t || '', Math.round(a.seen_pos ?? 0)]);
+    const out = json(200, { at: now ?? Date.now(), planes: list });
+    out.headers.set('Cache-Control', 'public, max-age=60');
+    return out;
+  } catch (e) {
+    return json(502, { error: `adsb.lol: ${e.message}` });
+  }
+}
+
 /**
  * @param {Request} request
  * @param {{CAMPUS_CACHE: KVNamespace}} env
@@ -77,6 +107,7 @@ export async function handle(request, env, fetchImpl = fetch) {
   if (request.method !== 'GET') return json(405, { error: '只支持 GET' });
   const url = new URL(request.url);
   if (url.pathname === '/health') return json(200, { ok: true, queryVersion: QUERY_VERSION });
+  if (url.pathname === '/planes') return planes(url, fetchImpl);
   if (url.pathname !== '/osm') return json(404, { error: 'not found' });
   const p = parseParams(url);
   if (p.error) return json(400, { error: p.error });

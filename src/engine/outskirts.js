@@ -1,4 +1,4 @@
-// 校园边界以外：真实高程的方块地形、沙滩、海面、远处的树，还有海鸥和渔船。没有外围数据的学校是一片平地。
+// 校园边界以外：真实高程的方块地形、沙滩、海面、校外街区、公交站、远处的树，还有渔船和浮标。没有外围数据的学校是一片平地。
 import * as THREE from 'three';
 import { boxGeometry, modelBoxes, paletteRgb } from './boxModel.js';
 import models from '../../data/assets/models.json';
@@ -7,20 +7,30 @@ import { idx } from './palette.js';
 import { hash3 } from './rng.js';
 import { hexRgb } from '../smooth/builder.js';
 import { seaDistance } from './coast.js';
+import { createTerrain, CELL, HALF, N } from './terrain.js';
+import { treeShape } from '../data/trees.js';
+import { smoothGeometry } from '../smooth/geometry.js';
+import { createBusStops } from './busStops.js';
 
-const CELL = 32;         // 地形格子（米）
-const SEA_Y = -0.55;
+// 海滩剖面：[离岸距离, 高度]。潮位 1:1 换算成水面高度，退潮时露出三四十米湿沙滩
+const BEACH = [[-4, 0.35], [9, -0.85], [70, -7]];
+const MEAN_SEA = -1.7;
+/** 潮位（米，相对平均海平面）-> 水面高度；大潮也不淹过干沙滩 */
+export const seaLevel = (tide) => Math.min(0.3, MEAN_SEA + tide);
+/** 水面高 y 时，水边线在海岸线外多少米 */
+export function waterline(y) {
+  for (let i = 1; i < BEACH.length; i++) {
+    const [d0, y0] = BEACH[i - 1], [d1, y1] = BEACH[i];
+    if (y >= y1) return d0 + ((y0 - y) / (y0 - y1)) * (d1 - d0);
+  }
+  return BEACH[BEACH.length - 1][0];
+}
 
-function decodeHeights(t) {
-  if (!t) return () => 0;
-  const bin = atob(t.data);
-  const n = t.size, half = n / 2;
-  const at = (i, j) => bin.charCodeAt(Math.min(n - 1, Math.max(0, j)) * n + Math.min(n - 1, Math.max(0, i))) * t.step;
-  return (x, z) => { // 双线性插值
-    const u = x / t.cell + half - 0.5, v = z / t.cell + half - 0.5;
-    const i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j;
-    return (at(i, j) * (1 - a) + at(i + 1, j) * a) * (1 - b) + (at(i, j + 1) * (1 - a) + at(i + 1, j + 1) * a) * b;
-  };
+/** 离岸 d 米处沙滩的高度 */
+function beachY(d) {
+  if (d <= BEACH[0][0]) return Math.min(0.7, BEACH[0][1] + (BEACH[0][0] - d) * 0.012);
+  for (let i = 1; i < BEACH.length; i++) { const [d0, y0] = BEACH[i - 1], [d1, y1] = BEACH[i]; if (d <= d1) return y0 + ((d - d0) / (d1 - d0)) * (y1 - y0); }
+  return BEACH[BEACH.length - 1][1];
 }
 
 /** 地形没有需要磨圆的棱：把边距属性填成很远 */
@@ -29,31 +39,34 @@ function farEdges(g, n) {
   g.setAttribute('uvm', new THREE.BufferAttribute(new Float32Array(n * 2), 2));
 }
 
-export function createOutskirts(parent, material, shared, { surroundings, bounds, voxelSize: s, smooth = false }) {
-  const FLAT_Y = smooth ? 0.97 : 0.45; // 平地比校园地面略低，避免重叠闪烁
+/** 房子和马路占了哪些 4 米格子：树不种在上面 */
+function occupancy(district) {
+  const taken = new Set(), K = 4;
+  const mark = (x0, z0, x1, z1) => { for (let j = Math.floor(z0 / K); j <= Math.floor(z1 / K); j++) for (let i = Math.floor(x0 / K); i <= Math.floor(x1 / K); i++) taken.add(i * 100003 + j); };
+  for (const b of district?.buildings ?? []) {
+    const xs = b.footprint.map((p) => p[0]), zs = b.footprint.map((p) => p[1]);
+    mark(Math.min(...xs) - 2, Math.min(...zs) - 2, Math.max(...xs) + 2, Math.max(...zs) + 2);
+  }
+  for (const r of district?.roads ?? []) for (let i = 1; i < r.points.length; i++) {
+    const [ax, az] = r.points[i - 1], [bx, bz] = r.points[i], n = Math.ceil(Math.hypot(bx - ax, bz - az) / K), h = r.width / 2 + 1;
+    for (let k = 0; k <= n; k++) { const x = ax + ((bx - ax) * k) / n, z = az + ((bz - az) * k) / n; mark(x - h, z - h, x + h, z + h); }
+  }
+  return (x, z) => taken.has(Math.floor(x / K) * 100003 + Math.floor(z / K));
+}
+
+/**
+ * @param {{surroundings?:object|null, bounds:object, voxelSize:number, smooth?:boolean, district?:object|null, districtMeshes?:object|null, roads?:object[], groundMaterial?:THREE.Material}} p
+ *   district：expandDistrict 的结果；trees：decodeTrees 的结果；districtMeshes：Worker 算好的网格；roads：校园里外全部道路，公交站靠它找路边
+ */
+export function createOutskirts(parent, material, shared, { surroundings, bounds, voxelSize: s, smooth = false, district = null, trees: realTrees = null, districtMeshes = null, roads = [], groundMaterial = material }) {
   const group = new THREE.Group();
   group.name = 'outskirts';
   group.scale.setScalar(1 / s);
   parent.add(group);
   const disposables = [];
-  const coast = surroundings?.coast ?? null;
-  const rawHeight = decodeHeights(surroundings?.terrain);
-  const B = { x0: bounds.x0 * s, x1: (bounds.x1 + 1) * s, z0: bounds.z0 * s, z1: (bounds.z1 + 1) * s };
-  const outside = (x, z) => Math.hypot(Math.max(B.x0 - x, 0, x - B.x1), Math.max(B.z0 - z, 0, z - B.z1));
-  const HALF = 3840;
-  const N = (HALF * 2) / CELL;
-
-  // 离校园 250 米内压平，再往外逐渐过渡到真实高度
-  const landHeight = (x, z) => FLAT_Y + Math.max(0, rawHeight(x, z) - 8) * THREE.MathUtils.smoothstep(outside(x, z), 180, 900);
+  const { FLAT_Y, coast, B, outside, landHeight, H, groundY } = createTerrain({ surroundings, bounds, voxelSize: s, smooth });
 
   // ---- 地形：每格一个方柱，只画顶面和高出邻居的侧面 ----
-  const H = new Float32Array(N * N);
-  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
-    const x = -HALF + (i + 0.5) * CELL, z = -HALF + (j + 0.5) * CELL;
-    if (coast && seaDistance(coast, x, z) < 30) { H[j * N + i] = -9; continue; }
-    const h = landHeight(x, z) - FLAT_Y;
-    H[j * N + i] = smooth ? h + FLAT_Y : h < 3 ? FLAT_Y : FLAT_Y + Math.round(h / 4) * 4;
-  }
   const pos = [], nrm = [], col = [], tile = [], index = [];
   const quad = (a, b, c, d, n, rgb, t) => {
     const k = pos.length / 3;
@@ -113,7 +126,7 @@ export function createOutskirts(parent, material, shared, { surroundings, bounds
   // ---- 沙滩：沿海岸线的一条带子，从草地斜着伸进海里 ----
   if (coast) {
     const dir = coast.sea === 'west' ? -1 : 1;
-    const profile = [[-74, 0.62, GRASS, 'grass_top'], [-coast.beach, 0.7, GRASS, 'grass_top'], [-coast.beach, 0.7, null, 'sand'], [-4, 0.35, null, 'sand'], [9, -0.85, null, 'sand'], [70, -7, null, 'sand']];
+    const profile = [[-74, 0.62, GRASS, 'grass_top'], [-coast.beach, 0.7, GRASS, 'grass_top'], [-coast.beach, 0.7, null, 'sand'], ...BEACH.map(([d, y]) => [d, y, null, 'sand'])];
     const SAND = smooth ? hexRgb('#ecd9a8') : paletteRgb(idx('wall', 9)), WETSAND = SAND.map((v) => v * 0.62);
     const L = coast.line;
     // 折点处用相邻两段法线的平均，带子不会断开
@@ -149,16 +162,37 @@ export function createOutskirts(parent, material, shared, { surroundings, bounds
   group.add(land);
   disposables.push(g);
 
-  // ---- 外围的树：近处 700 米内 ----
+  // ---- 校外街区 ----
+  for (const a of [...(districtMeshes?.buildings ?? []), districtMeshes?.ground]) {
+    if (!a) continue;
+    const ground = a === districtMeshes.ground, mesh = new THREE.Mesh(smoothGeometry(a), ground ? groundMaterial : material);
+    mesh.castShadow = !ground; mesh.receiveShadow = true;
+    if (ground) mesh.renderOrder = 1;
+    group.add(mesh);
+    disposables.push(mesh.geometry);
+  }
+  const stops = createBusStops(group, material, district?.stops ?? [], roads, (x, z) => (outside(x, z) > 0 ? groundY(x, z) : 1));
+  disposables.push(stops);
+
+  // ---- 外围的树：近处 700 米内。有真实数据的范围里用真实的，再往外程序生成 ----
+  const taken = occupancy(district);
   const treeGeo = boxGeometry([
     { at: [0, 0, 0], size: [.8, 4, .8], c: idx('trunk', 1), tile: 'bark' },
     { at: [0, 3, 0], size: [5, 3, 5], c: idx('foliage', 1), tile: 'leaves' }, { at: [0, 6, 0], size: [3.4, 2, 3.4], c: idx('foliage', 3), tile: 'leaves' }
   ]);
-  const spots = [];
-  for (let k = 0; k < 9000 && spots.length < 2600; k++) {
+  const spots = []; // [x, y, z, 大小, 真实的 {h, r}]
+  let known = 0; // 真实数据盖到校园外多少米
+  for (let i = 0; i < (realTrees?.count ?? 0); i++) {
+    const x = realTrees.x[i], z = realTrees.z[i], d = outside(x, z);
+    if (d <= 0) continue;
+    known = Math.max(known, d);
+    if (!taken(x, z)) spots.push([x, landHeight(x, z), z, realTrees.height[i] / 8, treeShape(realTrees.height[i], realTrees.crown[i], false)]);
+  }
+  const real = spots.length;
+  for (let k = 0; k < 9000 && spots.length < real + 2600; k++) {
     const x = B.x0 - 700 + hash3(k, 1, 7) * (B.x1 - B.x0 + 1400), z = B.z0 - 700 + hash3(k, 2, 7) * (B.z1 - B.z0 + 1400);
-    if (outside(x, z) < 8 || Math.sin(x * 0.012) + Math.sin(z * 0.015 + x * 0.004) < 0.1) continue;
-    if (coast && seaDistance(coast, x, z) < coast.beach + 14) continue;
+    if (outside(x, z) < Math.max(8, known) || Math.sin(x * 0.012) + Math.sin(z * 0.015 + x * 0.004) < 0.1) continue;
+    if (taken(x, z) || (coast && seaDistance(coast, x, z) < coast.beach + 14)) continue;
     const i = Math.floor((x + HALF) / CELL), j = Math.floor((z + HALF) / CELL);
     const y = i >= 0 && j >= 0 && i < N && j < N ? (smooth && H[j * N + i] >= 0 ? landHeight(x, z) : H[j * N + i]) : -9;
     if (y >= 0) spots.push([x, y, z, 0.7 + hash3(k, 3, 7) * 0.7]);
@@ -174,6 +208,8 @@ export function createOutskirts(parent, material, shared, { surroundings, bounds
 
   // ---- 海 ----
   let sea = null;
+  const wave = { tide: 0, wave: 0.3, period: 4, from: 135 }; // 画面里正在过渡的海况
+  let level = seaLevel(0), clock = 0, first = true;
   const movers = [];
   if (coast) {
     const dir = coast.sea === 'west' ? -1 : 1;
@@ -186,31 +222,33 @@ export function createOutskirts(parent, material, shared, { surroundings, bounds
     for (let i = 0; i < p.count; i++) {
       const u = p.getX(i) + 0.5, v = p.getZ(i) * 2;
       const x = xMin + dir * (dir > 0 ? u : 1 - u) ** 2.2 * 5600, z = Math.sign(v) * Math.abs(v) ** 1.7 * 4200;
-      p.setXYZ(i, x, SEA_Y, z);
+      p.setXYZ(i, x, 0, z);
       depth[i] = -seaDistance(coast, x, z);
     }
     geo.setAttribute('depth', new THREE.BufferAttribute(depth, 1));
     const mat = new THREE.ShaderMaterial({
       transparent: true, fog: true, depthWrite: true,
-      uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), uTime: shared.uTime, uWind: shared.uWind, uSkyHor: shared.uSkyHor, uNight: shared.uNight, uSunDir: { value: new THREE.Vector3(0, 1, 0) }, uSun: { value: 1 } },
+      uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), uTime: shared.uTime, uWind: shared.uWind, uSkyHor: shared.uSkyHor, uNight: shared.uNight, uSunDir: { value: new THREE.Vector3(0, 1, 0) }, uSun: { value: 1 },
+        uShore: { value: 0 }, uWave: { value: new THREE.Vector3() }, uDrift: { value: new THREE.Vector2() }, uPhase: { value: 0 } },
       vertexShader: `attribute float depth; varying float vDepth; varying vec3 vW;
         #include <fog_pars_vertex>
         void main(){ vDepth = depth; vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; vec4 mvPosition = viewMatrix * w; gl_Position = projectionMatrix * mvPosition;
         #include <fog_vertex>
         }`,
-      fragmentShader: `uniform float uTime, uNight, uSun; uniform vec2 uWind; uniform vec3 uSkyHor, uSunDir; varying float vDepth; varying vec3 vW;
+      fragmentShader: `uniform float uTime, uNight, uSun; uniform vec2 uWind; uniform vec3 uSkyHor, uSunDir, uWave; uniform vec2 uDrift; uniform float uShore, uPhase; varying float vDepth; varying vec3 vW;
         #include <fog_pars_fragment>
         float h2(vec2 p){ p = fract(p * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
         float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(h2(i), h2(i+vec2(1,0)), f.x), mix(h2(i+vec2(0,1)), h2(i+vec2(1,1)), f.x), f.y); }
         void main(){
-          if (vDepth < -12.0) discard; // 陆地底下的部分不画
+          float off = vDepth - uShore;   // 离当前水边线多远；uWave：浪高、波数、碎浪带宽度
+          if (off < -12.0) discard;      // 陆地底下的部分不画
           float dist = distance(vW, cameraPosition);
           float px = dist < 90.0 ? 0.25 : dist < 260.0 ? 1.0 : 3.0;           // 像素化的水纹，远处用大格子防闪
           vec2 q = ${smooth ? 'vW.xz' : 'floor(vW.xz / px) * px'};
-          float gust = clamp(length(uWind) * 0.09, 0.15, 1.0);
-          float w = vn(q * 0.11 + uTime * vec2(-0.32, 0.12)) * 0.6 + vn(q * 0.42 - uTime * vec2(0.5, -0.22)) * 0.4;
+          float gust = clamp(length(uWind) * 0.05 + uWave.x * 0.32, 0.12, 1.15);
+          float w = vn(q * 0.11 + uDrift * 0.34) * 0.6 + vn(q * 0.42 + uDrift * 0.55) * 0.4;
           vec3 deep = vec3(0.012, 0.085, 0.135), shallow = vec3(0.07, 0.30, 0.31);
-          vec3 col = mix(shallow, deep, smoothstep(4.0, 190.0, vDepth + (w - 0.5) * 30.0));
+          vec3 col = mix(shallow, deep, smoothstep(4.0, 190.0, off + (w - 0.5) * 30.0));
           col *= 0.78 + w * 0.5;
           vec3 view = normalize(cameraPosition - vW);
           float fres = pow(1.0 - max(view.y, 0.0), 4.0);
@@ -219,12 +257,13 @@ export function createOutskirts(parent, material, shared, { surroundings, bounds
           vec3 nrm = normalize(vec3((w - 0.5) * 0.35, 1.0, (vn(q * 0.37 + 9.0 + uTime * 0.4) - 0.5) * 0.35));
           col += vec3(1.0, 0.86, 0.62) * pow(max(dot(reflect(-uSunDir, nrm), view), 0.0), 90.0) * 1.6 * uSun;
           // 浪：平行海岸线往岸上推，岸边一圈泡沫
-          float phase = vDepth * 0.20 + uTime * 0.55 + vn(q * 0.05) * 5.0;
-          float crest = smoothstep(0.90, 0.985, sin(phase)) * smoothstep(75.0, 8.0, vDepth) * step(0.32, vn(q * 0.6 + uTime * 0.2));
-          float edge = smoothstep(5.5 + sin(uTime * 0.55 + vW.z * 0.05) * 3.0, 0.0, vDepth) * step(0.35, vn(q * 0.9 + uTime * 0.35));
-          float cap = step(1.02 - gust * 0.13, w) * step(60.0, vDepth);
+          float phase = off * uWave.y + uPhase + vn(q * 0.05) * 5.0;
+          float strong = clamp(uWave.x * 1.1, 0.0, 1.0);
+          float crest = smoothstep(0.96 - strong * 0.16, 0.99, sin(phase)) * smoothstep(uWave.z, uWave.z * 0.12, off) * step(0.52 - strong * 0.3, vn(q * 0.6 + uTime * 0.2));
+          float edge = smoothstep(2.6 + strong * 5.0 + sin(uPhase + vW.z * 0.05) * (1.2 + strong * 2.4), 0.0, off) * step(0.35, vn(q * 0.9 + uTime * 0.35));
+          float cap = step(1.02 - gust * 0.13, w) * step(uWave.z * 0.8, off);
           col = mix(col, vec3(0.82, 0.88, 0.90) * (1.0 - uNight * 0.75), clamp(crest * 0.8 + edge * 0.85 + cap * 0.6, 0.0, 0.92));
-          gl_FragColor = vec4(col, mix(0.72, 0.97, smoothstep(0.0, 30.0, vDepth)));
+          gl_FragColor = vec4(col, mix(0.72, 0.97, smoothstep(0.0, 30.0, off)));
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
           #include <fog_fragment>
@@ -235,29 +274,9 @@ export function createOutskirts(parent, material, shared, { surroundings, bounds
     group.add(sea);
     disposables.push(geo, mat);
 
-    // 离校园最近的岸边，海鸥和船都围着它
+    // 离校园最近的岸边，船和浮标都围着它
     const cz = (B.z0 + B.z1) / 2;
     const near = coast.line.reduce((a, b) => (Math.abs(b[1] - cz) < Math.abs(a[1] - cz) ? b : a));
-    const W = [0.75, 0.77, 0.8], K = [0.05, 0.05, 0.06];
-    const bodyGeo = boxGeometry([{ at: [0, 0, 0], size: [.22, .2, .7], c: W }, { at: [0, .1, .42], size: [.17, .17, .2], c: W }, { at: [0, .13, .56], size: [.06, .05, .12], c: [.8, .4, .03] }]);
-    const wingGeo = boxGeometry([{ at: [.42, .1, 0], size: [.8, .05, .3], c: [.55, .58, .62] }, { at: [.95, .1, -.03], size: [.35, .05, .2], c: K }]);
-    disposables.push(bodyGeo, wingGeo);
-    for (let i = 0; i < (surroundings.scene?.gulls ?? 0); i++) {
-      const bird = new THREE.Group();
-      const l = new THREE.Mesh(wingGeo, material), r = new THREE.Mesh(wingGeo, material);
-      r.rotation.y = Math.PI;
-      const rw = new THREE.Group(); rw.add(r);
-      bird.add(new THREE.Mesh(bodyGeo, material), l, rw);
-      group.add(bird);
-      const cx = near[0] - dir * (20 + hash3(i, 1, 5) * 150), c2 = near[1] + (hash3(i, 2, 5) - .5) * 420, rad = 14 + hash3(i, 3, 5) * 42, y = 11 + hash3(i, 4, 5) * 26, sp = (0.16 + hash3(i, 5, 5) * 0.16) * (i % 2 ? 1 : -1);
-      movers.push((t) => {
-        const a = t * sp + i * 1.7;
-        bird.position.set(cx + Math.cos(a) * rad, y + Math.sin(t * 0.5 + i) * 2, c2 + Math.sin(a) * rad * 0.7);
-        bird.rotation.y = Math.atan2(-Math.sin(a) * Math.sign(sp), Math.cos(a) * 0.7 * Math.sign(sp));
-        const flap = Math.sin(t * 7 + i) * 0.5 * Math.max(0, Math.sin(t * 0.6 + i * 2)) + 0.12; // 扇几下，滑翔一会
-        l.rotation.z = flap; rw.rotation.z = -flap;
-      });
-    }
     // 离岸 120 米左右一排浮标
     const buoyGeo = boxGeometry(modelBoxes(models.items.buoy, { glow: (y) => (y > 2.8 ? 1.5 : 0) }));
     disposables.push(buoyGeo);
@@ -267,7 +286,7 @@ export function createOutskirts(parent, material, shared, { surroundings, bounds
       if (seaDistance(coast, x, z) > -30) continue;
       group.add(buoy);
       movers.push((t) => {
-        buoy.position.set(x, SEA_Y - 0.6 + Math.sin(t * 1.1 + i) * 0.22, z);
+        buoy.position.set(x, level - 0.6 + Math.sin(t * (6.283 / wave.period) + i) * (0.06 + wave.wave * 0.4), z);
         buoy.rotation.set(Math.sin(t * 0.9 + i * 2) * 0.1, i, Math.cos(t * 0.8 + i) * 0.1);
       });
     }
@@ -282,18 +301,42 @@ export function createOutskirts(parent, material, shared, { surroundings, bounds
       const x = near[0] + dir * (190 + hash3(i, 1, 9) * 620), z = near[1] + (hash3(i, 2, 9) - .5) * 1300, a = hash3(i, 3, 9) * 6.28;
       group.add(boat);
       movers.push((t) => {
-        boat.position.set(x + Math.sin(t * 0.02 + i) * 40, SEA_Y - 0.35 + Math.sin(t * 0.9 + i) * 0.18, z + Math.cos(t * 0.02 + i) * 40);
-        boat.rotation.set(Math.sin(t * 0.8 + i) * 0.03, a, Math.sin(t * 1.1 + i * 2) * 0.05);
+        boat.position.set(x + Math.sin(t * 0.02 + i) * 40, level - 0.35 + Math.sin(t * (5 / wave.period) + i) * (0.05 + wave.wave * 0.32), z + Math.cos(t * 0.02 + i) * 40);
+        boat.rotation.set(Math.sin(t * 0.8 + i) * (0.01 + wave.wave * 0.05), a, Math.sin(t * 1.1 + i * 2) * (0.02 + wave.wave * 0.08));
       });
     }
   }
 
   return {
     group,
+    /**
+     * 海岸上的点（米）：along 是从校园附近沿岸往南走多少米，off 是离当前水边线多远（正数朝海）。没有海时为 null
+     */
+    shore: coast ? (along, off) => {
+      const L = coast.line, z = (B.z0 + B.z1) / 2 + along, i = Math.max(1, L.findIndex((q) => q[1] >= z)), [ax, az] = L[i - 1], [bx, bz] = L[i];
+      const t = Math.min(1, Math.max(0, (z - az) / (bz - az))), l = Math.hypot(bx - ax, bz - az), dir = coast.sea === 'west' ? -1 : 1, d = waterline(level) + off;
+      return { x: ax + (bx - ax) * t + ((bz - az) / l) * dir * d, z: az + (bz - az) * t - ((bx - ax) / l) * dir * d, y: Math.max(level - 0.05, beachY(d)) };
+    } : null,
+    /** 公交站的位置和站名（米），给标签用 */
+    stops: stops.spots,
     /** 细腻画风：外围的树交给统一的树模型画 */
-    trees: smooth ? spots.map(([x, y, z, k], n) => ({ x: x / s, y: y / s, z: z / s, h: Math.round(2 + k * 2), r: 1.6 + k, kind: hash3(n, 5, 7) < (y > 12 ? 0.55 : 0.2) ? 'evergreen' : 'plain', seed: n % 997 })) : [],
-    update(env) {
-      const t = shared.uTime.value;
+    trees: smooth ? spots.map(([x, y, z, k, size], n) => ({ x: x / s, y: y / s, z: z / s, h: Math.round(2 + k * 2), r: 1.6 + k, ...size, kind: hash3(n, 5, 7) < (y > 12 ? 0.55 : 0.2) ? 'evergreen' : 'plain', seed: n % 997 })) : [],
+    /** @param {{tide:number, wave:number, period:number, from:number}} [target] 当前海况，见 weather/marine.js；画面慢慢过渡过去 */
+    update(env, target) {
+      const t = shared.uTime.value, dt = Math.min(1, t - clock);
+      clock = t;
+      if (sea) {
+        const u = sea.material.uniforms, k = first ? 1 : 1 - Math.exp(-dt * 0.9);
+        if (target) { for (const key of ['tide', 'wave', 'period']) wave[key] += (target[key] - wave[key]) * k; wave.from = target.from; first = false; }
+        level = seaLevel(wave.tide);
+        sea.position.y = level;
+        u.uShore.value = waterline(level);
+        const T = THREE.MathUtils.clamp(wave.period, 2.5, 11), rate = 6.283 / T; // 浅水里波速约 5.4 米/秒
+        u.uWave.value.set(wave.wave, rate / 5.4, 14 + wave.wave * 55);
+        u.uPhase.value = (u.uPhase.value + rate * dt) % 6.2831853;
+        const to = ((wave.from + 180) * Math.PI) / 180, v = 0.7 + wave.wave * 0.9; // 浪往哪边走
+        u.uDrift.value.x -= Math.sin(to) * v * dt; u.uDrift.value.y += Math.cos(to) * v * dt;
+      }
       for (const f of movers) f(t);
       if (sea) {
         sea.material.uniforms.uSunDir.value.copy(env.sunDir);

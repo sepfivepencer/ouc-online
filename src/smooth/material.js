@@ -73,6 +73,8 @@ float smRough = -1.0;
 float h2(vec2 p){ p = fract(p * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
 float ns(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(h2(i), h2(i+vec2(1,0)), f.x), mix(h2(i+vec2(0,1)), h2(i+vec2(1,1)), f.x), f.y); }
 float fbm2(vec2 p){ return ns(p) * 0.62 + ns(p * 2.7 + 5.3) * 0.38; }
+// 长度可能是 0 的向量（只盖住半个像素的小三角形求导会得到 0），直接 normalize 会算出 NaN，再被泛光抹成一大块黑
+vec3 unit(vec3 v){ return v / max(length(v), 1e-6); }
 // 抗锯齿的缝：x 每隔 p 米一条宽 w 的线；太远时淡化成平均值
 float seam(float x, float p, float w, float fw){ float d = abs(fract(x / p + 0.5) - 0.5) * p; float s = 1.0 - smoothstep(w * 0.5 - fw * 0.5, w * 0.5 + fw, d); return mix(s, w / p, smoothstep(0.18, 0.5, fw / p)); }
 float inR(vec2 p, vec2 c, vec2 h, float fw){ vec2 d = abs(p - c) - h; return 1.0 - smoothstep(-fw, fw, max(d.x, d.y)); }
@@ -199,7 +201,7 @@ vec3 smPlaster(vec3 c, vec2 p){ return c * (0.955 + fbm2(p * 0.35) * 0.09); }`)
   else if (${is('roof_tile')}) {
       // uvm.x 沿屋檐，uvm.y 从屋檐往屋脊
       float u = p.x, v = p.y, fu = fuv.x, fv = fuv.y;
-      vec3 along = normalize((r1 * ux.x + r2 * uy.x) * sign(det) + 1e-6), upSlope = normalize((r1 * ux.y + r2 * uy.y) * sign(det) + 1e-6);
+      vec3 along = unit((r1 * ux.x + r2 * uy.x) * sign(det)), upSlope = unit((r1 * ux.y + r2 * uy.y) * sign(det));
       c *= 0.74;
       float P = 0.42, row = floor(v / P), t = fract(v / P);
       float uu = u + mod(row, 2.0) * 0.19, id = h2(vec2(floor(uu / 0.38), row));
@@ -213,7 +215,7 @@ vec3 smPlaster(vec3 c, vec2 p){ return c * (0.955 + fbm2(p * 0.35) * 0.09); }`)
       c *= 0.94 + fbm2(vP.xz * 0.25) * 0.14;
   }
   else if (${is('roof_metal')}) {
-      vec3 gn = normalize(cross(dFdx(vP), dFdy(vP)));
+      vec3 gn = unit(cross(dFdx(vP), dFdy(vP)));
       float flatK = smoothstep(0.985, 0.95, abs(gn.y));
       vec2 dir = abs(gn.x) > abs(gn.z) ? vec2(0.0, 1.0) : vec2(1.0, 0.0);
       float u = dot(vP.xz, dir), fu = fwidth(u);
@@ -298,7 +300,7 @@ vec3 smPlaster(vec3 c, vec2 p){ return c * (0.955 + fbm2(p * 0.35) * 0.09); }`)
       float t = 1.0 - smoothstep(0.0, r, d);
       if (t <= 0.0) continue;
       vec3 grad = (r1 * bx[i] + r2 * by[i]) * sign(det) / max(abs(det), 1e-7);
-      smBend -= normalize(grad + 1e-6) * t * 0.85 * near;
+      smBend -= unit(grad) * t * 0.85 * near;
       c *= 1.0 + t * 0.16 * near;
     }
     float ao = 1.0;
@@ -330,7 +332,7 @@ vec3 smPlaster(vec3 c, vec2 p){ return c * (0.955 + fbm2(p * 0.35) * 0.09); }`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
 if (smRough >= 0.0) roughnessFactor = smRough;`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-if (dot(smBend, smBend) > 1e-6) normal = normalize(normal + (viewMatrix * vec4(smBend, 0.0)).xyz * faceDirection);`)
+if (dot(smBend, smBend) > 1e-6) normal = unit(normal + (viewMatrix * vec4(smBend, 0.0)).xyz * faceDirection);`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
 #ifdef SM_INDOOR
 totalEmissiveRadiance += diffuseColor.rgb * vGlow * 1.3;

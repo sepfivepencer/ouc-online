@@ -6,6 +6,7 @@
 - 只能按参数读取（`GET /osm?bbox=…&area=…`），没有上传接口，别人没法往缓存里塞假数据。
 - Worker 自己拼查询语句，不会变成任意查询的开放代理；范围超过约 5 km 直接拒绝。
 - 只缓存检查过的数据（是 Overpass 的 JSON、没有运行错误、至少有一栋建筑）。
+- `GET /planes?lat=…&lon=…` 转发学校附近的航班（adsb.lol 不允许网页直接读）：坐标取整到半度，同一格三分钟内只问一次。没部署新版 Worker 时网站上就没有飞机，其他功能不受影响。
 - 缓存 60 天后过期；过期后 Overpass 又下载失败时，先返回旧数据。
 - 改了 `src/data/overpass.js` 里的查询语句时，把 `QUERY_VERSION` 加 1，旧缓存自然作废。
 
@@ -49,6 +50,17 @@
 7. **让网站用上它**：打开 GitHub 仓库页 → **Settings** → 左栏 **Secrets and variables** → **Actions** → 上方 **Variables** 标签 → **New repository variable**。Name 填 `CACHE_URL`，Value 填上一步的地址（结尾不要 `/`），点 **Add variable**。之后每次网站重新发布都会带上它；想马上生效，就在 **Actions** → “Deploy to GitHub Pages” → **Run workflow** 手动跑一次。
 
 本地开发时也可以在仓库根目录建一个 `.env.local`，写入 `VITE_CACHE_URL=https://…workers.dev`。
+
+## 更新已经部署过的 Worker
+
+仓库里 `worker/` 有改动时（例如增加了航班转发），在终端里执行：
+
+```bash
+cd ~/Downloads/ouc-online-cache && git pull
+cd worker && npx wrangler deploy
+```
+
+成功后打开 `<地址>/planes?lat=36&lon=120`，看到 `{"at":…,"planes":[…]}` 就是新版了。adsb.lol 不登录时每个出口 IP 每天限 500 次，偶尔拿不到数据是正常的。
 
 ## 本地测试
 

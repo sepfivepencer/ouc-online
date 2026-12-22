@@ -6,6 +6,7 @@ import { hash3, hashString, mulberry32 } from './rng.js';
 import { makeConfig } from './config.js';
 import { polygonArea } from '../data/geometry.js';
 import { alongPolyline } from '../data/polyline.js';
+import { treeShape } from '../data/trees.js';
 import { seaDistance } from './coast.js';
 
 // ---------- 方块选择（全部来自共享调色板） ----------
@@ -13,7 +14,7 @@ import { seaDistance } from './coast.js';
 export const GROUND = {
   default: idx('grass', 1), grass: idx('grass', 1), forest: idx('grass', 4), garden: idx('grass', 3),
   pitchA: idx('grass', 5), pitchB: idx('grass', 3), track: idx('brick', 5), trackLine: idx('stone', 3),
-  plaza: idx('paving', 3), plazaB: idx('paving', 5), parking: idx('road', 7), sand: idx('wall', 9),
+  plaza: idx('paving', 3), plazaB: idx('paving', 5), parking: idx('road', 7), sand: idx('wall', 9), yard: idx('paving', 2),
   water: idx('water', 1)
 };
 export const ROAD = {
@@ -50,7 +51,7 @@ const SIDEWALK = idx('paving', 4);
 
 /**
  * @param {any} campus campus.json
- * @param {{config?:object, skipBuildings?:Set<string>, surroundings?:object}} [opts] surroundings 见 scripts/surroundings.py
+ * @param {{config?:object, skipBuildings?:Set<string>, surroundings?:object, trees?:object|null}} [opts] surroundings 见 scripts/surroundings.py；trees 是 data/trees.js 的 decodeTrees 结果，可以带 mix（树种比例）
  * @returns {{world: World, buildings: Array<object>, bounds: {x0:number,z0:number,x1:number,z1:number}, config: object, trees: Array<object>}}
  */
 export function voxelizeCampus(campus, opts = {}) {
@@ -72,7 +73,7 @@ export function voxelizeCampus(campus, opts = {}) {
   const setGround = (x, z, v) => { if (inBounds(x, z)) world.set(x, 0, z, v); };
 
   // 2) 面状要素，按优先级从低到高覆盖
-  const ORDER = ['grass', 'forest', 'garden', 'parking', 'plaza', 'pitch', 'track', 'sand', 'water'];
+  const ORDER = ['grass', 'forest', 'garden', 'yard', 'parking', 'plaza', 'pitch', 'track', 'sand', 'water'];
   const areas = campus.areas.slice().sort((a, c) => ORDER.indexOf(a.kind) - ORDER.indexOf(c.kind));
   for (const a of areas) {
     const rings = [a.polygon, ...(a.holes || [])];
@@ -129,53 +130,95 @@ export function voxelizeCampus(campus, opts = {}) {
     if (info) placed.push(info);
   }
 
-  // 5) 树：OSM 里的树 + 林地/花园/草地里程序生成的树
+  // 5) 树
   const rng = mulberry32(seed ^ 0x7ee5);
   const trees = [];
+  const streetSpecies = (r) => pickSpecies(scene.street, hash3(Math.round(r.points[0][0]), 7, Math.round(r.points[0][1]), seed));
   const canPlant = (x, z) => inBounds(x, z) && typeName(world.get(x, 0, z)) === 'grass' && !world.get(x, 1, z);
-  for (const [tx, tz] of campus.trees) {
-    const x = Math.floor(tx / s), z = Math.floor(tz / s);
-    if (canPlant(x, z)) trees.push(placeTree(world, x, z, rng, s));
-  }
-  for (const a of campus.areas) {
-    const density = cfg.treeDensity[a.kind];
-    if (!density) continue;
-    const area = polygonArea(a.polygon);
-    const n = Math.min(4000, Math.floor(area * density));
-    const mask = rasterMask([a.polygon, ...(a.holes || [])], s);
-    if (!mask.count) continue;
-    const species = scene.groves?.[a.name];
-    for (let i = 0; i < n; i++) {
-      const mx = Math.floor(rng() * mask.w), mz = Math.floor(rng() * mask.h);
-      if (!mask.mask[mz * mask.w + mx]) continue;
-      const x = mask.x0 + mx, z = mask.z0 + mz;
-      if (canPlant(x, z) && clearAround(world, x, z, 2)) trees.push(placeTree(world, x, z, rng, s, species));
+  if (opts.trees) plantReal();
+  else plantGuess();
+
+  return { world, buildings: placed, bounds, config: cfg, trees };
+
+  /** 真实的树：位置、高度、冠幅来自 trees.json；树种按片区定，路边的跟着那条路 */
+  function plantReal() {
+    const { count, x: X, z: Z, height, crown, mix } = opts.trees;
+    const groves = campus.areas.filter((a) => scene.groves?.[a.name]).map((a) => ({ species: scene.groves[a.name], mask: rasterMask([a.polygon, ...(a.holes || [])], s) }));
+    const along = new Map(), K = 5;
+    for (const r of roads) {
+      if (r.kind === 'steps' || r.kind === 'service') continue;
+      const species = streetSpecies(r), side = r.width / 2 + 2.5;
+      for (const p of alongPolyline(r.points, K / 2)) for (const k of [-1, 0, 1]) along.set(`${Math.floor((p.x + p.nx * side * k) / K)},${Math.floor((p.z + p.nz * side * k) / K)}`, species);
     }
-  }
-  // 行道树：每条路一个树种
-  for (const r of roads) {
-    if (r.kind === 'steps' || r.kind === 'service') continue;
-    const species = pickSpecies(scene.street, hash3(Math.round(r.points[0][0]), 7, Math.round(r.points[0][1]), seed));
-    const side = r.width / 2 + (r.kind === 'path' ? 1.6 : 3.2);
-    const gap = cfg.streetTreeGap * (r.kind === 'path' ? 1.6 : 1);
-    for (const p of alongPolyline(r.points, gap, gap / 2)) {
-      for (const k of [-1, 1]) {
-        const x = Math.floor((p.x + p.nx * side * k) / s), z = Math.floor((p.z + p.nz * side * k) / s);
-        if (canPlant(x, z) && clearAround(world, x, z, 2)) trees.push(placeTree(world, x, z, rng, s, species));
+    const free = (x, z) => canPlant(x, z) && !world.get(x, 2, z);
+    for (let i = 0; i < count; i++) {
+      const tx = X[i] / s, tz = Z[i] / s;
+      if (!inBounds(Math.floor(tx), Math.floor(tz))) continue;
+      // 树冠伸到路面、屋顶上空的，树干挪到旁边最近的草地上
+      let spot = null;
+      for (let r = 0; r <= 3 && !spot; r++) for (let k = 0; k < (r ? 8 : 1) && !spot; k++) {
+        const x = Math.floor(tx + Math.cos(k * 0.785) * r), z = Math.floor(tz + Math.sin(k * 0.785) * r);
+        if (free(x, z)) spot = [x, z];
       }
-    }
-  }
-  // 其余空地上零散几棵，三五成群
-  const scatter = Math.min(5000, Math.floor((bounds.x1 - bounds.x0) * (bounds.z1 - bounds.z0) * s * s * cfg.scatterDensity / 3));
-  for (let i = 0; i < scatter; i++) {
-    const x0 = bounds.x0 + Math.floor(rng() * (bounds.x1 - bounds.x0)), z0 = bounds.z0 + Math.floor(rng() * (bounds.z1 - bounds.z0));
-    for (let k = 0; k < 3; k++) {
-      const x = x0 + Math.floor(rng() * 12) - 6, z = z0 + Math.floor(rng() * 12) - 6;
-      if (canPlant(x, z) && world.get(x, 0, z) === GROUND.default && clearAround(world, x, z, 3)) trees.push(placeTree(world, x, z, rng, s));
+      if (!spot) continue;
+      const [x, z] = spot, h = height[i] / s;
+      let species = groves.find(({ mask: m }) => m.mask[(z - m.z0) * m.w + x - m.x0] && x >= m.x0 && x < m.x0 + m.w)?.species ?? along.get(`${Math.floor((x * s) / K)},${Math.floor((z * s) / K)}`);
+      species ??= rng() < 0.65 ? pickSpecies(mix, hash3(Math.floor(x / 34), 5, Math.floor(z / 34), seed)) : pickSpecies(mix, rng());
+      if (species === 'blossom' && height[i] > 11) species = 'plain'; // 海棠、玉兰、樱花长不了这么高
+      // 挨着房子的一侧收窄，不让树冠插进墙里
+      let c = crown[i] / s;
+      for (let k = 0; k < 8; k++) for (let d = 1; d < c; d++) {
+        const t = typeName(world.get(Math.floor(x + 0.5 + Math.cos(k * 0.785) * d), 4, Math.floor(z + 0.5 + Math.sin(k * 0.785) * d)));
+        if (t && t !== 'air' && t !== 'foliage' && t !== 'trunk') { c = d; break; }
+      }
+      trees.push(placeTree(world, x, z, rng, s, species, { height: h, crown: Math.max(1.2, c) }));
     }
   }
 
-  return { world, buildings: placed, bounds, config: cfg, trees };
+  /** 没有真实数据时：OSM 里的树 + 林地、花园、路边和空地上程序生成的树 */
+  function plantGuess() {
+    for (const [tx, tz] of campus.trees) {
+      const x = Math.floor(tx / s), z = Math.floor(tz / s);
+      if (canPlant(x, z)) trees.push(placeTree(world, x, z, rng, s));
+    }
+    for (const a of campus.areas) {
+      const density = cfg.treeDensity[a.kind];
+      if (!density) continue;
+      const area = polygonArea(a.polygon);
+      const n = Math.min(4000, Math.floor(area * density));
+      const mask = rasterMask([a.polygon, ...(a.holes || [])], s);
+      if (!mask.count) continue;
+      const species = scene.groves?.[a.name];
+      for (let i = 0; i < n; i++) {
+        const mx = Math.floor(rng() * mask.w), mz = Math.floor(rng() * mask.h);
+        if (!mask.mask[mz * mask.w + mx]) continue;
+        const x = mask.x0 + mx, z = mask.z0 + mz;
+        if (canPlant(x, z) && clearAround(world, x, z, 2)) trees.push(placeTree(world, x, z, rng, s, species));
+      }
+    }
+    // 行道树：每条路一个树种
+    for (const r of roads) {
+      if (r.kind === 'steps' || r.kind === 'service') continue;
+      const species = streetSpecies(r);
+      const side = r.width / 2 + (r.kind === 'path' ? 1.6 : 3.2);
+      const gap = cfg.streetTreeGap * (r.kind === 'path' ? 1.6 : 1);
+      for (const p of alongPolyline(r.points, gap, gap / 2)) {
+        for (const k of [-1, 1]) {
+          const x = Math.floor((p.x + p.nx * side * k) / s), z = Math.floor((p.z + p.nz * side * k) / s);
+          if (canPlant(x, z) && clearAround(world, x, z, 2)) trees.push(placeTree(world, x, z, rng, s, species));
+        }
+      }
+    }
+    // 其余空地上零散几棵，三五成群
+    const scatter = Math.min(5000, Math.floor((bounds.x1 - bounds.x0) * (bounds.z1 - bounds.z0) * s * s * cfg.scatterDensity / 3));
+    for (let i = 0; i < scatter; i++) {
+      const x0 = bounds.x0 + Math.floor(rng() * (bounds.x1 - bounds.x0)), z0 = bounds.z0 + Math.floor(rng() * (bounds.z1 - bounds.z0));
+      for (let k = 0; k < 3; k++) {
+        const x = x0 + Math.floor(rng() * 12) - 6, z = z0 + Math.floor(rng() * 12) - 6;
+        if (canPlant(x, z) && world.get(x, 0, z) === GROUND.default && clearAround(world, x, z, 3)) trees.push(placeTree(world, x, z, rng, s));
+      }
+    }
+  }
 }
 
 function groundFor(kind, x, z) {
@@ -443,21 +486,23 @@ export function pickSpecies(weights, r) {
 
 /**
  * @param {string} [species] plain / evergreen / ginkgo / blossom；省略时随机（两成是针叶树）
+ * @param {{height:number, crown:number}} [size] 真实的树高和冠幅（方块）；省略时随机
  * @returns {{x:number, z:number, h:number, r:number, kind:string, seed:number}} 树的位置和大小（细腻画风按它摆平滑的树）
  */
-export function placeTree(world, x, z, rng, s = 1, species) {
+export function placeTree(world, x, z, rng, s = 1, species, size) {
   const conifer = species ? species === 'evergreen' : rng() < 0.2;
-  const trunkH = Math.max(2, Math.round((3 + Math.floor(rng() * 3)) / s));
+  const wide = size ? Math.max(2, Math.min(4, Math.round(size.crown * 0.85))) : conifer ? 2 : 2 + (rng() < 0.35 ? 1 : 0);
+  const layers = conifer ? (size ? Math.max(4, Math.min(12, Math.round(size.height * 0.62))) : 4 + Math.floor(rng() * 2)) : 0;
+  const trunkH = size ? Math.max(2, Math.round(size.height - (conifer ? layers - 1 : wide * 2 - 1))) : Math.max(2, Math.round((3 + Math.floor(rng() * 3)) / s));
   const trunk = TRUNK[rng() < 0.5 ? 0 : 1];
   const palette = LEAVES[conifer ? 'evergreen' : species ?? (rng() < 0.12 ? 'blossom' : 'plain')];
   const leaf = palette[Math.floor(rng() * palette.length)];
   const kind = conifer ? 'evergreen' : Object.keys(LEAVES).find((k) => LEAVES[k] === palette);
-  const info = { x: x + 0.5, z: z + 0.5, h: trunkH, r: 2, kind, seed: (hash3(x, 3, z) * 9973) | 0 };
+  const info = { x: x + 0.5, z: z + 0.5, h: trunkH, r: wide, ...(size && treeShape(size.height, size.crown, conifer)), kind, seed: (hash3(x, 3, z) * 9973) | 0 };
   for (let y = 1; y <= trunkH; y++) world.set(x, y, z, trunk);
   if (conifer) {
-    const layers = 4 + Math.floor(rng() * 2);
     for (let l = 0; l < layers; l++) {
-      const r = Math.max(0, Math.floor((layers - l) / 2));
+      const r = Math.min(wide + 1, Math.max(0, Math.floor((layers - l) / 2)));
       const y = trunkH - 1 + l;
       for (let dz = -r; dz <= r; dz++) for (let dx = -r; dx <= r; dx++) {
         if (Math.abs(dx) + Math.abs(dz) <= r + (l % 2 ? 0 : 1) && !world.get(x + dx, y, z + dz)) world.set(x + dx, y, z + dz, leaf);
@@ -466,7 +511,7 @@ export function placeTree(world, x, z, rng, s = 1, species) {
     world.set(x, trunkH - 1 + layers, z, leaf);
     return info;
   }
-  const r = info.r = 2 + (rng() < 0.35 ? 1 : 0);
+  const r = wide;
   const cy = trunkH + r - 1;
   for (let dy = -r; dy <= r; dy++) for (let dz = -r; dz <= r; dz++) for (let dx = -r; dx <= r; dx++) {
     const d = (dx * dx + dz * dz) / (r * r) + (dy * dy) / ((r - 0.5) * (r - 0.5));

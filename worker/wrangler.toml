@@ -4,6 +4,14 @@ name = "ouc-online-cache"
 main = "index.js"
 compatibility_date = "2026-12-01"
 
+# 限流：同一个 IP 每分钟最多让 Worker 重新下载 10 次（已经缓存的学校不算）
+[[ratelimits]]
+name = "MISS_LIMITER"
+namespace_id = "1001"
+simple = { limit = 10, period = 60 }
+
+# 共享缓存的存储。id 每个 Cloudflare 账号都不同，所以仓库里只放占位符：
+# 部署前在自己电脑上换成真实的 id，不要提交回仓库
 [[kv_namespaces]]
 binding = "CAMPUS_CACHE"
 id = "REPLACE_WITH_KV_ID"

@@ -37,6 +37,17 @@ export function resolveBounds(school, maxExtent = DEFAULT_MAX_EXTENT_M) {
   return { bbox: { south, north, west, east }, width, height, clamped };
 }
 
+/**
+ * 把范围向外对齐到 0.001 度（约 100 米）的格子：边界数据小有出入时，同一所学校在共享缓存里仍是同一份。
+ * 只向外扩，不会切掉校园边缘；多下载的部分由 osmToCampus 按原来的范围裁掉。
+ * 先换成 1e-5 度的整数再取整，避免 36.123 * 1000 = 36122.999… 这类误差让已经对齐的范围又往外扩一格。
+ */
+export function snapBbox({ south, west, north, east }) {
+  const down = (v) => Math.floor(Math.round(v * 1e5) / 100) / 1000;
+  const up = (v) => Math.ceil(Math.round(v * 1e5) / 100) / 1000;
+  return { south: down(south), west: down(west), north: up(north), east: up(east) };
+}
+
 function boxAround({ lat, lon }, halfW, halfH) {
   const dLat = halfH / 111320;
   const dLon = halfW / (111320 * Math.cos((lat * Math.PI) / 180));
@@ -325,7 +336,8 @@ export async function fetchCampusRaw(input, { maxExtent, fetchImpl, signal, onPr
  */
 export async function fetchFromCache(base, { areaId, bbox }, { fetchImpl = fetch, signal, onBytes, timeoutMs = REQUEST_TIMEOUT_MS } = {}) {
   const url = new URL('/osm', base);
-  url.searchParams.set('bbox', [bbox.south, bbox.west, bbox.north, bbox.east].map((n) => n.toFixed(5)).join(','));
+  const cell = snapBbox(bbox);
+  url.searchParams.set('bbox', [cell.south, cell.west, cell.north, cell.east].map((n) => n.toFixed(3)).join(','));
   if (areaId) url.searchParams.set('area', String(areaId));
   const ctrl = new AbortController();
   const onAbort = () => ctrl.abort(signal.reason);

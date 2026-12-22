@@ -17,8 +17,17 @@ describe('校历和作息', () => {
     expect(dayInfo('2026-07-20').name).toBe('暑假');
     expect(dayInfo('2026-10-01', { china: false }).kind).toBe('workday');
   });
-  it('正月初一', () => { expect([2025, 2026, 2027, 2028].map(lunarNewYear)).toEqual(['2025-01-29', '2026-02-17', '2027-02-06', '2028-01-26']); });
-  const t = timetableFor('没有整理过的学校'), work = dayInfo('2026-12-22'), at = (h, day = work) => rhythm(t, day, h);
+  it('正月初一', () => {
+    expect([2025, 2026, 2027, 2028].map(lunarNewYear)).toEqual([
+      '2025-01-29',
+      '2026-02-17',
+      '2027-02-06',
+      '2028-01-26',
+    ]);
+  });
+  const t = timetableFor('没有整理过的学校'),
+    work = dayInfo('2026-12-22'),
+    at = (h, day = work) => rhythm(t, day, h);
   it('课间人最多，上课和深夜人少，假期更少', () => {
     expect(at(9.9).crowd).toBeGreaterThan(0.9);
     expect(at(9).crowd).toBeLessThan(0.25);
@@ -35,10 +44,12 @@ describe('校历和作息', () => {
 });
 
 describe('鸟和植物', () => {
-  const thu = read('schools/tsinghua/nature.json'), ouc = read('schools/ouc-west/nature.json');
+  const thu = read('schools/tsinghua/nature.json'),
+    ouc = read('schools/ouc-west/nature.json');
   it('每个月都有鸟，学校没有海就没有海鸟', () => {
     for (let m = 1; m <= 12; m++) {
-      const inland = birdsFor(snapshotBirds(thu, m), { water: true }), coast = birdsFor(snapshotBirds(ouc, m, { coast: true }), { coast: true });
+      const inland = birdsFor(snapshotBirds(thu, m), { water: true }),
+        coast = birdsFor(snapshotBirds(ouc, m, { coast: true }), { coast: true });
       expect(inland.length).toBeGreaterThanOrEqual(6);
       expect(inland.some((b) => b.look.habit === 'sea')).toBe(false);
       expect(coast.some((b) => b.look.habit === 'sea')).toBe(true);
@@ -58,16 +69,47 @@ describe('鸟和植物', () => {
     expect(treeMix([['银杏', 'Ginkgo biloba', 3]])).toBeNull();
   });
   it('联网查鸟失败时用常见的几种', async () => {
-    const rows = await fetchBirds({ lat: 1, lon: 1 }, 1, { fetchFn: async () => { throw new Error('offline'); } });
+    const rows = await fetchBirds({ lat: 1, lon: 1 }, 1, {
+      fetchFn: async () => {
+        throw new Error('offline');
+      },
+    });
     expect(rows).toBeNull();
     expect(birdsFor(rows).map((b) => b.name)).toContain('麻雀');
   });
 });
 
 describe('行人的路网', () => {
-  const roads = [{ kind: 'path', width: 3, points: [[0, 0], [40, 0]] }, { kind: 'path', width: 3, points: [[40, 0], [40, 50]] }, { kind: 'steps', width: 2, points: [[0, 0], [0, 30]] }];
+  const roads = [
+    {
+      kind: 'path',
+      width: 3,
+      points: [
+        [0, 0],
+        [40, 0],
+      ],
+    },
+    {
+      kind: 'path',
+      width: 3,
+      points: [
+        [40, 0],
+        [40, 50],
+      ],
+    },
+    {
+      kind: 'steps',
+      width: 2,
+      points: [
+        [0, 0],
+        [0, 30],
+      ],
+    },
+  ];
   it('走到头接着走下一条路或折返，不会离开路', () => {
-    const ways = createWalkways(roads, 1, () => true), rng = mulberry32(4), w = { line: 0, d: 20, dir: 1 };
+    const ways = createWalkways(roads, 1, () => true),
+      rng = mulberry32(4),
+      w = { line: 0, d: 20, dir: 1 };
     expect(ways.lines).toHaveLength(2);
     const seen = new Set();
     for (let i = 0; i < 4000; i++) {
@@ -78,5 +120,7 @@ describe('行人的路网', () => {
     }
     expect(seen.size).toBe(2);
   });
-  it('路全在外面时没有路可走', () => { expect(createWalkways(roads, 1, () => false).samples).toEqual([]); });
+  it('路全在外面时没有路可走', () => {
+    expect(createWalkways(roads, 1, () => false).samples).toEqual([]);
+  });
 });

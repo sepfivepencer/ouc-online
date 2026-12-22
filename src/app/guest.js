@@ -15,7 +15,10 @@ function groundAt(world, x, z) {
 
 /** 朋友站的位置。链接里没写、被改过或校园数据变了，就换到附近能站的地方 */
 export function guestSpot(view, place) {
-  const { world, result: { bounds: b } } = view;
+  const {
+    world,
+    result: { bounds: b },
+  } = view;
   const at = place && toWorld(view, place);
   if (!at || at.x < b.x0 || at.x > b.x1 || at.z < b.z0 || at.z > b.z1) return startPoint(view);
   return groundAt(world, at.x, at.z) == null ? { ...at, ...findSpawn(world, at.x, at.z) } : at;
@@ -35,7 +38,8 @@ export function meetingPoint(world, { x, z, yaw }) {
 export function createGuest(view, { avatar, place }) {
   const { scene, world } = view;
   const spot = guestSpot(view, place);
-  const ch = createCharacter(avatar), y = standHeight(world, spot.x, spot.z, 2);
+  const ch = createCharacter(avatar),
+    y = standHeight(world, spot.x, spot.z, 2);
   ch.root.position.set(spot.x, y, spot.z);
   ch.root.rotation.y = spot.yaw;
   scene.add(ch.root);
@@ -48,6 +52,9 @@ export function createGuest(view, { avatar, place }) {
       time += dt;
       animateCharacter(ch, { speed: 0, onGround: true, time }, dt);
     },
-    dispose() { scene.remove(ch.root); ch.dispose(); }
+    dispose() {
+      scene.remove(ch.root);
+      ch.dispose();
+    },
   };
 }

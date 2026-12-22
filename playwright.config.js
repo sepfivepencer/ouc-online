@@ -10,7 +10,7 @@ export default defineConfig({
   use: {
     baseURL: `http://localhost:${PORT}`,
     viewport: { width: 640, height: 400 },
-    launchOptions: { args: ['--enable-unsafe-swiftshader'] } // 允许没有显卡的机器用 CPU 跑 WebGL
+    launchOptions: { args: ['--enable-unsafe-swiftshader'] }, // 允许没有显卡的机器用 CPU 跑 WebGL
   },
-  webServer: { command: `npx vite preview --port ${PORT} --strictPort`, port: PORT }
+  webServer: { command: `npx vite preview --port ${PORT} --strictPort`, port: PORT },
 });

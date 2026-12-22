@@ -23,7 +23,8 @@ export class PropField {
   /** 整类隐藏 / 显示（例如荷花只在夏天开） */
   setHidden(type, hide) {
     if (this.hidden.has(type) === hide) return;
-    if (hide) this.hidden.add(type); else this.hidden.delete(type);
+    if (hide) this.hidden.add(type);
+    else this.hidden.delete(type);
     const m = this.meshes[type];
     if (m) m.visible = !hide && m.count > 0;
   }
@@ -54,25 +55,35 @@ export class PropField {
   update(focus) {
     if (Math.hypot(focus.x - this.last.x, focus.z - this.last.z) < 12) return;
     this.last.copy(focus);
-    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), p = new THREE.Vector3(), s = new THREE.Vector3();
+    const m = new THREE.Matrix4(),
+      q = new THREE.Quaternion(),
+      up = new THREE.Vector3(0, 1, 0),
+      p = new THREE.Vector3(),
+      s = new THREE.Vector3();
     for (const [type, mesh] of Object.entries(this.meshes)) {
       const R = this.types[type].radius * this.range;
       let n = 0;
-      const b0x = Math.floor((focus.x - R) / BUCKET), b1x = Math.floor((focus.x + R) / BUCKET);
-      const b0z = Math.floor((focus.z - R) / BUCKET), b1z = Math.floor((focus.z + R) / BUCKET);
-      for (let bz = b0z; bz <= b1z; bz++) for (let bx = b0x; bx <= b1x; bx++) {
-        for (const it of this.buckets[type].get(`${bx},${bz}`) ?? []) {
-          m.compose(p.set(it.x, it.y, it.z), q.setFromAxisAngle(up, it.rot ?? 0), s.setScalar(it.scale ?? 1));
-          mesh.setMatrixAt(n++, m);
+      const b0x = Math.floor((focus.x - R) / BUCKET),
+        b1x = Math.floor((focus.x + R) / BUCKET);
+      const b0z = Math.floor((focus.z - R) / BUCKET),
+        b1z = Math.floor((focus.z + R) / BUCKET);
+      for (let bz = b0z; bz <= b1z; bz++)
+        for (let bx = b0x; bx <= b1x; bx++) {
+          for (const it of this.buckets[type].get(`${bx},${bz}`) ?? []) {
+            m.compose(p.set(it.x, it.y, it.z), q.setFromAxisAngle(up, it.rot ?? 0), s.setScalar(it.scale ?? 1));
+            mesh.setMatrixAt(n++, m);
+          }
         }
-      }
       mesh.count = n;
       mesh.visible = n > 0 && !this.hidden.has(type);
       mesh.instanceMatrix.needsUpdate = true;
     }
   }
   clear() {
-    for (const m of Object.values(this.meshes)) { this.group.remove(m); m.dispose(); }
+    for (const m of Object.values(this.meshes)) {
+      this.group.remove(m);
+      m.dispose();
+    }
     this.meshes = {};
     this.buckets = {};
   }

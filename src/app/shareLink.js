@@ -61,12 +61,36 @@ export async function sendLink(url, title) {
 
 function showLink(url) {
   const input = el('input', { class: 'share-url', type: 'text', readonly: '', value: url, 'aria-label': '分享链接' });
-  const close = () => { backdrop.remove(); window.removeEventListener('keydown', onEsc, true); };
-  const onEsc = (e) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
-  const backdrop = el('div', { class: 'modal-backdrop', onclick: (e) => { if (e.target === backdrop) close(); } },
-    el('div', { class: 'modal', role: 'dialog', 'aria-label': '分享链接' },
-      el('header', { class: 'modal-head' }, el('h2', {}, '复制这个链接发给朋友'), el('button', { class: 'btn', type: 'button', onclick: close }, '关闭')),
-      el('div', { class: 'modal-body' }, input)));
+  const close = () => {
+    backdrop.remove();
+    window.removeEventListener('keydown', onEsc, true);
+  };
+  const onEsc = (e) => {
+    if (e.key === 'Escape') {
+      e.stopPropagation();
+      close();
+    }
+  };
+  const backdrop = el(
+    'div',
+    {
+      class: 'modal-backdrop',
+      onclick: (e) => {
+        if (e.target === backdrop) close();
+      },
+    },
+    el(
+      'div',
+      { class: 'modal', role: 'dialog', 'aria-label': '分享链接' },
+      el(
+        'header',
+        { class: 'modal-head' },
+        el('h2', {}, '复制这个链接发给朋友'),
+        el('button', { class: 'btn', type: 'button', onclick: close }, '关闭'),
+      ),
+      el('div', { class: 'modal-body' }, input),
+    ),
+  );
   window.addEventListener('keydown', onEsc, true);
   document.body.append(backdrop);
   input.focus();

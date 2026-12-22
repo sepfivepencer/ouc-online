@@ -8,5 +8,8 @@ export default [
   { rules: { 'no-unused-vars': ['error', { ignoreRestSiblings: true }] } },
   { files: ['src/**/*.js'], languageOptions: { globals: globals.browser } },
   { files: ['worker/**/*.js', 'api/**/*.js'], languageOptions: { globals: globals.serviceworker } },
-  { files: ['tests/**/*.js', 'scripts/**/*.mjs', '*.config.js'], languageOptions: { globals: { ...globals.node, ...globals.browser } } }
+  {
+    files: ['tests/**/*.js', 'scripts/**/*.mjs', '*.config.js'],
+    languageOptions: { globals: { ...globals.node, ...globals.browser } },
+  },
 ];

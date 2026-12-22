@@ -42,8 +42,10 @@ export function stepBody(world, body, dt, opts = {}) {
   p.y += dy;
   body.onGround = false;
   if (collides(world, p, size)) {
-    if (dy < 0) { p.y = Math.floor(p.y) + 1; body.onGround = true; }
-    else p.y = Math.floor(p.y + size.height) - size.height - 1e-3; // 头顶到方块：退回到它下面
+    if (dy < 0) {
+      p.y = Math.floor(p.y) + 1;
+      body.onGround = true;
+    } else p.y = Math.floor(p.y + size.height) - size.height - 1e-3; // 头顶到方块：退回到它下面
     // 极少数情况下仍然卡住：往上抬
     let guard = 0;
     while (collides(world, p, size) && guard++ < 4) p.y = Math.floor(p.y) + 1;
@@ -62,8 +64,15 @@ export function stepBody(world, body, dt, opts = {}) {
       for (let s = 0.5; s <= stepH + 1e-6; s += 0.5) {
         const y0 = p.y;
         p.y = Math.floor(y0 + s + 1e-6);
-        if (p.y - y0 > stepH + 1e-6) { p.y = y0; break; }
-        if (!collides(world, p, size)) { ok = true; stepped = true; break; }
+        if (p.y - y0 > stepH + 1e-6) {
+          p.y = y0;
+          break;
+        }
+        if (!collides(world, p, size)) {
+          ok = true;
+          stepped = true;
+          break;
+        }
         p.y = y0;
       }
     }

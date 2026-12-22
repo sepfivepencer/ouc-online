@@ -8,10 +8,26 @@ export const LAYERS = ['base', 'green', 'paved', 'court', 'bank', 'water', 'walk
 const Y = 1;
 /** 地面各部分的颜色（线性 RGB） */
 export const GROUND_RGB = {
-  grass: hexRgb('#69a548'), lawn: hexRgb('#74b04c'), woods: hexRgb('#568c42'), garden: hexRgb('#6fab4a'),
-  plaza: hexRgb('#cfc6b4'), parking: hexRgb('#8b9097'), pitch: hexRgb('#5fb24a'), track: hexRgb('#cf5f48'), sand: hexRgb('#ecd9a8'), yard: hexRgb('#c3beb1'),
-  bank: hexRgb('#b9ac90'), water: hexRgb('#3fb0c8'), walk: hexRgb('#d3cab9'), kerb: hexRgb('#e6e0d2'),
-  major: hexRgb('#6d737d'), minor: hexRgb('#757b85'), service: hexRgb('#878c93'), path: hexRgb('#d9cdb6'), steps: hexRgb('#c9bda6'), white: hexRgb('#f4f2ea')
+  grass: hexRgb('#69a548'),
+  lawn: hexRgb('#74b04c'),
+  woods: hexRgb('#568c42'),
+  garden: hexRgb('#6fab4a'),
+  plaza: hexRgb('#cfc6b4'),
+  parking: hexRgb('#8b9097'),
+  pitch: hexRgb('#5fb24a'),
+  track: hexRgb('#cf5f48'),
+  sand: hexRgb('#ecd9a8'),
+  yard: hexRgb('#c3beb1'),
+  bank: hexRgb('#b9ac90'),
+  water: hexRgb('#3fb0c8'),
+  walk: hexRgb('#d3cab9'),
+  kerb: hexRgb('#e6e0d2'),
+  major: hexRgb('#6d737d'),
+  minor: hexRgb('#757b85'),
+  service: hexRgb('#878c93'),
+  path: hexRgb('#d9cdb6'),
+  steps: hexRgb('#c9bda6'),
+  white: hexRgb('#f4f2ea'),
 };
 const C = GROUND_RGB;
 const ORDER = { path: 0, steps: 0, service: 1, minor: 2, major: 3 };
@@ -21,8 +37,12 @@ const CELL = 32;
 
 /** 沿 size 格一条的网格线把三角形切碎 */
 export function splitTriangle(t, size) {
-  const xs = t.map((p) => p[0]), zs = t.map((p) => p[1]);
-  const x0 = Math.floor(Math.min(...xs) / size), x1 = Math.ceil(Math.max(...xs) / size), z0 = Math.floor(Math.min(...zs) / size), z1 = Math.ceil(Math.max(...zs) / size);
+  const xs = t.map((p) => p[0]),
+    zs = t.map((p) => p[1]);
+  const x0 = Math.floor(Math.min(...xs) / size),
+    x1 = Math.ceil(Math.max(...xs) / size),
+    z0 = Math.floor(Math.min(...zs) / size),
+    z1 = Math.ceil(Math.max(...zs) / size);
   if (x1 - x0 <= 1 && z1 - z0 <= 1) return [t];
   const out = [];
   for (let i = x0; i < x1; i++) {
@@ -40,33 +60,56 @@ export function buildGround(campus, { s, bounds, coast }) {
   const L = Object.fromEntries(LAYERS.map((k) => [k, new MeshBuilder()]));
   const R = (r) => r.map(([x, z]) => [x / s, z / s]);
   const B = { x0: bounds.x0, x1: bounds.x1 + 1, z0: bounds.z0, z1: bounds.z1 + 1 };
-  const rect = [[B.x0, B.z0], [B.x1, B.z0], [B.x1, B.z1], [B.x0, B.z1]];
+  const rect = [
+    [B.x0, B.z0],
+    [B.x1, B.z0],
+    [B.x1, B.z1],
+    [B.x0, B.z1],
+  ];
   const inside = (r) => {
-    let q = clipHalf(r, 1, 0, B.x1); q = clipHalf(q, -1, 0, -B.x0); q = clipHalf(q, 0, 1, B.z1); q = clipHalf(q, 0, -1, -B.z0);
+    let q = clipHalf(r, 1, 0, B.x1);
+    q = clipHalf(q, -1, 0, -B.x0);
+    q = clipHalf(q, 0, 1, B.z1);
+    q = clipHalf(q, 0, -1, -B.z0);
     return q.length >= 3 ? q : null;
   };
   const fill = (b, ring, holes, rgb, tile) => {
-    for (const t of triangulate(ring, holes)) for (const [a, c, d] of splitTriangle(t, CELL)) b.tri(...[a, c, d].map((p) => [p[0], Y, p[1]]), rgb, tile, { uv: [a, c, d] });
+    for (const t of triangulate(ring, holes))
+      for (const [a, c, d] of splitTriangle(t, CELL))
+        b.tri(...[a, c, d].map((p) => [p[0], Y, p[1]]), rgb, tile, { uv: [a, c, d] });
   };
 
   // 底：整片草地。靠海的学校沿海岸线裁掉海面，再铺一条沙滩
   if (coast) {
-    const line = R(coast.line).slice().sort((a, b) => a[1] - b[1]);
+    const line = R(coast.line)
+      .slice()
+      .sort((a, b) => a[1] - b[1]);
     const east = coast.sea === 'east';
-    const strip = (d0, d1) => { // 离海岸 d0 ~ d1 米的带子（往陆地方向）
+    const strip = (d0, d1) => {
+      // 离海岸 d0 ~ d1 米的带子（往陆地方向）
       const at = (d) => line.map(([x, z]) => [x + (east ? -d : d) / s, z]);
       return [...at(d0), ...at(d1).reverse()];
     };
-    const land = east ? [...line, [B.x0, line[line.length - 1][1]], [B.x0, line[0][1]]] : [...line, [B.x1, line[line.length - 1][1]], [B.x1, line[0][1]]];
-    const clippedLand = inside(orient(land)), beach = inside(orient(strip(0, coast.beach)));
+    const land = east
+      ? [...line, [B.x0, line[line.length - 1][1]], [B.x0, line[0][1]]]
+      : [...line, [B.x1, line[line.length - 1][1]], [B.x1, line[0][1]]];
+    const clippedLand = inside(orient(land)),
+      beach = inside(orient(strip(0, coast.beach)));
     fill(L.base, clippedLand ?? rect, [], C.grass, TILE_ID.grass_top);
     if (beach && clippedLand) fill(L.green, beach, [], C.sand, TILE_ID.sand);
   } else fill(L.base, rect, [], C.grass, TILE_ID.grass_top);
 
   const AREA = {
-    grass: ['green', C.lawn, 'grass_top'], garden: ['green', C.garden, 'grass_top'], forest: ['green', C.woods, 'grass_top'],
-    parking: ['paved', C.parking, 'asphalt'], plaza: ['paved', C.plaza, 'paving'], yard: ['paved', C.yard, 'paving'], sand: ['paved', C.sand, 'sand'],
-    pitch: ['court', C.pitch, 'grass_side'], track: ['court', C.track, 'plaster'], water: ['water', C.water, 'water']
+    grass: ['green', C.lawn, 'grass_top'],
+    garden: ['green', C.garden, 'grass_top'],
+    forest: ['green', C.woods, 'grass_top'],
+    parking: ['paved', C.parking, 'asphalt'],
+    plaza: ['paved', C.plaza, 'paving'],
+    yard: ['paved', C.yard, 'paving'],
+    sand: ['paved', C.sand, 'sand'],
+    pitch: ['court', C.pitch, 'grass_side'],
+    track: ['court', C.track, 'plaster'],
+    water: ['water', C.water, 'water'],
   };
   for (const a of campus.areas) {
     const spec = AREA[a.kind];
@@ -76,7 +119,8 @@ export function buildGround(campus, { s, bounds, coast }) {
     const holes = (a.holes ?? []).map((h) => cleanRing(R(h), 0.2, 0.01)).filter((h) => h.length >= 3);
     const q = inside(ring) ?? ring;
     fill(L[spec[0]], q, holes, spec[1], TILE_ID[spec[2]]);
-    if (a.kind === 'water') for (const r of [ring, ...holes]) stroke(L.bank, [...r, r[0]], 2.2 / s, C.bank, TILE_ID.stone);
+    if (a.kind === 'water')
+      for (const r of [ring, ...holes]) stroke(L.bank, [...r, r[0]], 2.2 / s, C.bank, TILE_ID.stone);
     if (a.kind === 'plaza') stroke(L.kerb, [...ring, ring[0]], 0.35 / s, C.kerb, TILE_ID.plaster);
     if (a.kind === 'track') track(L, ring, holes, s);
     if (a.kind === 'pitch') pitch(L.mark, ring, s);
@@ -88,10 +132,12 @@ export function buildGround(campus, { s, bounds, coast }) {
 
   const roads = campus.roads.slice().sort((a, b) => ORDER[a.kind] - ORDER[b.kind]);
   for (const r of roads) {
-    const pts = R(r.points), w = r.width / s;
+    const pts = R(r.points),
+      w = r.width / s;
     const paved = r.kind === 'path' || r.kind === 'steps';
     if (r.kind === 'major' || r.kind === 'minor') stroke(L.walk, pts, w + 4.2 / s, C.walk, TILE_ID.paving);
-    if (paved) { // 步道只有浅色描边，不盖住车行道
+    if (paved) {
+      // 步道只有浅色描边，不盖住车行道
       stroke(L.walk, pts, w + 0.4 / s, C.kerb, TILE_ID.plaster);
       stroke(L.kerb, pts, w, C[r.kind], TILE_ID.paving);
       continue;
@@ -112,11 +158,20 @@ export function stroke(b, pts, width, rgb, tile) {
   const V = (x, z) => [x, Y, z];
   let last = null;
   for (let i = 0; i < pts.length - 1; i++) {
-    const [ax, az] = pts[i], [bx, bz] = pts[i + 1];
+    const [ax, az] = pts[i],
+      [bx, bz] = pts[i + 1];
     const l = Math.hypot(bx - ax, bz - az);
     if (l < 1e-4) continue;
-    const dx = (bx - ax) / l, dz = (bz - az) / l, nx = -dz * h, nz = dx * h;
-    const q = [[ax + nx, az + nz], [bx + nx, bz + nz], [bx - nx, bz - nz], [ax - nx, az - nz]];
+    const dx = (bx - ax) / l,
+      dz = (bz - az) / l,
+      nx = -dz * h,
+      nz = dx * h;
+    const q = [
+      [ax + nx, az + nz],
+      [bx + nx, bz + nz],
+      [bx - nx, bz - nz],
+      [ax - nx, az - nz],
+    ];
     b.quad(...q.map((p) => V(p[0], p[1])), rgb, tile, { uv: q });
     // 拐弯处的缺口用扇形补上
     const turn = last ? Math.abs(dx * last[1] - dz * last[0]) : 1;
@@ -127,8 +182,13 @@ export function stroke(b, pts, width, rgb, tile) {
 }
 function disc(b, x, z, r, rgb, tile, n) {
   for (let k = 0; k < n; k++) {
-    const a = (k / n) * 6.28319, c = ((k + 1) / n) * 6.28319;
-    const p = [[x, z], [x + Math.sin(a) * r, z + Math.cos(a) * r], [x + Math.sin(c) * r, z + Math.cos(c) * r]];
+    const a = (k / n) * 6.28319,
+      c = ((k + 1) / n) * 6.28319;
+    const p = [
+      [x, z],
+      [x + Math.sin(a) * r, z + Math.cos(a) * r],
+      [x + Math.sin(c) * r, z + Math.cos(c) * r],
+    ];
     b.tri(...p.map((q) => [q[0], Y, q[1]]), rgb, tile, { uv: p });
   }
 }
@@ -136,8 +196,19 @@ function disc(b, x, z, r, rgb, tile, n) {
 /** 路中间的虚线 */
 function dashes(b, points, s, off, len, gap) {
   for (const p of alongPolyline(points, gap, gap / 2)) {
-    const x = (p.x + p.nx * off) / s, z = (p.z + p.nz * off) / s, h = len / 2 / s;
-    stroke(b, [[x - p.dx * h, z - p.dz * h], [x + p.dx * h, z + p.dz * h]], 0.16 / s, C.white, TILE_ID.plaster);
+    const x = (p.x + p.nx * off) / s,
+      z = (p.z + p.nz * off) / s,
+      h = len / 2 / s;
+    stroke(
+      b,
+      [
+        [x - p.dx * h, z - p.dz * h],
+        [x + p.dx * h, z + p.dz * h],
+      ],
+      0.16 / s,
+      C.white,
+      TILE_ID.plaster,
+    );
   }
 }
 
@@ -147,7 +218,9 @@ function track(L, ring, holes, s) {
   if (area * s * s < 1500 || ring.length < 8) return;
   if (!holes.length) {
     const field = offsetRing(ring, -9.8 / s);
-    if (signedArea(field) > area * 0.3) for (const t of triangulate(field)) L.bank.tri(...t.map((p) => [p[0], Y, p[1]]), C.pitch, TILE_ID.grass_side, { uv: t });
+    if (signedArea(field) > area * 0.3)
+      for (const t of triangulate(field))
+        L.bank.tri(...t.map((p) => [p[0], Y, p[1]]), C.pitch, TILE_ID.grass_side, { uv: t });
   }
   for (let i = 0; i <= 8; i++) {
     const r = offsetRing(ring, -(0.25 + i * 1.18) / s);
@@ -165,10 +238,17 @@ function pitch(b, ring, s) {
   stroke(b, [...r, r[0]], 0.14 / s, C.white, TILE_ID.plaster);
   const k = e[0].l > e[1].l ? 0 : 1;
   const mid = (i) => [(r[i % 4][0] + r[(i + 1) % 4][0]) / 2, (r[i % 4][1] + r[(i + 1) % 4][1]) / 2];
-  const a = mid(k), c = mid(k + 2);
+  const a = mid(k),
+    c = mid(k + 2);
   stroke(b, [a, c], 0.14 / s, C.white, TILE_ID.plaster);
-  const rad = Math.min(9.15 / s, Math.hypot(a[0] - c[0], a[1] - c[1]) * 0.16), cx = (a[0] + c[0]) / 2, cz = (a[1] + c[1]) / 2;
-  const n = 28, circle = Array.from({ length: n + 1 }, (_, i) => [cx + Math.sin((i / n) * 6.28319) * rad, cz + Math.cos((i / n) * 6.28319) * rad]);
+  const rad = Math.min(9.15 / s, Math.hypot(a[0] - c[0], a[1] - c[1]) * 0.16),
+    cx = (a[0] + c[0]) / 2,
+    cz = (a[1] + c[1]) / 2;
+  const n = 28,
+    circle = Array.from({ length: n + 1 }, (_, i) => [
+      cx + Math.sin((i / n) * 6.28319) * rad,
+      cz + Math.cos((i / n) * 6.28319) * rad,
+    ]);
   stroke(b, circle, 0.14 / s, C.white, TILE_ID.plaster);
 }
 
@@ -177,14 +257,28 @@ function pitch(b, ring, s) {
  * @returns {{position:Float32Array, alpha:Float32Array, index:Uint32Array}|null}
  */
 export function contactShadows(rings) {
-  const pos = [], alpha = [], index = [];
+  const pos = [],
+    alpha = [],
+    index = [];
   for (const { ring, y } of rings) {
-    const O = offsetRing(ring, 1.5), I = offsetRing(ring, -0.2);
+    const O = offsetRing(ring, 1.5),
+      I = offsetRing(ring, -0.2);
     for (let i = 0; i < ring.length; i++) {
-      const j = (i + 1) % ring.length, k = pos.length / 3;
-      for (const [p, a] of [[O[j], 0], [O[i], 0], [I[i], 1], [I[j], 1]]) { pos.push(p[0], y, p[1]); alpha.push(a); }
+      const j = (i + 1) % ring.length,
+        k = pos.length / 3;
+      for (const [p, a] of [
+        [O[j], 0],
+        [O[i], 0],
+        [I[i], 1],
+        [I[j], 1],
+      ]) {
+        pos.push(p[0], y, p[1]);
+        alpha.push(a);
+      }
       index.push(k, k + 1, k + 2, k, k + 2, k + 3);
     }
   }
-  return index.length ? { position: new Float32Array(pos), alpha: new Float32Array(alpha), index: new Uint32Array(index) } : null;
+  return index.length
+    ? { position: new Float32Array(pos), alpha: new Float32Array(alpha), index: new Uint32Array(index) }
+    : null;
 }

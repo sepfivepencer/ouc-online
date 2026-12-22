@@ -19,15 +19,27 @@ export function parseVox(buffer) {
   const version = dv.getInt32(4, true);
   if (str(8, 4) !== 'MAIN') throw new Error('缺少 MAIN 块');
 
-  const sizes = [], data = [];
-  const trn = new Map(), grp = new Map(), shp = new Map();
+  const sizes = [],
+    data = [];
+  const trn = new Map(),
+    grp = new Map(),
+    shp = new Map();
   let palette = null;
   const dec = new TextDecoder();
-  const readString = (o) => { const n = dv.getInt32(o, true); return [dec.decode(u8.subarray(o + 4, o + 4 + n)), o + 4 + n]; };
+  const readString = (o) => {
+    const n = dv.getInt32(o, true);
+    return [dec.decode(u8.subarray(o + 4, o + 4 + n)), o + 4 + n];
+  };
   const readDict = (o) => {
-    const n = dv.getInt32(o, true); o += 4;
+    const n = dv.getInt32(o, true);
+    o += 4;
     const d = {};
-    for (let i = 0; i < n; i++) { let k, v; [k, o] = readString(o); [v, o] = readString(o); d[k] = v; }
+    for (let i = 0; i < n; i++) {
+      let k, v;
+      [k, o] = readString(o);
+      [v, o] = readString(o);
+      d[k] = v;
+    }
     return [d, o];
   };
 
@@ -37,8 +49,10 @@ export function parseVox(buffer) {
     const len = dv.getInt32(p + 4, true);
     const o = p + 12;
     if (id === 'SIZE') sizes.push([dv.getInt32(o, true), dv.getInt32(o + 4, true), dv.getInt32(o + 8, true)]);
-    else if (id === 'XYZI') { const n = dv.getInt32(o, true); data.push(u8.slice(o + 4, o + 4 + n * 4)); }
-    else if (id === 'RGBA') palette = u8.slice(o, o + 1024);
+    else if (id === 'XYZI') {
+      const n = dv.getInt32(o, true);
+      data.push(u8.slice(o + 4, o + 4 + n * 4));
+    } else if (id === 'RGBA') palette = u8.slice(o, o + 1024);
     else if (id === 'nTRN') {
       const nid = dv.getInt32(o, true);
       let [attr, q] = readDict(o + 4);
@@ -69,8 +83,12 @@ export function parseVox(buffer) {
   const place = (modelId, name, t, rotated, hidden) => {
     const size = sizes[modelId];
     models.push({
-      name, size, xyzi: data[modelId], rotated, hidden,
-      min: [t[0] - Math.floor(size[0] / 2), t[1] - Math.floor(size[1] / 2), t[2] - Math.floor(size[2] / 2)]
+      name,
+      size,
+      xyzi: data[modelId],
+      rotated,
+      hidden,
+      min: [t[0] - Math.floor(size[0] / 2), t[1] - Math.floor(size[1] / 2), t[2] - Math.floor(size[2] / 2)],
     });
   };
 
@@ -80,7 +98,13 @@ export function parseVox(buffer) {
         const n = trn.get(nid);
         const t = n.t ? n.t.split(/\s+/).map(Number) : [0, 0, 0];
         const rot = Boolean(n.r && n.r !== '4'); // 4 = 单位矩阵
-        walk(n.child, [acc[0] + t[0], acc[1] + t[1], acc[2] + t[2]], n.name || name, rotated || rot, hidden || n.hidden);
+        walk(
+          n.child,
+          [acc[0] + t[0], acc[1] + t[1], acc[2] + t[2]],
+          n.name || name,
+          rotated || rot,
+          hidden || n.hidden,
+        );
       } else if (grp.has(nid)) {
         for (const c of grp.get(nid)) walk(c, acc, name, rotated, hidden);
       } else if (shp.has(nid)) {
@@ -104,22 +128,38 @@ export function parseVox(buffer) {
 export function mergeModels(parsed) {
   const used = parsed.models.filter((m) => !m.hidden && !m.name.startsWith('_'));
   if (!used.length) throw new Error('没有可用的模型（全部隐藏或以 _ 开头）');
-  let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity;
+  let x0 = Infinity,
+    y0 = Infinity,
+    z0 = Infinity,
+    x1 = -Infinity,
+    y1 = -Infinity,
+    z1 = -Infinity;
   for (const m of used) {
     const d = m.xyzi;
     for (let i = 0; i < d.length; i += 4) {
-      const x = m.min[0] + d[i], y = m.min[1] + d[i + 1], z = m.min[2] + d[i + 2];
-      if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; if (z < z0) z0 = z; if (z > z1) z1 = z;
+      const x = m.min[0] + d[i],
+        y = m.min[1] + d[i + 1],
+        z = m.min[2] + d[i + 2];
+      if (x < x0) x0 = x;
+      if (x > x1) x1 = x;
+      if (y < y0) y0 = y;
+      if (y > y1) y1 = y;
+      if (z < z0) z0 = z;
+      if (z > z1) z1 = z;
     }
   }
   if (x0 === Infinity) throw new Error('模型里没有体素');
-  const W = x1 - x0 + 1, D = y1 - y0 + 1, H = z1 - z0 + 1;
+  const W = x1 - x0 + 1,
+    D = y1 - y0 + 1,
+    H = z1 - z0 + 1;
   const voxels = new Uint8Array(W * D * H);
   let count = 0;
   for (const m of used) {
     const d = m.xyzi;
     for (let i = 0; i < d.length; i += 4) {
-      const x = m.min[0] + d[i] - x0, y = m.min[1] + d[i + 1] - y0, z = m.min[2] + d[i + 2] - z0;
+      const x = m.min[0] + d[i] - x0,
+        y = m.min[1] + d[i + 1] - y0,
+        z = m.min[2] + d[i + 2] - z0;
       const k = (z * D + y) * W + x;
       if (!voxels[k]) count++;
       voxels[k] = d[i + 3];

@@ -8,13 +8,61 @@ import { CHOICES, COLORS, PRESETS, loadAvatar, normalizeAvatar, randomAvatar, sa
 /** 分类：每行是 [字段, 标题]；view 决定预览和缩略图看脸还是全身 */
 const TABS = [
   { id: 'preset', name: '预设', view: 'full' },
-  { id: 'face', name: '脸', view: 'head', rows: [['skin', '肤色'], ['mouth', '嘴'], ['eyeColor', '眼睛'], ['brows', '眉毛']], flags: [['lashes', '睫毛'], ['blush', '腮红']] },
-  { id: 'hair', name: '头发', view: 'head', rows: [['hair', '发型'], ['hairColor', '发色']] },
-  { id: 'clothes', name: '衣服', view: 'full', rows: [['top', '上衣'], ['topColor', '上衣颜色'], ['bottom', '下装'], ['bottomColor', '下装颜色'], ['shoeColor', '鞋子颜色']] },
-  { id: 'extra', name: '配饰', view: 'head', rows: [['hat', '头上'], ['hatColor', '颜色'], ['glasses', '眼镜'], ['bag', '书包'], ['bagColor', '书包颜色']] }
+  {
+    id: 'face',
+    name: '脸',
+    view: 'head',
+    rows: [
+      ['skin', '肤色'],
+      ['mouth', '嘴'],
+      ['eyeColor', '眼睛'],
+      ['brows', '眉毛'],
+    ],
+    flags: [
+      ['lashes', '睫毛'],
+      ['blush', '腮红'],
+    ],
+  },
+  {
+    id: 'hair',
+    name: '头发',
+    view: 'head',
+    rows: [
+      ['hair', '发型'],
+      ['hairColor', '发色'],
+    ],
+  },
+  {
+    id: 'clothes',
+    name: '衣服',
+    view: 'full',
+    rows: [
+      ['top', '上衣'],
+      ['topColor', '上衣颜色'],
+      ['bottom', '下装'],
+      ['bottomColor', '下装颜色'],
+      ['shoeColor', '鞋子颜色'],
+    ],
+  },
+  {
+    id: 'extra',
+    name: '配饰',
+    view: 'head',
+    rows: [
+      ['hat', '头上'],
+      ['hatColor', '颜色'],
+      ['glasses', '眼镜'],
+      ['bag', '书包'],
+      ['bagColor', '书包颜色'],
+    ],
+  },
 ];
 const SHOTS = { head: { y: 1.57, dist: 2.5 }, full: { y: 0.96, dist: 5.1 }, back: { y: 1.05, dist: 3.6 } };
-const MOTIONS = [['idle', '待机', 0], ['walk', '走', 4.3], ['run', '跑', 14]];
+const MOTIONS = [
+  ['idle', '待机', 0],
+  ['walk', '走', 4.3],
+  ['run', '跑', 14],
+];
 
 function studio(w, h, pixelRatio) {
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
@@ -22,24 +70,47 @@ function studio(w, h, pixelRatio) {
   renderer.setSize(w, h);
   const scene = new THREE.Scene();
   scene.add(new THREE.HemisphereLight('#ffffff', '#c9b8a8', 2.1));
-  const key = new THREE.DirectionalLight('#fff6ea', 1.9), rim = new THREE.DirectionalLight('#cfe2ff', 1.1);
+  const key = new THREE.DirectionalLight('#fff6ea', 1.9),
+    rim = new THREE.DirectionalLight('#cfe2ff', 1.1);
   key.position.set(1.6, 2.6, 3.2);
   rim.position.set(-2.5, 2, -2.5);
   scene.add(key, rim);
   const cam = new THREE.PerspectiveCamera(24, w / h, 0.1, 20);
-  const aim = ({ y, dist }) => { cam.position.set(0, y + dist * 0.06, dist); cam.lookAt(0, y, 0); };
-  return { renderer, scene, cam, aim, dispose() { renderer.dispose(); renderer.forceContextLoss(); renderer.domElement.remove(); } };
+  const aim = ({ y, dist }) => {
+    cam.position.set(0, y + dist * 0.06, dist);
+    cam.lookAt(0, y, 0);
+  };
+  return {
+    renderer,
+    scene,
+    cam,
+    aim,
+    dispose() {
+      renderer.dispose();
+      renderer.forceContextLoss();
+      renderer.domElement.remove();
+    },
+  };
 }
 
 /** 左侧预览 */
 function createPreview(container) {
   const s = studio(280, 380, Math.min(window.devicePixelRatio, 2));
   container.append(s.renderer.domElement);
-  const floor = new THREE.Mesh(new THREE.CircleGeometry(0.42, 40), new THREE.MeshBasicMaterial({ color: '#1d2b3a', transparent: true, opacity: 0.16 }));
+  const floor = new THREE.Mesh(
+    new THREE.CircleGeometry(0.42, 40),
+    new THREE.MeshBasicMaterial({ color: '#1d2b3a', transparent: true, opacity: 0.16 }),
+  );
   floor.rotation.x = -Math.PI / 2;
   s.scene.add(floor);
-  const shot = { ...SHOTS.full }, clock = new THREE.Clock();
-  let want = SHOTS.full, ch = null, yaw = 0.35, speed = 0, time = 0, drag = null;
+  const shot = { ...SHOTS.full },
+    clock = new THREE.Clock();
+  let want = SHOTS.full,
+    ch = null,
+    yaw = 0.35,
+    speed = 0,
+    time = 0,
+    drag = null;
   const dom = s.renderer.domElement;
   const fit = new ResizeObserver(([e]) => {
     const { width: w, height: h } = e.contentRect;
@@ -49,34 +120,66 @@ function createPreview(container) {
     s.cam.updateProjectionMatrix();
   });
   fit.observe(container);
-  dom.addEventListener('pointerdown', (e) => { drag = e.clientX; dom.setPointerCapture(e.pointerId); });
-  dom.addEventListener('pointermove', (e) => { if (drag != null) { yaw += (e.clientX - drag) * 0.012; drag = e.clientX; } });
-  for (const n of ['pointerup', 'pointercancel']) dom.addEventListener(n, () => { drag = null; });
+  dom.addEventListener('pointerdown', (e) => {
+    drag = e.clientX;
+    dom.setPointerCapture(e.pointerId);
+  });
+  dom.addEventListener('pointermove', (e) => {
+    if (drag != null) {
+      yaw += (e.clientX - drag) * 0.012;
+      drag = e.clientX;
+    }
+  });
+  for (const n of ['pointerup', 'pointercancel'])
+    dom.addEventListener(n, () => {
+      drag = null;
+    });
   s.renderer.setAnimationLoop(() => {
-    const dt = Math.min(clock.getDelta(), 0.1), k = 1 - Math.exp(-dt * 7);
+    const dt = Math.min(clock.getDelta(), 0.1),
+      k = 1 - Math.exp(-dt * 7);
     time += dt;
-    shot.y += (want.y - shot.y) * k; shot.dist += (want.dist - shot.dist) * k;
+    shot.y += (want.y - shot.y) * k;
+    shot.dist += (want.dist - shot.dist) * k;
     s.aim(shot);
-    if (ch) { ch.root.rotation.y = yaw; animateCharacter(ch, { speed, onGround: true, time }, dt); }
+    if (ch) {
+      ch.root.rotation.y = yaw;
+      animateCharacter(ch, { speed, onGround: true, time }, dt);
+    }
     s.renderer.render(s.scene, s.cam);
   });
   return {
     show(avatar) {
       const next = createCharacter(avatar);
-      if (ch) { for (const k of ['phase', 'move', 'run', 'blink']) next[k] = ch[k]; s.scene.remove(ch.root); ch.dispose(); }
+      if (ch) {
+        for (const k of ['phase', 'move', 'run', 'blink']) next[k] = ch[k];
+        s.scene.remove(ch.root);
+        ch.dispose();
+      }
       ch = next;
       s.scene.add(ch.root);
     },
-    look(view) { want = SHOTS[view]; },
-    setSpeed(v) { speed = v; },
-    dispose() { fit.disconnect(); s.renderer.setAnimationLoop(null); ch?.dispose(); floor.geometry.dispose(); floor.material.dispose(); s.dispose(); }
+    look(view) {
+      want = SHOTS[view];
+    },
+    setSpeed(v) {
+      speed = v;
+    },
+    dispose() {
+      fit.disconnect();
+      s.renderer.setAnimationLoop(null);
+      ch?.dispose();
+      floor.geometry.dispose();
+      floor.material.dispose();
+      s.dispose();
+    },
   };
 }
 
 /** 选项缩略图：排队一张张画，不卡界面；切换分类时丢掉没画完的 */
 function createThumbnails() {
   const s = studio(88, 88, 2);
-  let queue = [], timer = 0;
+  let queue = [],
+    timer = 0;
   const step = () => {
     timer = 0;
     const job = queue.shift();
@@ -93,28 +196,53 @@ function createThumbnails() {
     if (queue.length) timer = setTimeout(step);
   };
   return {
-    clear() { queue = []; },
-    draw(canvas, avatar, view) { queue.push({ canvas, avatar, view }); timer ||= setTimeout(step); },
-    dispose() { queue = []; clearTimeout(timer); s.dispose(); }
+    clear() {
+      queue = [];
+    },
+    draw(canvas, avatar, view) {
+      queue.push({ canvas, avatar, view });
+      timer ||= setTimeout(step);
+    },
+    dispose() {
+      queue = [];
+      clearTimeout(timer);
+      s.dispose();
+    },
   };
 }
 
 /** @param {{onChange?:(avatar:object)=>void}} opts */
 export async function openAvatarEditor({ onChange } = {}) {
   if (document.querySelector('.avatar-modal')) return;
-  let avatar = await loadAvatar(), tab = TABS[0], recolor = 0;
+  let avatar = await loadAvatar(),
+    tab = TABS[0],
+    recolor = 0;
   const backdrop = el('div', { class: 'modal-backdrop' });
   const box = el('div', { class: 'modal avatar-modal', role: 'dialog', 'aria-label': '我的形象' });
   backdrop.append(box);
   document.body.append(backdrop);
   const stage = el('div', { class: 'avatar-stage' });
-  const preview = createPreview(stage), thumbs = createThumbnails();
+  const preview = createPreview(stage),
+    thumbs = createThumbnails();
   const panel = el('div', { class: 'avatar-panel' });
 
-  const close = () => { clearTimeout(recolor); preview.dispose(); thumbs.dispose(); backdrop.remove(); window.removeEventListener('keydown', onEsc, true); };
-  const onEsc = (e) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
+  const close = () => {
+    clearTimeout(recolor);
+    preview.dispose();
+    thumbs.dispose();
+    backdrop.remove();
+    window.removeEventListener('keydown', onEsc, true);
+  };
+  const onEsc = (e) => {
+    if (e.key === 'Escape') {
+      e.stopPropagation();
+      close();
+    }
+  };
   window.addEventListener('keydown', onEsc, true);
-  backdrop.addEventListener('click', (e) => { if (e.target === backdrop) close(); });
+  backdrop.addEventListener('click', (e) => {
+    if (e.target === backdrop) close();
+  });
 
   function apply(next) {
     avatar = normalizeAvatar(next);
@@ -143,11 +271,46 @@ export async function openAvatarEditor({ onChange } = {}) {
   }
   const tile = (key, option, name, onclick) => {
     const canvas = el('canvas', { width: 176, height: 176, 'data-key': key, 'data-option': option });
-    return el('button', { type: 'button', class: 'avatar-tile', title: name, ...(key === 'preset' ? {} : { 'data-key': key, 'data-value': option }), onclick }, canvas, el('span', {}, name));
+    return el(
+      'button',
+      {
+        type: 'button',
+        class: 'avatar-tile',
+        title: name,
+        ...(key === 'preset' ? {} : { 'data-key': key, 'data-value': option }),
+        onclick,
+      },
+      canvas,
+      el('span', {}, name),
+    );
   };
-  const row = (key, title) => el('section', {}, el('h3', {}, title), CHOICES[key]
-    ? el('div', { class: 'avatar-tiles' }, CHOICES[key].map(([v, name]) => tile(key, v, name, () => apply({ ...avatar, [key]: v }))))
-    : el('div', { class: 'avatar-swatches' }, COLORS[key].map((c, i) => el('button', { type: 'button', class: 'avatar-swatch', style: `--c:${c}`, 'aria-label': `${title} ${i + 1}`, 'data-key': key, 'data-value': c, onclick: () => apply({ ...avatar, [key]: c }) }))));
+  const row = (key, title) =>
+    el(
+      'section',
+      {},
+      el('h3', {}, title),
+      CHOICES[key]
+        ? el(
+            'div',
+            { class: 'avatar-tiles' },
+            CHOICES[key].map(([v, name]) => tile(key, v, name, () => apply({ ...avatar, [key]: v }))),
+          )
+        : el(
+            'div',
+            { class: 'avatar-swatches' },
+            COLORS[key].map((c, i) =>
+              el('button', {
+                type: 'button',
+                class: 'avatar-swatch',
+                style: `--c:${c}`,
+                'aria-label': `${title} ${i + 1}`,
+                'data-key': key,
+                'data-value': c,
+                onclick: () => apply({ ...avatar, [key]: c }),
+              }),
+            ),
+          ),
+    );
 
   function render() {
     preview.look(tab.view);
@@ -156,32 +319,100 @@ export async function openAvatarEditor({ onChange } = {}) {
     panel.scrollTop = 0;
     if (tab.id === 'preset') {
       thumbs.clear();
-      panel.append(el('div', { class: 'avatar-tiles big' }, PRESETS.map((p) => tile('preset', p.id, p.name, () => apply(p)))));
+      panel.append(
+        el(
+          'div',
+          { class: 'avatar-tiles big' },
+          PRESETS.map((p) => tile('preset', p.id, p.name, () => apply(p))),
+        ),
+      );
       panel.querySelectorAll('canvas').forEach((c, i) => thumbs.draw(c, PRESETS[i], 'head'));
       return;
     }
     panel.append(...tab.rows.map(([k, title]) => row(k, title)));
-    if (tab.flags) panel.append(el('div', { class: 'avatar-flags' }, tab.flags.map(([k, name]) =>
-      el('button', { type: 'button', class: 'btn', 'data-key': k, 'data-flag': '1', onclick: () => apply({ ...avatar, [k]: !avatar[k] }) }, name))));
+    if (tab.flags)
+      panel.append(
+        el(
+          'div',
+          { class: 'avatar-flags' },
+          tab.flags.map(([k, name]) =>
+            el(
+              'button',
+              {
+                type: 'button',
+                class: 'btn',
+                'data-key': k,
+                'data-flag': '1',
+                onclick: () => apply({ ...avatar, [k]: !avatar[k] }),
+              },
+              name,
+            ),
+          ),
+        ),
+      );
     sync();
     clearTimeout(recolor);
     paint();
   }
-  const tabs = el('div', { class: 'avatar-tabs', role: 'tablist' }, TABS.map((t) =>
-    el('button', { type: 'button', role: 'tab', 'data-tab': t.id, onclick: () => { tab = t; render(); } }, t.name)));
-  const motions = el('div', { class: 'avatar-motions' }, MOTIONS.map(([id, name, v]) =>
-    el('button', { type: 'button', 'aria-pressed': String(id === 'idle'), onclick: (e) => {
-      preview.setSpeed(v);
-      if (v) preview.look('full'); else preview.look(tab.view);
-      for (const n of motions.children) n.setAttribute('aria-pressed', String(n === e.currentTarget));
-    } }, name)));
+  const tabs = el(
+    'div',
+    { class: 'avatar-tabs', role: 'tablist' },
+    TABS.map((t) =>
+      el(
+        'button',
+        {
+          type: 'button',
+          role: 'tab',
+          'data-tab': t.id,
+          onclick: () => {
+            tab = t;
+            render();
+          },
+        },
+        t.name,
+      ),
+    ),
+  );
+  const motions = el(
+    'div',
+    { class: 'avatar-motions' },
+    MOTIONS.map(([id, name, v]) =>
+      el(
+        'button',
+        {
+          type: 'button',
+          'aria-pressed': String(id === 'idle'),
+          onclick: (e) => {
+            preview.setSpeed(v);
+            if (v) preview.look('full');
+            else preview.look(tab.view);
+            for (const n of motions.children) n.setAttribute('aria-pressed', String(n === e.currentTarget));
+          },
+        },
+        name,
+      ),
+    ),
+  );
 
   box.append(
-    el('header', { class: 'modal-head' }, el('h2', {}, '我的形象'),
-      el('div', { class: 'avatar-actions' },
+    el(
+      'header',
+      { class: 'modal-head' },
+      el('h2', {}, '我的形象'),
+      el(
+        'div',
+        { class: 'avatar-actions' },
         el('button', { class: 'btn', type: 'button', onclick: () => apply(randomAvatar()) }, '🎲 随机'),
-        el('button', { class: 'btn primary', type: 'button', onclick: close }, '完成'))),
-    el('div', { class: 'avatar-body' }, el('div', { class: 'avatar-left' }, stage, motions), el('div', { class: 'avatar-right' }, tabs, panel)));
+        el('button', { class: 'btn primary', type: 'button', onclick: close }, '完成'),
+      ),
+    ),
+    el(
+      'div',
+      { class: 'avatar-body' },
+      el('div', { class: 'avatar-left' }, stage, motions),
+      el('div', { class: 'avatar-right' }, tabs, panel),
+    ),
+  );
   preview.show(avatar);
   render();
 }

@@ -11,19 +11,28 @@ export function createHeightMap() {
   const origin = new THREE.Vector2(1e9, 1e9);
   let world = null;
   return {
-    texture: tex, origin,
-    setWorld(w) { world = w; origin.set(1e9, 1e9); },
-    invalidate() { origin.set(1e9, 1e9); },
+    texture: tex,
+    origin,
+    setWorld(w) {
+      world = w;
+      origin.set(1e9, 1e9);
+    },
+    invalidate() {
+      origin.set(1e9, 1e9);
+    },
     /** 离开中心 16 格以上才重算 */
     update(x, z) {
       if (!world) return;
       if (Math.abs(x - origin.x - SIZE / 2) < 16 && Math.abs(z - origin.y - SIZE / 2) < 16) return;
       origin.set(Math.floor(x) - SIZE / 2, Math.floor(z) - SIZE / 2);
-      for (let j = 0; j < SIZE; j++) for (let i = 0; i < SIZE; i++) {
-        data[j * SIZE + i] = Math.min(255, world.surfaceY(origin.x + i, origin.y + j) + 1);
-      }
+      for (let j = 0; j < SIZE; j++)
+        for (let i = 0; i < SIZE; i++) {
+          data[j * SIZE + i] = Math.min(255, world.surfaceY(origin.x + i, origin.y + j) + 1);
+        }
       tex.needsUpdate = true;
     },
-    dispose() { tex.dispose(); }
+    dispose() {
+      tex.dispose();
+    },
   };
 }

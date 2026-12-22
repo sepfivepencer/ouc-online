@@ -14,24 +14,30 @@ const LOOK = `vec3 gradeLook(vec3 c, float day){
   return c + vec3(-0.004, 0.004, 0.022) * (1.0 - smoothstep(0.0, 0.45, l)) * day;
 }`;
 /** 开着泛光时最后走一遍：调色 + 四角压暗一点 */
-const gradeMaterial = () => new THREE.ShaderMaterial({
-  toneMapped: false,
-  uniforms: { tDiffuse: { value: null }, uNight: { value: 0 } },
-  vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-  fragmentShader: `uniform sampler2D tDiffuse; uniform float uNight; varying vec2 vUv;
+const gradeMaterial = () =>
+  new THREE.ShaderMaterial({
+    toneMapped: false,
+    uniforms: { tDiffuse: { value: null }, uNight: { value: 0 } },
+    vertexShader:
+      'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: `uniform sampler2D tDiffuse; uniform float uNight; varying vec2 vUv;
     ${LOOK}
     void main(){
       vec3 c = gradeLook(texture2D(tDiffuse, vUv).rgb, 1.0 - uNight);
       vec2 q = vUv - 0.5;
       c *= 1.0 - dot(q, q) * 0.22;
       gl_FragColor = vec4(c, 1.0);
-    }`
-});
+    }`,
+  });
 /** 没开泛光（手机默认）时直接画到屏幕，把调色并进色调映射里，不用多走一遍 */
 function gradedToneMapping() {
-  const key = 'tonemapping_pars_fragment', plain = 'vec3 CustomToneMapping( vec3 color ) { return color; }';
-  THREE.ShaderChunk[key] = THREE.ShaderChunk[key].replace(plain, `${LOOK}
-vec3 CustomToneMapping( vec3 color ) { return pow(clamp(gradeLook(pow(ACESFilmicToneMapping(color), vec3(1.0 / 2.2)), 1.0), 0.0, 1.0), vec3(2.2)); }`);
+  const key = 'tonemapping_pars_fragment',
+    plain = 'vec3 CustomToneMapping( vec3 color ) { return color; }';
+  THREE.ShaderChunk[key] = THREE.ShaderChunk[key].replace(
+    plain,
+    `${LOOK}
+vec3 CustomToneMapping( vec3 color ) { return pow(clamp(gradeLook(pow(ACESFilmicToneMapping(color), vec3(1.0 / 2.2)), 1.0), 0.0, 1.0), vec3(2.2)); }`,
+  );
   return THREE.CustomToneMapping;
 }
 
@@ -40,36 +46,60 @@ export function createPostFX(renderer, scene, camera, { samples = 4, grade = fal
   const direct = grade ? gradedToneMapping() : THREE.ACESFilmicToneMapping;
   const size = new THREE.Vector2();
   // 第一次用到泛光时才建缓冲区：手机默认不开，省下几十 MB 显存
-  let composer = null, bloom = null, grading = null;
+  let composer = null,
+    bloom = null,
+    grading = null;
   const create = () => {
     renderer.getSize(size);
     // EffectComposer 自带的画布没有抗锯齿，这里换成多重采样的
     const pr = renderer.getPixelRatio();
-    composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(size.x * pr, size.y * pr, { type: THREE.HalfFloatType, samples, stencilBuffer: true }));
+    composer = new EffectComposer(
+      renderer,
+      new THREE.WebGLRenderTarget(size.x * pr, size.y * pr, {
+        type: THREE.HalfFloatType,
+        samples,
+        stencilBuffer: true,
+      }),
+    );
     composer.setPixelRatio(pr);
     composer.setSize(size.x, size.y);
     composer.addPass(new RenderPass(scene, camera));
     bloom = new UnrealBloomPass(new THREE.Vector2(size.x / 2, size.y / 2), 0.25, 0.4, 0.9);
     composer.addPass(bloom);
     composer.addPass(new OutputPass());
-    if (grade) composer.addPass(grading = new ShaderPass(gradeMaterial()));
+    if (grade) composer.addPass((grading = new ShaderPass(gradeMaterial())));
   };
   let enabled = true;
   return {
-    get enabled() { return enabled; },
-    setEnabled(v) { enabled = v; },
-    setPixelRatio(r) { composer?.setPixelRatio(r); },
-    setSize(w, h) { composer?.setSize(w, h); bloom?.resolution.set(w / 2, h / 2); },
+    get enabled() {
+      return enabled;
+    },
+    setEnabled(v) {
+      enabled = v;
+    },
+    setPixelRatio(r) {
+      composer?.setPixelRatio(r);
+    },
+    setSize(w, h) {
+      composer?.setSize(w, h);
+      bloom?.resolution.set(w / 2, h / 2);
+    },
     /** night: 0-1，夜里泛光更明显 */
     render(night = 0) {
       renderer.toneMapping = enabled ? THREE.ACESFilmicToneMapping : direct;
-      if (!enabled) { renderer.render(scene, camera); return; }
+      if (!enabled) {
+        renderer.render(scene, camera);
+        return;
+      }
       if (!composer) create();
       bloom.strength = 0.18 + night * 0.7;
       bloom.threshold = 0.92 - night * 0.35;
       if (grading) grading.uniforms.uNight.value = night;
       composer.render();
     },
-    dispose() { grading?.dispose(); composer?.dispose(); }
+    dispose() {
+      grading?.dispose();
+      composer?.dispose();
+    },
   };
 }

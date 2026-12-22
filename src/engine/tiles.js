@@ -19,7 +19,7 @@ export const TYPE_TILES = {
   trunk: ['bark_top', 'bark', 'bark_top'],
   water: ['water', 'water', 'water'],
   lamp: ['lamp', 'lamp', 'lamp'],
-  decor: ['decor', 'decor', 'decor']
+  decor: ['decor', 'decor', 'decor'],
 };
 
 /**
@@ -27,10 +27,18 @@ export const TYPE_TILES = {
  * 编号 192-207 是树冠段，没列出的都是普通落叶树。
  */
 export const INDEX_TILES = {
-  196: 'leaves_evergreen', 198: 'leaves_evergreen', 200: 'leaves_evergreen',
-  201: 'leaves_ginkgo', 203: 'leaves_ginkgo',
-  205: 'leaves_blossom', 207: 'leaves_blossom',
-  31: 'floor_tile', 89: 'sand', 164: 'planks', 165: 'planks', 143: 'glass_clear'
+  196: 'leaves_evergreen',
+  198: 'leaves_evergreen',
+  200: 'leaves_evergreen',
+  201: 'leaves_ginkgo',
+  203: 'leaves_ginkgo',
+  205: 'leaves_blossom',
+  207: 'leaves_blossom',
+  31: 'floor_tile',
+  89: 'sand',
+  164: 'planks',
+  165: 'planks',
+  143: 'glass_clear',
 };
 
 export const TILE_NAMES = [...new Set([...Object.values(TYPE_TILES).flat(), ...Object.values(INDEX_TILES)])];

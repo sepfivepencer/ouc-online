@@ -1,22 +1,49 @@
 import { describe, it, expect } from 'vitest';
 import { World } from '../src/engine/world.js';
 import { fillPolygon, strokePolyline, rasterMask } from '../src/engine/raster.js';
-import { voxelizeCampus, voxelizeBuilding, distanceTransform, chooseRoof, GROUND, ROAD } from '../src/engine/voxelize.js';
+import {
+  voxelizeCampus,
+  voxelizeBuilding,
+  distanceTransform,
+  chooseRoof,
+  GROUND,
+  ROAD,
+} from '../src/engine/voxelize.js';
 import { meshChunk } from '../src/engine/mesher.js';
 import { makeConfig } from '../src/engine/config.js';
 import { typeName } from '../src/engine/palette.js';
 
-const rect = (x0, z0, x1, z1) => [[x0, z0], [x1, z0], [x1, z1], [x0, z1]];
+const rect = (x0, z0, x1, z1) => [
+  [x0, z0],
+  [x1, z0],
+  [x1, z1],
+  [x0, z1],
+];
 
 function miniCampus(extra = {}) {
   return {
-    version: 1, id: 'mini', name: 'Mini', origin: { lat: 0, lon: 0 }, attribution: '',
+    version: 1,
+    id: 'mini',
+    name: 'Mini',
+    origin: { lat: 0, lon: 0 },
+    attribution: '',
     bounds: { minX: -40, minZ: -40, maxX: 40, maxZ: 40 },
     buildings: [{ id: 'b1', kind: 'teaching', levels: 3, height: 10.5, footprint: rect(-10, -10, 10, 0) }],
-    roads: [{ id: 'r1', kind: 'minor', width: 6, points: [[-40, 20], [40, 20]] }],
+    roads: [
+      {
+        id: 'r1',
+        kind: 'minor',
+        width: 6,
+        points: [
+          [-40, 20],
+          [40, 20],
+        ],
+      },
+    ],
     areas: [{ id: 'a1', kind: 'water', polygon: rect(20, -30, 30, -20) }],
-    waterways: [], trees: [[-30, -30]],
-    ...extra
+    waterways: [],
+    trees: [[-30, -30]],
+    ...extra,
   };
 }
 
@@ -46,7 +73,15 @@ describe('raster', () => {
   });
   it('strokes thick lines', () => {
     const cells = [];
-    strokePolyline([[0, 0.5], [10, 0.5]], 2, 1, (x, z) => cells.push([x, z]));
+    strokePolyline(
+      [
+        [0, 0.5],
+        [10, 0.5],
+      ],
+      2,
+      1,
+      (x, z) => cells.push([x, z]),
+    );
     expect(cells.length).toBeGreaterThanOrEqual(20);
     expect(cells.every(([, z]) => z >= -1 && z <= 1)).toBe(true);
   });
@@ -109,13 +144,21 @@ describe('roofs', () => {
   });
   it('builds a hipped roof that rises toward the middle', () => {
     const w = new World();
-    voxelizeBuilding(w, { id: 'h', kind: 'residential', levels: 1, height: 3, roofShape: 'hipped', footprint: rect(0, 0, 9, 9) }, cfg);
+    voxelizeBuilding(
+      w,
+      { id: 'h', kind: 'residential', levels: 1, height: 3, roofShape: 'hipped', footprint: rect(0, 0, 9, 9) },
+      cfg,
+    );
     expect(w.surfaceY(4, 4)).toBeGreaterThan(w.surfaceY(0, 4));
     expect(typeName(w.get(4, w.surfaceY(4, 4), 4))).toBe('roof_tile');
   });
   it('builds a gabled roof along the long side', () => {
     const w = new World();
-    voxelizeBuilding(w, { id: 'g', kind: 'residential', levels: 1, height: 3, roofShape: 'gabled', footprint: rect(0, 0, 20, 8) }, cfg);
+    voxelizeBuilding(
+      w,
+      { id: 'g', kind: 'residential', levels: 1, height: 3, roofShape: 'gabled', footprint: rect(0, 0, 20, 8) },
+      cfg,
+    );
     expect(w.surfaceY(10, 4)).toBeGreaterThan(w.surfaceY(10, 0));
     expect(w.surfaceY(3, 4)).toBe(w.surfaceY(16, 4));
   });
@@ -139,7 +182,8 @@ describe('mesher', () => {
     const { position: p, normal: nr, index } = m.opaque;
     for (let t = 0; t < index.length; t += 3) {
       const [a, b, c] = [index[t], index[t + 1], index[t + 2]].map((i) => [p[i * 3], p[i * 3 + 1], p[i * 3 + 2]]);
-      const e1 = b.map((v, k) => v - a[k]), e2 = c.map((v, k) => v - a[k]);
+      const e1 = b.map((v, k) => v - a[k]),
+        e2 = c.map((v, k) => v - a[k]);
       const cr = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]];
       const n = [nr[index[t] * 3], nr[index[t] * 3 + 1], nr[index[t] * 3 + 2]];
       expect(cr[0] * n[0] + cr[1] * n[1] + cr[2] * n[2]).toBeGreaterThan(0);
@@ -161,8 +205,12 @@ describe('mesher', () => {
     w.set(2, 1, 2, 82);
     const m = meshChunk(w, w.chunkAt(0, 0));
     const c = m.opaque.color;
-    let min = 1, max = 0;
-    for (let i = 0; i < c.length; i += 3) { min = Math.min(min, c[i + 1]); max = Math.max(max, c[i + 1]); }
+    let min = 1,
+      max = 0;
+    for (let i = 0; i < c.length; i += 3) {
+      min = Math.min(min, c[i + 1]);
+      max = Math.max(max, c[i + 1]);
+    }
     expect(min / max).toBeLessThan(0.8);
   });
 });

@@ -8,10 +8,23 @@ const s = (id, at) => ({ id, name: id, city: '', country: '', at });
 /** 一台设备加一个假的接口。cloud 是接口里存的数据，null 表示没登录 */
 function setup({ avatar = null, recent = [], cloud = null, saved = {} } = {}) {
   const t = { avatar, recent, cloud, down: false, calls: [], store: new Map(Object.entries(saved)) };
-  const storage = { getItem: (k) => t.store.get(k) ?? null, setItem: (k, v) => t.store.set(k, v), removeItem: (k) => t.store.delete(k) };
+  const storage = {
+    getItem: (k) => t.store.get(k) ?? null,
+    setItem: (k, v) => t.store.set(k, v),
+    removeItem: (k) => t.store.delete(k),
+  };
   const local = {
-    avatarCode: async () => t.avatar, setAvatarCode: async (c) => { t.avatar = c; }, clearAvatar: async () => { t.avatar = null; },
-    getRecent: async () => t.recent, putRecent: async (l) => { t.recent = l; }
+    avatarCode: async () => t.avatar,
+    setAvatarCode: async (c) => {
+      t.avatar = c;
+    },
+    clearAvatar: async () => {
+      t.avatar = null;
+    },
+    getRecent: async () => t.recent,
+    putRecent: async (l) => {
+      t.recent = l;
+    },
   };
   const answer = (body, status = 200) => new Response(body === null ? null : JSON.stringify(body), { status });
   const fetchImpl = async (url, { method, body, credentials }) => {
@@ -20,7 +33,10 @@ function setup({ avatar = null, recent = [], cloud = null, saved = {} } = {}) {
     expect(credentials).toBe('include');
     if (t.down) throw new TypeError('Failed to fetch');
     const data = body && JSON.parse(body);
-    if (method === 'GET') return answer(t.cloud ? { user: { name: 'benson' }, avatar: t.cloud.avatar, schools: t.cloud.schools } : { user: null });
+    if (method === 'GET')
+      return answer(
+        t.cloud ? { user: { name: 'benson' }, avatar: t.cloud.avatar, schools: t.cloud.schools } : { user: null },
+      );
     if (path === '/me/avatar') t.cloud.avatar = data.avatar;
     if (path === '/me/schools') t.cloud.schools = mergeSchools(data, t.cloud.schools).merged;
     if (method === 'DELETE') t.cloud = null;
@@ -28,16 +44,27 @@ function setup({ avatar = null, recent = [], cloud = null, saved = {} } = {}) {
       if (data.code !== '123456') return answer({ error: '验证码不对' }, 400);
       t.cloud = { avatar: ZHOU, schools: [] };
     }
-    return answer(path === '/me/avatar' || path === '/me/schools' ? null : { ok: true }, path === '/me/avatar' || path === '/me/schools' ? 204 : 200);
+    return answer(
+      path === '/me/avatar' || path === '/me/schools' ? null : { ok: true },
+      path === '/me/avatar' || path === '/me/schools' ? 204 : 200,
+    );
   };
   t.account = createAccount({ api: 'https://api', local, storage, fetchImpl, delay: 5 });
   return t;
 }
 const IN = { 'account-logged-in': '1' };
-const wait = (ms) => new Promise((r) => { setTimeout(r, ms); });
+const wait = (ms) =>
+  new Promise((r) => {
+    setTimeout(r, ms);
+  });
 
-beforeEach(() => { vi.spyOn(console, 'warn').mockImplementation(() => {}); });
-afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+beforeEach(() => {
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+});
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
 
 describe('without a login', () => {
   it('never calls the server', async () => {
@@ -50,7 +77,14 @@ describe('without a login', () => {
     expect(t.account.state.status).toBe('out');
   });
   it('is off when no server is configured', async () => {
-    const account = createAccount({ api: '', local: {}, storage: { getItem: () => '1' }, fetchImpl: () => { throw new Error('不该请求'); } });
+    const account = createAccount({
+      api: '',
+      local: {},
+      storage: { getItem: () => '1' },
+      fetchImpl: () => {
+        throw new Error('不该请求');
+      },
+    });
     await account.start({ fresh: true });
     expect(account.state.status).toBe('off');
   });
@@ -157,8 +191,16 @@ describe('leaving', () => {
 
 describe('helpers', () => {
   it('merges schools: newest visit wins, uploads only what the cloud lacks', () => {
-    const { merged, upload } = mergeSchools([s('a', 5), s('b', 2), s('c', 3)], [s('a', 1), s('b', 4), s('c', 3), s('d', 9)]);
-    expect(merged.map((x) => [x.id, x.at])).toEqual([['d', 9], ['a', 5], ['b', 4], ['c', 3]]);
+    const { merged, upload } = mergeSchools(
+      [s('a', 5), s('b', 2), s('c', 3)],
+      [s('a', 1), s('b', 4), s('c', 3), s('d', 9)],
+    );
+    expect(merged.map((x) => [x.id, x.at])).toEqual([
+      ['d', 9],
+      ['a', 5],
+      ['b', 4],
+      ['c', 3],
+    ]);
     expect(upload.map((x) => x.id)).toEqual(['a']);
   });
   it('reads the login result once and cleans the address', () => {

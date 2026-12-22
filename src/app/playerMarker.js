@@ -29,8 +29,14 @@ export function markerSize(cameraDistance) {
 
 function overlayMaterial(color, opacity = 1) {
   return new THREE.MeshBasicMaterial({
-    color, transparent: true, opacity, side: THREE.DoubleSide,
-    depthTest: false, depthWrite: false, fog: false, toneMapped: false
+    color,
+    transparent: true,
+    opacity,
+    side: THREE.DoubleSide,
+    depthTest: false,
+    depthWrite: false,
+    fog: false,
+    toneMapped: false,
   });
 }
 
@@ -63,7 +69,15 @@ export function createPlayerMarker(scene) {
 
   // 箭头到角色的竖线
   const stemGeo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 1, 0)]);
-  const stemMat = new THREE.LineBasicMaterial({ color: RED, transparent: true, opacity: 0.85, depthTest: false, depthWrite: false, fog: false, toneMapped: false });
+  const stemMat = new THREE.LineBasicMaterial({
+    color: RED,
+    transparent: true,
+    opacity: 0.85,
+    depthTest: false,
+    depthWrite: false,
+    fog: false,
+    toneMapped: false,
+  });
   const stem = new THREE.Line(stemGeo, stemMat);
   stem.renderOrder = 999;
 
@@ -74,8 +88,12 @@ export function createPlayerMarker(scene) {
   let time = 0;
   return {
     object: root,
-    get visible() { return root.visible; },
-    setVisible(v) { root.visible = v; },
+    get visible() {
+      return root.visible;
+    },
+    setVisible(v) {
+      root.visible = v;
+    },
     /**
      * @param {number} dt
      * @param {THREE.Vector3} position 角色脚底
@@ -102,8 +120,12 @@ export function createPlayerMarker(scene) {
     },
     dispose() {
       scene.remove(root);
-      for (const m of [outline, fill, ring, dot]) { m.geometry.dispose(); m.material.dispose(); }
-      stemGeo.dispose(); stemMat.dispose();
-    }
+      for (const m of [outline, fill, ring, dot]) {
+        m.geometry.dispose();
+        m.material.dispose();
+      }
+      stemGeo.dispose();
+      stemMat.dispose();
+    },
   };
 }

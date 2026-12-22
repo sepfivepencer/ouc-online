@@ -19,16 +19,32 @@ export function createVoxelMaterial(atlas, shared, opts = {}) {
     transparent: Boolean(opts.transparent),
     opacity: opts.opacity ?? 1,
     depthWrite: !opts.transparent,
-    side: opts.side ?? THREE.FrontSide
+    side: opts.side ?? THREE.FrontSide,
   });
   const defines = `${opts.indoor ? '#define VOX_INDOOR\n' : ''}${opts.sway ? '#define VOX_SWAY\n' : ''}`;
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uAtlas = { value: atlas };
     shader.uniforms.uAtlasGrid = { value: new THREE.Vector2(atlas.userData.cols, atlas.userData.rows) };
-    for (const k of ['uNight', 'uGlowColor', 'uDetailFar', 'uTime', 'uSnow', 'uWet', 'uWind', 'uSkyHor', 'uLeafGone', 'uLeafTurn', 'uBlossom', 'uDry']) shader.uniforms[k] = shared[k];
+    for (const k of [
+      'uNight',
+      'uGlowColor',
+      'uDetailFar',
+      'uTime',
+      'uSnow',
+      'uWet',
+      'uWind',
+      'uSkyHor',
+      'uLeafGone',
+      'uLeafTurn',
+      'uBlossom',
+      'uDry',
+    ])
+      shader.uniforms[k] = shared[k];
     mat.userData.shader = shader;
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', `#include <common>
+      .replace(
+        '#include <common>',
+        `#include <common>
 ${defines}
 attribute float tile;
 attribute float glow;
@@ -40,8 +56,11 @@ varying vec3 vWorldPos;
 varying vec3 vWorldNormal;
 varying float vTile;
 varying float vGlow;
-varying float vViewDist;`)
-      .replace('#include <begin_vertex>', `#include <begin_vertex>
+varying float vViewDist;`,
+      )
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
 vVoxPos = position;
 vVoxNormal = normal;
 vTile = tile;
@@ -57,11 +76,17 @@ vGlow = glow;
     float sw = sin(uTime * (1.4 + length(uWind) * 0.12) + vWorldPos.x * 0.7 + vWorldPos.z * 0.5) * (0.05 + length(uWind) * 0.012) * position.y;
     transformed.x += sw; transformed.z += sw * 0.6;
   #endif
-}`)
-      .replace('#include <project_vertex>', `#include <project_vertex>
-vViewDist = -mvPosition.z;`);
+}`,
+      )
+      .replace(
+        '#include <project_vertex>',
+        `#include <project_vertex>
+vViewDist = -mvPosition.z;`,
+      );
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>
+      .replace(
+        '#include <common>',
+        `#include <common>
 ${defines}
 uniform sampler2D uAtlas;
 uniform vec2 uAtlasGrid;
@@ -79,8 +104,11 @@ float vxWater = 0.0;
 float vxWave = 0.0;
 float vxH2(vec2 p){ p = fract(p * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
 float vxH3(vec3 p){ return vxH2(p.xz + p.y * 17.13); }
-float vxN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(vxH2(i), vxH2(i+vec2(1,0)), f.x), mix(vxH2(i+vec2(0,1)), vxH2(i+vec2(1,1)), f.x), f.y); }`)
-      .replace('#include <color_fragment>', `#include <color_fragment>
+float vxN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(vxH2(i), vxH2(i+vec2(1,0)), f.x), mix(vxH2(i+vec2(0,1)), vxH2(i+vec2(1,1)), f.x), f.y); }`,
+      )
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
 {
   vec3 n = abs(vVoxNormal);
   vec2 uv = n.y > 0.5 ? vVoxPos.xz : (n.x > 0.5 ? vec2(vVoxPos.z, -vVoxPos.y) : vec2(vVoxPos.x, -vVoxPos.y));
@@ -151,10 +179,16 @@ float vxN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mi
   }
 #endif
   if (${is('glass_clear')}) diffuseColor.a = 0.16;
-}`)
-      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
-roughnessFactor = mix(roughnessFactor, 0.32, max(vxPuddle, vxWater * 0.8));`)
-      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+}`,
+      )
+      .replace(
+        '#include <roughnessmap_fragment>',
+        `#include <roughnessmap_fragment>
+roughnessFactor = mix(roughnessFactor, 0.32, max(vxPuddle, vxWater * 0.8));`,
+      )
+      .replace(
+        '#include <emissivemap_fragment>',
+        `#include <emissivemap_fragment>
 #ifdef VOX_INDOOR
 totalEmissiveRadiance += diffuseColor.rgb * vGlow * 1.3; // 灯和指示牌用自己的颜色发光
 #else
@@ -164,8 +198,10 @@ totalEmissiveRadiance += uGlowColor * vGlow * uNight * 1.3;
   float fres = pow(1.0 - clamp(dot(normalize(vViewPosition), normalize(vNormal)), 0.0, 1.0), 3.0);
   totalEmissiveRadiance += uSkyHor * (vxPuddle * (0.05 + fres * 0.55) + vxWater * (0.03 + fres * 0.45 + step(0.74, vxWave) * 0.10));
 }
-#endif`);
+#endif`,
+      );
   };
-  mat.customProgramCacheKey = () => `voxel-${opts.transparent ? 't' : 'o'}${opts.indoor ? 'i' : ''}${opts.sway ? 's' : ''}`;
+  mat.customProgramCacheKey = () =>
+    `voxel-${opts.transparent ? 't' : 'o'}${opts.indoor ? 'i' : ''}${opts.sway ? 's' : ''}`;
   return mat;
 }

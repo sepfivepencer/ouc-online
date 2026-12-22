@@ -37,9 +37,13 @@ export async function openSchool(school, opts = {}) {
   if (!campus) {
     const result = await importSchool(await withBounds(school, { say, signal }), { onProgress: say, signal });
     campus = result.campus;
-    await putCachedRaw(campus.id, { raw: result.raw, school: result.schoolInfo, bounds: result.bounds }).catch((e) => console.warn('[cache] 原始数据写入失败', e));
+    await putCachedRaw(campus.id, { raw: result.raw, school: result.schoolInfo, bounds: result.bounds }).catch((e) =>
+      console.warn('[cache] 原始数据写入失败', e),
+    );
     if (result.clamped) {
-      opts.onWarning?.(`校园范围约 ${Math.round(result.extent.width)}×${Math.round(result.extent.height)} 米，过大，只导入了中心 3 公里范围。`);
+      opts.onWarning?.(
+        `校园范围约 ${Math.round(result.extent.width)}×${Math.round(result.extent.height)} 米，过大，只导入了中心 3 公里范围。`,
+      );
     }
   }
   const { ok, errors } = validateCampus(campus);

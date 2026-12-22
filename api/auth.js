@@ -16,12 +16,16 @@ const backToSite = (env, result) => redirect(`${env.SITE}/?login=${result}`);
 /** 第一步：带着随机的 state 跳去 GitHub。state 和 verifier 存在 Cookie 里，回来时核对 */
 export async function startGithub(env) {
   if (!env.GITHUB_CLIENT_ID || !env.GITHUB_CLIENT_SECRET) return backToSite(env, 'failed');
-  const state = randomToken(), verifier = randomToken();
+  const state = randomToken(),
+    verifier = randomToken();
   const url = new URL('https://github.com/login/oauth/authorize');
   // 不申请任何 scope：只能看到公开资料，看不到邮箱和仓库
   url.search = new URLSearchParams({
-    client_id: env.GITHUB_CLIENT_ID, redirect_uri: callbackUrl(env), state,
-    code_challenge: await sha256(verifier), code_challenge_method: 'S256'
+    client_id: env.GITHUB_CLIENT_ID,
+    redirect_uri: callbackUrl(env),
+    state,
+    code_challenge: await sha256(verifier),
+    code_challenge_method: 'S256',
   });
   const res = redirect(url);
   res.headers.append('Set-Cookie', cookie('login', `${state}.${verifier}`, LOGIN_TTL));
@@ -40,7 +44,9 @@ export async function finishGithub(request, env, fetchImpl) {
     try {
       const who = await githubUser(env, { code: q.get('code'), verifier }, fetchImpl);
       const userId = await findOrCreateUser(env.DB, 'github', String(who.id), who.login);
-      await env.DB.prepare('UPDATE users SET name = ? WHERE id = ? AND name <> ?').bind(who.login, userId, who.login).run(); // 在 GitHub 改了名字
+      await env.DB.prepare('UPDATE users SET name = ? WHERE id = ? AND name <> ?')
+        .bind(who.login, userId, who.login)
+        .run(); // 在 GitHub 改了名字
       const token = await createSession(env.DB, userId);
       res = backToSite(env, 'ok');
       res.headers.append('Set-Cookie', sessionCookie(token));
@@ -55,14 +61,23 @@ export async function finishGithub(request, env, fetchImpl) {
 
 async function githubUser(env, { code, verifier }, fetchImpl) {
   const ask = async (url, init) => {
-    const res = await fetchImpl(url, { ...init, headers: { ...init.headers, Accept: 'application/json', 'User-Agent': 'gtaschool.tech' } });
+    const res = await fetchImpl(url, {
+      ...init,
+      headers: { ...init.headers, Accept: 'application/json', 'User-Agent': 'gtaschool.tech' },
+    });
     if (!res.ok) throw new Error(`${new URL(url).host}: HTTP ${res.status}`);
     return res.json();
   };
   const { access_token: token, error } = await ask('https://github.com/login/oauth/access_token', {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({ client_id: env.GITHUB_CLIENT_ID, client_secret: env.GITHUB_CLIENT_SECRET, code, redirect_uri: callbackUrl(env), code_verifier: verifier }).toString()
+    body: new URLSearchParams({
+      client_id: env.GITHUB_CLIENT_ID,
+      client_secret: env.GITHUB_CLIENT_SECRET,
+      code,
+      redirect_uri: callbackUrl(env),
+      code_verifier: verifier,
+    }).toString(),
   });
   if (!token) throw new Error(`GitHub 没有给 token：${error}`); // 授权码过期或用过时，状态码也是 200
   // token 用完就丢，不存
@@ -76,12 +91,15 @@ async function githubUser(env, { code, verifier }, fetchImpl) {
  * @param {string} name 新用户叫什么
  */
 export async function findOrCreateUser(db, provider, subject, name) {
-  const found = await db.prepare('SELECT user_id FROM identities WHERE provider = ? AND subject = ?').bind(provider, subject).first();
+  const found = await db
+    .prepare('SELECT user_id FROM identities WHERE provider = ? AND subject = ?')
+    .bind(provider, subject)
+    .first();
   if (found) return found.user_id;
   const id = crypto.randomUUID();
   await db.batch([
     db.prepare('INSERT INTO users (id, name, created_at) VALUES (?, ?, ?)').bind(id, name, now()),
-    db.prepare('INSERT INTO identities (provider, subject, user_id) VALUES (?, ?, ?)').bind(provider, subject, id)
+    db.prepare('INSERT INTO identities (provider, subject, user_id) VALUES (?, ?, ?)').bind(provider, subject, id),
   ]);
   return id;
 }
@@ -90,7 +108,9 @@ export async function createSession(db, userId) {
   const token = randomToken();
   await db.batch([
     db.prepare('DELETE FROM sessions WHERE expires_at < ?').bind(now()), // 顺便清掉所有人过期的
-    db.prepare('INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)').bind(await sha256(token), userId, now() + SESSION_TTL)
+    db
+      .prepare('INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)')
+      .bind(await sha256(token), userId, now() + SESSION_TTL),
   ]);
   return token;
 }
@@ -100,7 +120,12 @@ export async function currentUser(request, db) {
   const token = readCookie(request, 'session');
   if (!token) return null;
   const hash = await sha256(token);
-  const row = await db.prepare('SELECT u.id, u.name, u.avatar, s.expires_at FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires_at > ?').bind(hash, now()).first();
+  const row = await db
+    .prepare(
+      'SELECT u.id, u.name, u.avatar, s.expires_at FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires_at > ?',
+    )
+    .bind(hash, now())
+    .first();
   return row && { id: row.id, name: row.name, avatar: row.avatar, session: { token, hash, expiresAt: row.expires_at } };
 }
 
@@ -109,14 +134,22 @@ export async function currentUser(request, db) {
  * 数据库里的过期时间过了一半才改，省写入次数。
  */
 export async function renewSession(res, db, { token, hash, expiresAt }) {
-  if (expiresAt - now() < SESSION_TTL / 2) await db.prepare('UPDATE sessions SET expires_at = ? WHERE token_hash = ?').bind(now() + SESSION_TTL, hash).run();
+  if (expiresAt - now() < SESSION_TTL / 2)
+    await db
+      .prepare('UPDATE sessions SET expires_at = ? WHERE token_hash = ?')
+      .bind(now() + SESSION_TTL, hash)
+      .run();
   res.headers.append('Set-Cookie', sessionCookie(token));
 }
 
 /** 退出：凭证从数据库删掉，偷走 Cookie 也不能再用 */
 export async function logout(request, db) {
   const token = readCookie(request, 'session');
-  if (token) await db.prepare('DELETE FROM sessions WHERE token_hash = ?').bind(await sha256(token)).run();
+  if (token)
+    await db
+      .prepare('DELETE FROM sessions WHERE token_hash = ?')
+      .bind(await sha256(token))
+      .run();
   return forgetCookie(json({ ok: true }));
 }
 

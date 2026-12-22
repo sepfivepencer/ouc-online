@@ -22,14 +22,22 @@ const PLANES_NM = 45;
 /** 能用这个 Worker 的网页：线上网站和本地开发。只挡得住别人的网页，脚本可以伪造 Origin，刷量靠限流挡 */
 const ALLOWED_ORIGINS = /^(https:\/\/gtaschool\.tech|http:\/\/(localhost|127\.0\.0\.1)(:\d+)?)$/;
 
-const json = (status, body) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json; charset=utf-8' } });
+const json = (status, body) =>
+  new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json; charset=utf-8' } });
 
 /** 解析并检查参数：bbox=south,west,north,east（必填，会向外对齐到格子），area=Overpass area id（可选） */
 export function parseParams(url) {
   const nums = (url.searchParams.get('bbox') || '').split(',').map(Number);
-  if (nums.length !== 4 || nums.some((n) => !Number.isFinite(n))) return { error: 'bbox 格式应为 south,west,north,east' };
+  if (nums.length !== 4 || nums.some((n) => !Number.isFinite(n)))
+    return { error: 'bbox 格式应为 south,west,north,east' };
   const [south, west, north, east] = nums.map((n) => Math.round(n * 1e5) / 1e5);
-  if (!(south < north && west < east) || north - south > MAX_SPAN_DEG || east - west > MAX_SPAN_DEG || Math.abs(south) > 90 || Math.abs(west) > 180) {
+  if (
+    !(south < north && west < east) ||
+    north - south > MAX_SPAN_DEG ||
+    east - west > MAX_SPAN_DEG ||
+    Math.abs(south) > 90 ||
+    Math.abs(west) > 180
+  ) {
     return { error: 'bbox 超出范围' };
   }
   const areaText = url.searchParams.get('area');
@@ -58,9 +66,12 @@ async function fromOverpass(query, fetchImpl) {
       const res = await fetchImpl(url, {
         method: 'POST',
         headers: { 'User-Agent': APP_USER_AGENT, 'Content-Type': 'application/x-www-form-urlencoded' },
-        body: `data=${encodeURIComponent(query)}`
+        body: `data=${encodeURIComponent(query)}`,
       });
-      if (!res.ok) { errors.push(`${new URL(url).host}: HTTP ${res.status}`); continue; }
+      if (!res.ok) {
+        errors.push(`${new URL(url).host}: HTTP ${res.status}`);
+        continue;
+      }
       const bytes = new Uint8Array(await res.arrayBuffer());
       if (looksValid(bytes)) return { bytes };
       errors.push(`${new URL(url).host}: 返回内容无效`);
@@ -73,7 +84,9 @@ async function fromOverpass(query, fetchImpl) {
 
 /** 取整到 0.5 度的格子：一片区域的人共用一份缓存，也看不出是谁在看哪所学校 */
 export function planesCell(url) {
-  const [lat, lon] = ['lat', 'lon'].map((k) => (url.searchParams.get(k) ? Math.round(Number(url.searchParams.get(k)) * 2) / 2 : NaN));
+  const [lat, lon] = ['lat', 'lon'].map((k) =>
+    url.searchParams.get(k) ? Math.round(Number(url.searchParams.get(k)) * 2) / 2 : NaN,
+  );
   return Math.abs(lat) <= 85 && Math.abs(lon) <= 180 ? { lat, lon } : null;
 }
 
@@ -82,12 +95,32 @@ async function planes(url, fetchImpl) {
   const cell = planesCell(url);
   if (!cell) return json(400, { error: 'lat、lon 无效' });
   try {
-    const res = await fetchImpl(`https://api.adsb.lol/v2/point/${cell.lat}/${cell.lon}/${PLANES_NM}`, { headers: { 'User-Agent': APP_USER_AGENT }, cf: { cacheEverything: true, cacheTtlByStatus: { '200-299': PLANES_TTL, '400-599': 60 } } });
+    const res = await fetchImpl(`https://api.adsb.lol/v2/point/${cell.lat}/${cell.lon}/${PLANES_NM}`, {
+      headers: { 'User-Agent': APP_USER_AGENT },
+      cf: { cacheEverything: true, cacheTtlByStatus: { '200-299': PLANES_TTL, '400-599': 60 } },
+    });
     if (!res.ok) return json(502, { error: `adsb.lol: HTTP ${res.status}` });
     // now 是数据生成的时刻：响应可能来自缓存，浏览器靠它往后推算
     const { ac = [], now } = await res.json();
-    const list = ac.filter((a) => Number.isFinite(a.lat) && Number.isFinite(a.lon) && Number.isFinite(a.alt_baro) && a.gs > 60 && Number.isFinite(a.track))
-      .map((a) => [(a.flight || '').trim(), a.lat, a.lon, Math.round(a.alt_baro * 0.3048), Math.round(a.gs * 0.5144), Math.round(a.track), a.t || '', Math.round(a.seen_pos ?? 0)]);
+    const list = ac
+      .filter(
+        (a) =>
+          Number.isFinite(a.lat) &&
+          Number.isFinite(a.lon) &&
+          Number.isFinite(a.alt_baro) &&
+          a.gs > 60 &&
+          Number.isFinite(a.track),
+      )
+      .map((a) => [
+        (a.flight || '').trim(),
+        a.lat,
+        a.lon,
+        Math.round(a.alt_baro * 0.3048),
+        Math.round(a.gs * 0.5144),
+        Math.round(a.track),
+        a.t || '',
+        Math.round(a.seen_pos ?? 0),
+      ]);
     const out = json(200, { at: now ?? Date.now(), planes: list });
     out.headers.set('Cache-Control', 'public, max-age=60');
     return out;
@@ -136,13 +169,25 @@ async function route(request, env, fetchImpl) {
   const cachedAt = found?.metadata?.cachedAt;
   const fresh = hit && cachedAt && Date.now() - Date.parse(cachedAt) < MAX_AGE_DAYS * 86400_000;
   if (hit && (fresh || url.searchParams.get('stale') === '1')) {
-    return new Response(hit.body, { headers: { 'Content-Type': 'application/json', 'X-Cache': 'HIT', 'X-Cached-At': cachedAt || '', 'Cache-Control': 'public, max-age=3600' } });
+    return new Response(hit.body, {
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Cache': 'HIT',
+        'X-Cached-At': cachedAt || '',
+        'Cache-Control': 'public, max-age=3600',
+      },
+    });
   }
   const limited = await tooManyMisses(request, env);
-  const { bytes, errors } = limited ? {} : await fromOverpass(buildQuery({ areaId: p.areaId, bbox: p.bbox }), fetchImpl);
+  const { bytes, errors } = limited
+    ? {}
+    : await fromOverpass(buildQuery({ areaId: p.areaId, bbox: p.bbox }), fetchImpl);
   if (!bytes) {
     // 不能下载，但有过期的旧数据：先给旧的
-    if (hit) return new Response(hit.body, { headers: { 'Content-Type': 'application/json', 'X-Cache': 'STALE', 'X-Cached-At': cachedAt || '' } });
+    if (hit)
+      return new Response(hit.body, {
+        headers: { 'Content-Type': 'application/json', 'X-Cache': 'STALE', 'X-Cached-At': cachedAt || '' },
+      });
     if (limited) return json(429, { error: '下载新学校太频繁，请一分钟后再试' });
     return json(502, { error: 'Overpass 暂时不可用', detail: errors });
   }
@@ -153,6 +198,7 @@ async function route(request, env, fetchImpl) {
     // 例如当天的免费写入次数用完了：数据已经拿到，照常返回，只是这次不缓存
     console.warn('KV 写入失败，这次只返回数据、不缓存：', e);
   }
-  return new Response(bytes, { headers: { 'Content-Type': 'application/json', 'X-Cache': 'MISS', 'X-Cached-At': now } });
+  return new Response(bytes, {
+    headers: { 'Content-Type': 'application/json', 'X-Cache': 'MISS', 'X-Cached-At': now },
+  });
 }
-

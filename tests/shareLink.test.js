@@ -1,5 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { CHOICES, COLORS, PRESETS, decodeAvatar, encodeAvatar, normalizeAvatar, randomAvatar } from '../src/app/character/avatar.js';
+import {
+  CHOICES,
+  COLORS,
+  PRESETS,
+  decodeAvatar,
+  encodeAvatar,
+  normalizeAvatar,
+  randomAvatar,
+} from '../src/app/character/avatar.js';
 import { buildShareUrl, clearShareLink, readShareLink } from '../src/app/shareLink.js';
 import { guestSpot, meetingPoint } from '../src/app/guest.js';
 import { toPlace, toWorld } from '../src/app/spawn.js';
@@ -24,9 +32,24 @@ describe('avatar code', () => {
   it('keeps old links working', () => {
     // 这个链接已经发出去了。改了选项的顺序或字段的位数，这里就会失败：要改回代码，不要改期望值
     expect(decodeAvatar('QAEAAIICHX')).toEqual({
-      skin: '#ffcfae', hair: 'bob', hairColor: '#6b412a', eyeColor: '#4a2f22', brows: 'soft', mouth: 'smile', blush: true, lashes: true,
-      top: 'hoodie', topColor: '#e79ab4', bottom: 'skirt', bottomColor: '#f4f4f0', shoeColor: '#e79ab4',
-      hat: 'none', hatColor: '#d8463f', glasses: 'none', bag: 'none', bagColor: '#f0bd3f'
+      skin: '#ffcfae',
+      hair: 'bob',
+      hairColor: '#6b412a',
+      eyeColor: '#4a2f22',
+      brows: 'soft',
+      mouth: 'smile',
+      blush: true,
+      lashes: true,
+      top: 'hoodie',
+      topColor: '#e79ab4',
+      bottom: 'skirt',
+      bottomColor: '#f4f4f0',
+      shoeColor: '#e79ab4',
+      hat: 'none',
+      hatColor: '#d8463f',
+      glasses: 'none',
+      bag: 'none',
+      bagColor: '#f0bd3f',
     });
   });
   it('rejects broken codes and replaces unknown options', () => {
@@ -41,7 +64,11 @@ describe('share link', () => {
   it('puts everything in the address and reads it back', () => {
     const url = buildShareUrl(what, 'https://gtaschool.tech/?style=voxel#x');
     expect(url).toMatch(/^https:\/\/gtaschool\.tech\/\?s=ouc-west&a=[\w-]{10}&p=35\.86123_-120\.04568_0$/);
-    expect(readShareLink(new URL(url).search)).toEqual({ schoolId: 'ouc-west', avatar: normalizeAvatar(PRESETS[2]), place: { lat: 35.86123, lon: -120.04568, facing: 0 } });
+    expect(readShareLink(new URL(url).search)).toEqual({
+      schoolId: 'ouc-west',
+      avatar: normalizeAvatar(PRESETS[2]),
+      place: { lat: 35.86123, lon: -120.04568, facing: 0 },
+    });
   });
   it('ignores what it cannot read', () => {
     expect(readShareLink('')).toBeNull();
@@ -62,13 +89,16 @@ describe('share link', () => {
 });
 
 describe('where the guest stands', () => {
-  const grass = idx('grass'), brick = idx('brick');
+  const grass = idx('grass'),
+    brick = idx('brick');
   const world = new World();
   for (let z = -40; z < 40; z++) for (let x = -40; x < 40; x++) world.set(x, 0, z, grass);
   for (let z = 10; z < 16; z++) for (let x = -3; x < 3; x++) for (let y = 1; y < 8; y++) world.set(x, y, z, brick);
   const view = {
-    world, campus: { origin: { lat: 35.86, lon: 120.04 } }, config: { voxelSize: 1 },
-    result: { bounds: { x0: -40, x1: 40, z0: -40, z1: 40 }, landmarks: [] }
+    world,
+    campus: { origin: { lat: 35.86, lon: 120.04 } },
+    config: { voxelSize: 1 },
+    result: { bounds: { x0: -40, x1: 40, z0: -40, z1: 40 }, landmarks: [] },
   };
   const free = ({ x, z }) => !collides(world, { x, y: 1, z });
 
@@ -91,7 +121,11 @@ describe('where the guest stands', () => {
     }
   });
   it('puts the visitor in front of the guest, face to face, never inside a wall', () => {
-    for (const guest of [{ x: 0, z: 0, yaw: 0 }, { x: 0, z: 9.2, yaw: 0 }, { x: 3.6, z: 13, yaw: -Math.PI / 2 }]) {
+    for (const guest of [
+      { x: 0, z: 0, yaw: 0 },
+      { x: 0, z: 9.2, yaw: 0 },
+      { x: 3.6, z: 13, yaw: -Math.PI / 2 },
+    ]) {
       const me = meetingPoint(world, guest);
       expect(free(me)).toBe(true);
       const d = Math.hypot(guest.x - me.x, guest.z - me.z);
@@ -104,13 +138,29 @@ describe('where the guest stands', () => {
 describe('lookupSchool', () => {
   it('finds common schools offline by number', async () => {
     const fetchImpl = vi.fn();
-    expect(await lookupSchool('r10717504', { fetchImpl })).toMatchObject({ id: 'r10717504', name: '武汉大学', bbox: { south: expect.any(Number) } });
+    expect(await lookupSchool('r10717504', { fetchImpl })).toMatchObject({
+      id: 'r10717504',
+      name: '武汉大学',
+      bbox: { south: expect.any(Number) },
+    });
     expect(fetchImpl).not.toHaveBeenCalled();
   });
   it('asks Nominatim for the others and gives null when there is none', async () => {
     const urls = [];
-    const answer = (rows) => async (url) => { urls.push(new URL(url)); return new Response(JSON.stringify(rows)); };
-    const row = { osm_type: 'way', osm_id: 5, lat: '1', lon: '2', type: 'school', name: '某中学', display_name: '某中学', boundingbox: ['0', '1', '1', '2'] };
+    const answer = (rows) => async (url) => {
+      urls.push(new URL(url));
+      return new Response(JSON.stringify(rows));
+    };
+    const row = {
+      osm_type: 'way',
+      osm_id: 5,
+      lat: '1',
+      lon: '2',
+      type: 'school',
+      name: '某中学',
+      display_name: '某中学',
+      boundingbox: ['0', '1', '1', '2'],
+    };
     expect(await lookupSchool('w5', { fetchImpl: answer([row]) })).toMatchObject({ id: 'w5', name: '某中学' });
     expect(urls[0].searchParams.get('osm_ids')).toBe('W5');
     expect(await lookupSchool('w6', { fetchImpl: answer([]) })).toBeNull();

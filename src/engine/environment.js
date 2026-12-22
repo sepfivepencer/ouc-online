@@ -46,21 +46,28 @@ export function createEnvironment(scene, renderer, opts = {}) {
     uLeafGone: { value: new THREE.Vector3() },
     uLeafTurn: { value: new THREE.Vector3() },
     uBlossom: { value: 0 },
-    uDry: { value: 0 }
+    uDry: { value: 0 },
+    // 细腻画风用：天顶色、太阳方向和颜色、近处树的范围中心、进楼时隐藏的建筑编号
+    uSkyTop: { value: new THREE.Color() },
+    uSunDirW: { value: new THREE.Vector3(0, 1, 0) },
+    uSunColor: { value: new THREE.Color() },
+    uTreeFocus: { value: new THREE.Vector2(1e9, 1e9) },
+    uHide: { value: -1 }
   };
+  const smooth = Boolean(opts.smooth);
 
   // 天空球：渐变、太阳、像素星星和随风移动的像素云
   const skyUniforms = {
     uTop: { value: new THREE.Color() }, uHor: shared.uSkyHor, uSunDir: { value: new THREE.Vector3() }, uNight: shared.uNight,
     uTime: shared.uTime, uCloud: { value: 0 }, uCloudColor: { value: new THREE.Color() }, uCloudShade: { value: new THREE.Color() },
-    uDrift: { value: new THREE.Vector2() }, uHaze: { value: 0 }, uFlash: { value: 0 }, uSunVis: { value: 1 }
+    uDrift: { value: new THREE.Vector2() }, uHaze: { value: 0 }, uFlash: { value: 0 }, uSunVis: { value: 1 }, uSoft: { value: smooth ? 1 : 0 }
   };
   const sky = new THREE.Mesh(
     new THREE.SphereGeometry(4000, 32, 16),
     new THREE.ShaderMaterial({
       side: THREE.BackSide, depthWrite: false, fog: false, uniforms: skyUniforms,
       vertexShader: `varying vec3 vDir; void main(){ vDir = position; vec4 p = modelViewMatrix * vec4(position,1.); gl_Position = projectionMatrix * p; gl_Position.z = gl_Position.w; }`,
-      fragmentShader: `uniform vec3 uTop, uHor, uSunDir, uCloudColor, uCloudShade; uniform float uNight, uCloud, uHaze, uFlash, uSunVis; uniform vec2 uDrift; varying vec3 vDir;
+      fragmentShader: `uniform vec3 uTop, uHor, uSunDir, uCloudColor, uCloudShade; uniform float uNight, uCloud, uHaze, uFlash, uSunVis, uSoft; uniform vec2 uDrift; varying vec3 vDir;
         float hash(vec3 p){ p = fract(p * 0.3183099 + .1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
         float h2(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
         float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(h2(i), h2(i+vec2(1,0)), f.x), mix(h2(i+vec2(0,1)), h2(i+vec2(1,1)), f.x), f.y); }
@@ -77,10 +84,11 @@ export function createEnvironment(scene, renderer, opts = {}) {
           if (dir.y > 0.015) {
             // 投影到云层平面，再按格子取整，得到方块感的云
             vec2 p = dir.xz / (dir.y + 0.10) * 1.7 + uDrift;
-            vec2 cell = floor(p * 14.0) / 14.0;
+            vec2 cell = mix(floor(p * 14.0) / 14.0, p, uSoft); // 细腻画风用圆滑的云
             float n = fbm(cell);
             float th = mix(0.78, 0.18, uCloud);
-            cover = smoothstep(th, th + 0.10, n) * smoothstep(0.015, 0.16, dir.y);
+            n = mix(n, n * 0.86 + vn(p * 13.0) * 0.09 + vn(p * 27.0) * 0.05, uSoft); // 细腻画风：边缘多一层小云团
+            cover = smoothstep(th, th + mix(0.10, 0.075, uSoft), n) * smoothstep(0.015, 0.16, dir.y);
             float lit = fbm(cell + uSunDir.xz * 0.22);
             cc = mix(uCloudColor, uCloudShade, clamp((n - th) * 1.6 + (n - lit) * -1.4 + 0.18, 0.0, 1.0));
             cc += vec3(1.0, 0.75, 0.5) * pow(s, 8.0) * 0.25 * day * uSunVis;
@@ -181,6 +189,15 @@ export function createEnvironment(scene, renderer, opts = {}) {
       hemi.intensity = lerp(hemi.intensity, Math.max(0.85, hemi.intensity), state.indoor);
     }
     renderer.toneMappingExposure = 0.92 - night * (opts.nightDim ?? 0.2);
+    if (smooth) { // 阳光更暖更亮，暗部由蓝天补光，影子偏蓝而不发黑
+      sun.intensity *= 1.75;
+      hemi.intensity *= 1.75 + night * 1.1;
+      hemi.color.lerp(grey.set('#a9ccff'), 0.45 * (1 - night) * (1 - now.gloom));
+      hemi.groundColor.lerp(grey.set('#c9b48c'), 0.55 * (1 - night) * (1 - now.snowCover));
+    }
+    shared.uSkyTop.value.copy(top);
+    shared.uSunDirW.value.copy(sun.userData.dir);
+    shared.uSunColor.value.copy(sun.color).multiplyScalar(sun.intensity * 0.32);
     shared.uSnow.value = now.snowCover;
     shared.uWet.value = now.wet;
     shared.uWind.value.set(now.wind.x, now.wind.z);

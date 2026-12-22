@@ -7,12 +7,12 @@ import { abortError } from '../data/progress.js';
 let seq = 0;
 
 /**
- * @param {{campus:object, landmarks:Array<{entry:object, buffer:ArrayBuffer}>, config?:object, surroundings?:object,
+ * @param {{campus:object, landmarks:Array<{entry:object, buffer:ArrayBuffer}>, config?:object, surroundings?:object, style?:'voxel'|'smooth',
  *          onRegion:(msg:object)=>void, onProgress?:(text:string, fraction?:number)=>void}} opts
- *   onProgress 的 fraction 是 0~1（体素化约占 60%，网格 40%）
+ *   onProgress 的 fraction 是 0~1（体素化约占 60%，网格 40%）；细腻画风不回调 onRegion
  * @returns {{promise: Promise<object>, cancel: () => void}} cancel 会结束 Worker，promise 以 AbortError 拒绝
  */
-export function generateWorld({ campus, landmarks, config, surroundings, onRegion, onProgress }) {
+export function generateWorld({ campus, landmarks, config, surroundings, style, onRegion, onProgress }) {
   const worker = new WorldWorker();
   const id = ++seq;
   const world = new World(config?.chunkSize ?? 32);
@@ -28,14 +28,14 @@ export function generateWorld({ campus, landmarks, config, surroundings, onRegio
           const c = world.chunkAt(s.cx, s.cz, true);
           c.height = s.height; c.data = s.data;
         }
-        onRegion(m);
+        if (m.far) onRegion(m);
       } else if (m.type === 'done') { worker.terminate(); resolve({ ...m, world }); }
       else if (m.type === 'error') { worker.terminate(); reject(new Error(m.message)); }
     };
     worker.onerror = (e) => { worker.terminate(); reject(new Error(e.message || '浏览器没能启动生成校园的后台程序，请刷新页面，或换新版 Chrome、Edge、Safari 再试')); };
   });
   // landmarks 的 ArrayBuffer 复制给 Worker（保留主线程一份以便重新生成）
-  worker.postMessage({ type: 'build', id, campus, landmarks, config, surroundings });
+  worker.postMessage({ type: 'build', id, campus, landmarks, config, surroundings, style });
   return {
     promise,
     cancel: () => { worker.terminate(); rejectJob(abortError()); }

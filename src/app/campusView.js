@@ -4,6 +4,9 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { ChunkMeshes } from '../engine/chunkMeshes.js';
 import { createAtlasTexture } from '../engine/atlas.js';
 import { createVoxelMaterial } from '../engine/voxelMaterial.js';
+import { createSmoothMaterial } from '../smooth/material.js';
+import { createSmoothCampus } from '../smooth/smoothCampus.js';
+import { smoothPropGeometry, smoothTufts } from '../smooth/props.js';
 import { createEnvironment } from '../engine/environment.js';
 import { createPostFX } from '../engine/postfx.js';
 import { generateWorld } from '../engine/worldClient.js';
@@ -25,7 +28,9 @@ import { dayOfYear, localHours, guessUtcOffset } from '../weather/solar.js';
 import { isMobile } from './device.js';
 import { DESKTOP, MOBILE, LEVELS, createGovernor } from './quality.js';
 
+/** @param {{style?:'smooth'|'voxel', time?:number, lodDistance?:number, config?:object}} [opts] style：smooth 细腻，voxel 方块 */
 export function createCampusView(container, opts = {}) {
+  const smooth = opts.style !== 'voxel';
   const mobile = opts.mobile ?? isMobile();
   const q = mobile ? MOBILE : DESKTOP;
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
@@ -39,26 +44,27 @@ export function createCampusView(container, opts = {}) {
   controls.enableDamping = true;
   controls.maxPolarAngle = Math.PI * 0.48;
 
-  const env = createEnvironment(scene, renderer, { time: opts.time ?? 10, shadowMapSize: q.shadowMapSize, shadowRange: q.shadowRange, nightDim: q.nightDim });
+  const env = createEnvironment(scene, renderer, { time: opts.time ?? 10, shadowMapSize: q.shadowMapSize, shadowRange: q.shadowRange, nightDim: q.nightDim, smooth });
   const atlas = createAtlasTexture();
-  const simple = q.simpleLight;
+  const makeMaterial = (o) => (smooth ? createSmoothMaterial(env.shared, { ...o, simple: q.simpleLight }) : createVoxelMaterial(atlas, env.shared, { ...o, simple: q.simpleLight }));
   const materials = {
-    opaque: createVoxelMaterial(atlas, env.shared, { simple }),
-    transparent: createVoxelMaterial(atlas, env.shared, { simple, transparent: true, opacity: 0.72, roughness: 0.15 }),
-    sway: createVoxelMaterial(atlas, env.shared, { simple, sway: true }),
-    indoor: createVoxelMaterial(atlas, env.shared, { simple, indoor: true, roughness: 0.75 })
+    opaque: makeMaterial({}),
+    transparent: makeMaterial({ transparent: true, opacity: 0.72, roughness: 0.15 }),
+    sway: makeMaterial({ sway: true }),
+    indoor: makeMaterial({ indoor: true, roughness: 0.75 })
   };
   const heightMap = createHeightMap();
-  const precipitation = createPrecipitation(scene, heightMap, env.shared, q.particles);
-  const props = new PropField(scene, Object.fromEntries(Object.entries(sceneryModels()).map(([k, m]) => [k, { ...m, material: m.sway ? materials.sway : materials.opaque }])), q.propRange);
-  const tufts = createGrassTufts(scene, materials.sway, q.grassRadius);
+  const precipitation = createPrecipitation(scene, heightMap, env.shared, q.particles, smooth);
+  const shapes = smooth ? smoothPropGeometry() : {};
+  const props = new PropField(scene, Object.fromEntries(Object.entries(sceneryModels()).map(([k, m]) => [k, { ...m, geometry: shapes[k] ?? m.geometry, material: m.sway ? materials.sway : materials.opaque }])), q.propRange);
+  const tufts = createGrassTufts(scene, materials.sway, q.grassRadius, smooth ? smoothTufts() : undefined);
   const lampLights = createLampLights(scene, q.lamps);
-  let outskirts = null;
+  let outskirts = null, model = null;
   const cfg = makeConfig(opts.config);
   const chunks = new ChunkMeshes(scene, materials, { chunkSize: cfg.chunkSize, lodDistance: opts.lodDistance ?? q.lodDistance });
-  const post = createPostFX(renderer, scene, camera);
+  const post = createPostFX(renderer, scene, camera, { grade: smooth });
   post.setEnabled(q.bloom);
-  const dev = createDevMode({ scene, camera, dom: renderer.domElement, pickTargets: () => chunks.pickTargets() });
+  const dev = createDevMode({ scene, camera, dom: renderer.domElement, pickTargets: () => model?.pickTargets() ?? chunks.pickTargets() });
 
   // 转屏、手机地址栏收放都会改变大小；到下一帧开头再改，画布不会闪白
   let resized = false;
@@ -100,7 +106,7 @@ export function createCampusView(container, opts = {}) {
     for (const f of frameHooks) f(dt);
     if (controls.enabled) controls.update();
     env.update(dt, controls.target);
-    chunks.updateLod(camera.position);
+    if (model) model.update(controls.target, camera.position); else chunks.updateLod(camera.position);
     const focus = controls.target;
     heightMap.update(camera.position.x, camera.position.z);
     precipitation.update(camera, env);
@@ -119,6 +125,9 @@ export function createCampusView(container, opts = {}) {
 
   const view = {
     renderer, scene, camera, controls, dev, env, post, chunks, materials, heightMap, config: cfg, governor,
+    style: smooth ? 'smooth' : 'voxel',
+    /** 细腻画风的模型；方块画风为 null */
+    get model() { return model; },
     world: null, result: null, campus: null,
     get fps() { return fps; },
     frame,
@@ -132,12 +141,14 @@ export function createCampusView(container, opts = {}) {
     async load(campus, { onProgress, signal } = {}) {
       job?.cancel();
       chunks.clear();
+      model?.dispose();
+      model = null;
       const t0 = performance.now();
       onProgress?.('加载地标…', 0);
       const [{ landmarks, warnings }, surroundings] = await Promise.all([loadLandmarksFor(campus, { signal }), loadSurroundings(campus, { signal })]);
       signal?.throwIfAborted();
       const current = job = generateWorld({
-        campus, landmarks, surroundings, config: cfg,
+        campus, landmarks, surroundings, config: cfg, style: view.style,
         onProgress: scaleProgress(onProgress, 0.05, 1),
         onRegion: (m) => chunks.addRegion(m)
       });
@@ -149,6 +160,10 @@ export function createCampusView(container, opts = {}) {
       } finally {
         signal?.removeEventListener('abort', onAbort);
         if (job === current) job = null;
+      }
+      if (smooth) {
+        model = createSmoothCampus(scene, env.shared, materials, result.model, { simple: q.simpleLight, treeRadius: q.treeRadius });
+        delete result.model;
       }
       for (const w of [...warnings, ...result.warnings]) console.warn(w);
       for (const lm of result.landmarks) {
@@ -165,7 +180,8 @@ export function createCampusView(container, opts = {}) {
       env.setPlace({ lat: campus.origin.lat, lon: campus.origin.lon, utcOffset, day: dayOfYear(now, utcOffset) });
       env.setTime(localHours(now, utcOffset));
       outskirts?.dispose();
-      outskirts = createOutskirts(scene, materials.opaque, env.shared, { surroundings, bounds, voxelSize: cfg.voxelSize });
+      outskirts = createOutskirts(scene, materials.opaque, env.shared, { surroundings, bounds, voxelSize: cfg.voxelSize, smooth });
+      model?.plant(outskirts.trees);
       const items = placeScenery({ campus, world: result.world, result, voxelSize: cfg.voxelSize, surroundings });
       props.setItems(items);
       lampLights.setItems(items);
@@ -176,7 +192,7 @@ export function createCampusView(container, opts = {}) {
       view.result = result;
       view.campus = campus;
       dev.setContext({ campus, projection: createProjection(campus.origin), result });
-      console.info(`[voxel] ${result.stats.chunks} 个区块，远景 ${result.stats.faces} 个面（体素化 ${result.stats.voxelizeMs} ms，网格 ${result.stats.meshMs} ms，总计 ${Math.round(performance.now() - t0)} ms）`);
+      console.info(`[voxel] ${result.stats.chunks} 个区块，${smooth ? `模型 ${model.stats().triangles} 个三角形` : `远景 ${result.stats.faces} 个面`}（体素化 ${result.stats.voxelizeMs} ms，网格 ${result.stats.meshMs} ms，总计 ${Math.round(performance.now() - t0)} ms）`);
       return result;
     },
     dispose() {
@@ -185,6 +201,7 @@ export function createCampusView(container, opts = {}) {
       watcher.disconnect();
       dev.dispose();
       chunks.clear();
+      model?.dispose();
       outskirts?.dispose();
       props.dispose();
       tufts.dispose();

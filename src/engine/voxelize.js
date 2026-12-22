@@ -51,7 +51,7 @@ const SIDEWALK = idx('paving', 4);
 /**
  * @param {any} campus campus.json
  * @param {{config?:object, skipBuildings?:Set<string>, surroundings?:object}} [opts] surroundings 见 scripts/surroundings.py
- * @returns {{world: World, buildings: Array<object>, bounds: {x0:number,z0:number,x1:number,z1:number}, config: object}}
+ * @returns {{world: World, buildings: Array<object>, bounds: {x0:number,z0:number,x1:number,z1:number}, config: object, trees: Array<object>}}
  */
 export function voxelizeCampus(campus, opts = {}) {
   const cfg = makeConfig(opts.config);
@@ -93,7 +93,7 @@ export function voxelizeCampus(campus, opts = {}) {
   }
   for (const r of roads) {
     strokePolyline(r.points, r.width, s, (x, z) => {
-      if (!inBounds(x, z) || world.get(x, 0, z) === GROUND.water) return;
+      if (!inBounds(x, z) || (!cfg.bridges && world.get(x, 0, z) === GROUND.water)) return;
       world.set(x, 0, z, ROAD[r.kind]);
     });
   }
@@ -131,10 +131,11 @@ export function voxelizeCampus(campus, opts = {}) {
 
   // 5) 树：OSM 里的树 + 林地/花园/草地里程序生成的树
   const rng = mulberry32(seed ^ 0x7ee5);
+  const trees = [];
   const canPlant = (x, z) => inBounds(x, z) && typeName(world.get(x, 0, z)) === 'grass' && !world.get(x, 1, z);
   for (const [tx, tz] of campus.trees) {
     const x = Math.floor(tx / s), z = Math.floor(tz / s);
-    if (canPlant(x, z)) placeTree(world, x, z, rng, s);
+    if (canPlant(x, z)) trees.push(placeTree(world, x, z, rng, s));
   }
   for (const a of campus.areas) {
     const density = cfg.treeDensity[a.kind];
@@ -148,7 +149,7 @@ export function voxelizeCampus(campus, opts = {}) {
       const mx = Math.floor(rng() * mask.w), mz = Math.floor(rng() * mask.h);
       if (!mask.mask[mz * mask.w + mx]) continue;
       const x = mask.x0 + mx, z = mask.z0 + mz;
-      if (canPlant(x, z) && clearAround(world, x, z, 2)) placeTree(world, x, z, rng, s, species);
+      if (canPlant(x, z) && clearAround(world, x, z, 2)) trees.push(placeTree(world, x, z, rng, s, species));
     }
   }
   // 行道树：每条路一个树种
@@ -160,7 +161,7 @@ export function voxelizeCampus(campus, opts = {}) {
     for (const p of alongPolyline(r.points, gap, gap / 2)) {
       for (const k of [-1, 1]) {
         const x = Math.floor((p.x + p.nx * side * k) / s), z = Math.floor((p.z + p.nz * side * k) / s);
-        if (canPlant(x, z) && clearAround(world, x, z, 2)) placeTree(world, x, z, rng, s, species);
+        if (canPlant(x, z) && clearAround(world, x, z, 2)) trees.push(placeTree(world, x, z, rng, s, species));
       }
     }
   }
@@ -170,11 +171,11 @@ export function voxelizeCampus(campus, opts = {}) {
     const x0 = bounds.x0 + Math.floor(rng() * (bounds.x1 - bounds.x0)), z0 = bounds.z0 + Math.floor(rng() * (bounds.z1 - bounds.z0));
     for (let k = 0; k < 3; k++) {
       const x = x0 + Math.floor(rng() * 12) - 6, z = z0 + Math.floor(rng() * 12) - 6;
-      if (canPlant(x, z) && world.get(x, 0, z) === GROUND.default && clearAround(world, x, z, 3)) placeTree(world, x, z, rng, s);
+      if (canPlant(x, z) && world.get(x, 0, z) === GROUND.default && clearAround(world, x, z, 3)) trees.push(placeTree(world, x, z, rng, s));
     }
   }
 
-  return { world, buildings: placed, bounds, config: cfg };
+  return { world, buildings: placed, bounds, config: cfg, trees };
 }
 
 function groundFor(kind, x, z) {
@@ -440,13 +441,18 @@ export function pickSpecies(weights, r) {
   return list[0][0];
 }
 
-/** @param {string} [species] plain / evergreen / ginkgo / blossom；省略时随机（两成是针叶树） */
+/**
+ * @param {string} [species] plain / evergreen / ginkgo / blossom；省略时随机（两成是针叶树）
+ * @returns {{x:number, z:number, h:number, r:number, kind:string, seed:number}} 树的位置和大小（细腻画风按它摆平滑的树）
+ */
 export function placeTree(world, x, z, rng, s = 1, species) {
   const conifer = species ? species === 'evergreen' : rng() < 0.2;
   const trunkH = Math.max(2, Math.round((3 + Math.floor(rng() * 3)) / s));
   const trunk = TRUNK[rng() < 0.5 ? 0 : 1];
   const palette = LEAVES[conifer ? 'evergreen' : species ?? (rng() < 0.12 ? 'blossom' : 'plain')];
   const leaf = palette[Math.floor(rng() * palette.length)];
+  const kind = conifer ? 'evergreen' : Object.keys(LEAVES).find((k) => LEAVES[k] === palette);
+  const info = { x: x + 0.5, z: z + 0.5, h: trunkH, r: 2, kind, seed: (hash3(x, 3, z) * 9973) | 0 };
   for (let y = 1; y <= trunkH; y++) world.set(x, y, z, trunk);
   if (conifer) {
     const layers = 4 + Math.floor(rng() * 2);
@@ -458,9 +464,9 @@ export function placeTree(world, x, z, rng, s = 1, species) {
       }
     }
     world.set(x, trunkH - 1 + layers, z, leaf);
-    return;
+    return info;
   }
-  const r = 2 + (rng() < 0.35 ? 1 : 0);
+  const r = info.r = 2 + (rng() < 0.35 ? 1 : 0);
   const cy = trunkH + r - 1;
   for (let dy = -r; dy <= r; dy++) for (let dz = -r; dz <= r; dz++) for (let dx = -r; dx <= r; dx++) {
     const d = (dx * dx + dz * dz) / (r * r) + (dy * dy) / ((r - 0.5) * (r - 0.5));
@@ -468,4 +474,5 @@ export function placeTree(world, x, z, rng, s = 1, species) {
     if (d > 0.7 && rng() < 0.3) continue; // 边缘随机缺口
     if (!world.get(x + dx, cy + dy, z + dz)) world.set(x + dx, cy + dy, z + dz, leaf);
   }
+  return info;
 }

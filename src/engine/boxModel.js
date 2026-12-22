@@ -33,6 +33,7 @@ const FACES = [
  */
 export function boxGeometry(boxes) {
   const pos = [], nrm = [], col = [], tile = [], glow = [], index = [];
+  const uvm = [], bev = []; // 细腻画风用：面内坐标（米）、到四条棱的距离（1/64 米）
   for (const b of boxes) {
     const rgb = Array.isArray(b.c) ? b.c : paletteRgb(b.c);
     const [w, h, d] = b.size, [cx, y0, cz] = b.at;
@@ -46,6 +47,10 @@ export function boxGeometry(boxes) {
         tile.push(TILE_ID[b.tile ?? 'plaster']);
         glow.push(b.glow ?? 0);
       }
+      const P = (k) => corners[k].map((v, a) => v * b.size[a]);
+      const span = (i, j) => { const p = P(i), q = P(j); return Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]); };
+      const fw = span(0, 1), fh = span(0, 3);
+      for (const [u, v] of [[0, 0], [fw, 0], [fw, fh], [0, fh]]) { uvm.push(u, v); bev.push(u * 64, (fw - u) * 64, v * 64, (fh - v) * 64); }
       index.push(base, base + 1, base + 2, base, base + 2, base + 3);
     }
   }
@@ -55,6 +60,12 @@ export function boxGeometry(boxes) {
   g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
   g.setAttribute('tile', new THREE.Float32BufferAttribute(tile, 1));
   g.setAttribute('glow', new THREE.Float32BufferAttribute(glow, 1));
+  const n = pos.length / 3;
+  g.setAttribute('uvm', new THREE.Float32BufferAttribute(uvm, 2));
+  g.setAttribute('bev', new THREE.Float32BufferAttribute(bev, 4));
+  g.setAttribute('occ', new THREE.BufferAttribute(new Uint16Array(n * 4).fill(25600), 4));
+  g.setAttribute('fac', new THREE.BufferAttribute(new Uint8Array(n * 4), 4));
+  g.setAttribute('bid', new THREE.BufferAttribute(new Uint8Array(n), 1));
   g.setIndex(index);
   return g;
 }

@@ -180,7 +180,7 @@ export function createEnvironment(scene, renderer, opts = {}) {
       hemi.groundColor.lerp(grey.set('#b7a68f'), state.indoor * 0.8);
       hemi.intensity = lerp(hemi.intensity, Math.max(0.85, hemi.intensity), state.indoor);
     }
-    renderer.toneMappingExposure = 0.92 - night * 0.2;
+    renderer.toneMappingExposure = 0.92 - night * (opts.nightDim ?? 0.2);
     shared.uSnow.value = now.snowCover;
     shared.uWet.value = now.wet;
     shared.uWind.value.set(now.wind.x, now.wind.z);

@@ -21,6 +21,8 @@ export function toast(msg, ms = 4000) {
   toastTimer = setTimeout(() => t.classList.add('hidden'), ms);
 }
 
+export function hideToast() { $('toast').classList.add('hidden'); }
+
 // ---- 加载面板 ----
 let busyFraction = null;
 let busyCancel = null;

@@ -7,8 +7,10 @@ export class PropField {
   /**
    * @param {THREE.Object3D} parent
    * @param {Record<string, {geometry:THREE.BufferGeometry, material:THREE.Material, radius:number, shadow?:boolean}>} types
+   * @param {number} [range] 显示距离的倍数，手机上看近一些
    */
-  constructor(parent, types) {
+  constructor(parent, types, range = 1) {
+    this.range = range;
     this.group = new THREE.Group();
     this.group.name = 'props';
     parent.add(this.group);
@@ -54,7 +56,7 @@ export class PropField {
     this.last.copy(focus);
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), p = new THREE.Vector3(), s = new THREE.Vector3();
     for (const [type, mesh] of Object.entries(this.meshes)) {
-      const R = this.types[type].radius;
+      const R = this.types[type].radius * this.range;
       let n = 0;
       const b0x = Math.floor((focus.x - R) / BUCKET), b1x = Math.floor((focus.x + R) / BUCKET);
       const b0z = Math.floor((focus.z - R) / BUCKET), b1z = Math.floor((focus.z + R) / BUCKET);

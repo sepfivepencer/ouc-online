@@ -1,4 +1,4 @@
-// 跟随镜头：第三人称（鼠标拖动旋转，滚轮调距离，遇到墙自动拉近，不穿模）和第一人称（眼睛位置，拖动看四周）。
+// 跟随镜头：第三人称（鼠标或单指拖动旋转，滚轮或双指调距离，遇到墙自动拉近，不穿模）和第一人称（眼睛位置，拖动看四周）。
 import * as THREE from 'three';
 import { raycastVoxels } from '../engine/raycast.js';
 
@@ -16,23 +16,35 @@ export function createThirdPersonCamera(camera, dom) {
     camera.fov = v;
     camera.updateProjectionMatrix();
   };
-  let dragging = false, lastX = 0, lastY = 0, enabled = true;
+  let enabled = true;
+  /** 按在画面上的手指（或鼠标）。按摇杆的手指不在里面，所以可以边走边转视角 */
+  const pointers = new Map();
   const target = new THREE.Vector3();
 
   const onDown = (e) => {
     if (!enabled || e.button > 2) return;
-    dragging = true; lastX = e.clientX; lastY = e.clientY;
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     dom.setPointerCapture?.(e.pointerId);
   };
   const onMove = (e) => {
-    if (!dragging) return;
-    state.yaw -= (e.clientX - lastX) * 0.005;
+    const p = pointers.get(e.pointerId);
+    if (!p) return;
+    const dx = e.clientX - p.x, dy = e.clientY - p.y;
+    const spread = () => { const [a, b] = pointers.values(); return Math.hypot(a.x - b.x, a.y - b.y); };
+    const before = pointers.size > 1 ? spread() : 0;
+    p.x = e.clientX; p.y = e.clientY;
+    if (before) {
+      // 双指张开拉近，捏合拉远
+      if (!state.firstPerson) state.dist = THREE.MathUtils.clamp(state.dist * before / Math.max(1, spread()), state.minDist, state.maxDist);
+      return;
+    }
+    const k = e.pointerType === 'touch' ? 1.4 : 1; // 手机屏幕窄，转得快一点
+    state.yaw -= dx * 0.005 * k;
     state.pitch = state.firstPerson
-      ? THREE.MathUtils.clamp(state.pitch + (e.clientY - lastY) * 0.004, -1.45, 1.45)
-      : THREE.MathUtils.clamp(state.pitch + (e.clientY - lastY) * 0.004, -0.6, 1.35);
-    lastX = e.clientX; lastY = e.clientY;
+      ? THREE.MathUtils.clamp(state.pitch + dy * 0.004 * k, -1.45, 1.45)
+      : THREE.MathUtils.clamp(state.pitch + dy * 0.004 * k, -0.6, 1.35);
   };
-  const onUp = () => { dragging = false; };
+  const onUp = (e) => { pointers.delete(e.pointerId); };
   const onWheel = (e) => {
     if (!enabled || state.firstPerson) return;
     e.preventDefault();
@@ -43,6 +55,7 @@ export function createThirdPersonCamera(camera, dom) {
   dom.addEventListener('pointerdown', onDown);
   window.addEventListener('pointermove', onMove);
   window.addEventListener('pointerup', onUp);
+  window.addEventListener('pointercancel', onUp);
   dom.addEventListener('wheel', onWheel, { passive: false });
   dom.addEventListener('contextmenu', onContext);
 
@@ -51,7 +64,7 @@ export function createThirdPersonCamera(camera, dom) {
     state,
     get yaw() { return state.yaw; },
     get firstPerson() { return state.firstPerson; },
-    setEnabled(v) { enabled = v; dragging = false; if (!v) setFov(baseFov); },
+    setEnabled(v) { enabled = v; pointers.clear(); if (!v) setFov(baseFov); },
     /** 第一人称：镜头放到眼睛高度，近裁剪面调小以免贴墙时穿帮 */
     setFirstPerson(v) {
       state.firstPerson = v;
@@ -86,6 +99,7 @@ export function createThirdPersonCamera(camera, dom) {
       dom.removeEventListener('pointerdown', onDown);
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
       dom.removeEventListener('wheel', onWheel);
       dom.removeEventListener('contextmenu', onContext);
     }

@@ -234,3 +234,96 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); 
   color: var(--accent-ink); background: var(--accent); border: 2px solid #2b2620; border-radius: 4px; padding: 9px 16px; box-shadow: var(--shadow);
 }
 .enter-prompt.quiet { font-size: 13px; font-weight: 400; background: var(--panel); color: var(--ink); padding: 6px 10px; }
+
+/* 触屏操作（html.touch 由 src/app/device.js 加上） */
+.touch-controls, .menu-btn, .bigmap-hint-touch, .weather-close { display: none; }
+.bigmap { position: relative; }
+.bigmap-go { position: absolute; left: 50%; bottom: 20px; transform: translateX(-50%); font-weight: 600; }
+
+.touch {
+  --top: env(safe-area-inset-top, 0px); --right: env(safe-area-inset-right, 0px);
+  --bottom: env(safe-area-inset-bottom, 0px); --left: env(safe-area-inset-left, 0px);
+  -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: 100%; overscroll-behavior: none;
+}
+.touch :is(.btn, .chip, .item, .avatar-modal button) { touch-action: manipulation; }
+.touch :is(.topbar, .tour-hud) { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.touch .btn { min-height: 44px; }
+.touch .chip { min-height: 38px; padding: 6px 11px; }
+/* 小于 16px 时 iPhone 点输入框会自动放大整个页面 */
+.touch input { font-size: 16px; }
+.touch .btn-text, .touch .credit-label { display: none; }
+.touch .osm-credit { left: 0; padding: 2px 8px calc(2px + var(--bottom)); font-size: 10px; text-align: center; white-space: nowrap; background: rgba(244,239,228,.85); }
+.touch .home { padding: calc(20px + var(--top)) calc(12px + var(--right)) calc(48px + var(--bottom)) calc(12px + var(--left)); }
+.touch .home-clock { display: none; }
+.touch .home-card { padding: 18px; }
+.touch .item { padding: 12px; }
+
+.touch .topbar { top: calc(8px + var(--top)); left: calc(8px + var(--left)); right: calc(8px + var(--right)); gap: 8px; z-index: 6; }
+.touch .topbar > .btn { flex: none; width: 44px; padding: 0; font-size: 18px; }
+.touch .topbar .title { flex: 0 1 auto; min-width: 0; height: 44px; line-height: 26px; }
+.touch #campus-meta { display: none; }
+.touch .topbar .campus-search-wrap { flex: 1 1 130px; min-width: 110px; max-width: 260px; }
+.touch .campus-search { width: 100%; height: 44px; }
+.touch .topbar:has(.campus-search:focus) .title { display: none; }
+.touch .search-results { width: min(280px, calc(100vw - 24px)); max-height: 40vh; }
+.touch .search-results button { padding: 11px 10px; font-size: 15px; }
+.touch .menu-btn { display: block; }
+
+.touch .minimap { left: calc(8px + var(--left)); top: calc(62px + var(--top)); bottom: auto; width: 96px; height: 96px; }
+.touch .tour-hud .help { display: none; }
+.touch .tour-hud .tool-row { display: none; }
+.touch .tour-hud .tool-row.open {
+  display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; z-index: 7; width: min(300px, calc(100vw - 16px)); max-width: none;
+  top: calc(62px + var(--top)); right: calc(8px + var(--right)); bottom: auto; padding: 10px;
+  max-height: calc(100% - 90px - var(--top) - var(--bottom)); overflow: auto;
+  background: var(--panel); border: 3px solid #2b2620; border-radius: 6px; box-shadow: var(--shadow);
+}
+.touch .tour-hud .tool-row .btn { font-size: 14px; padding: 6px 8px; box-shadow: none; }
+.touch .weather-panel {
+  z-index: 7; left: calc(8px + var(--left)); right: calc(8px + var(--right)); bottom: calc(26px + var(--bottom)); width: auto; max-width: 620px; margin: 0 auto;
+  max-height: calc(100% - 100px - var(--top) - var(--bottom)); overflow: auto;
+}
+.touch .weather-close { display: block; float: right; width: 44px; padding: 0; margin: -4px -4px 0 8px; box-shadow: none; }
+.touch .weather-now { min-height: 38px; }
+.touch .toast { bottom: auto; top: calc(172px + var(--top)); pointer-events: none; width: max-content; max-width: calc(100vw - 32px); }
+.touch .label { font-size: 11px; padding: 1px 5px; }
+
+.touch .touch-controls { display: block; }
+.touch-controls > * { position: absolute; touch-action: none; -webkit-user-select: none; user-select: none; }
+.stick-zone { left: 0; bottom: calc(20px + var(--bottom)); width: 46%; height: min(46%, 300px); }
+.stick-base {
+  position: absolute; left: calc(26px + var(--left)); bottom: 18px; width: 116px; height: 116px; border-radius: 50%;
+  background: rgba(20,24,32,.28); border: 3px solid rgba(255,255,255,.55); display: grid; place-items: center; pointer-events: none;
+}
+.stick-base.active { background: rgba(20,24,32,.4); border-color: rgba(255,255,255,.85); }
+.stick-knob { width: 50px; height: 50px; border-radius: 50%; background: rgba(244,239,228,.92); border: 3px solid #2b2620; }
+.touch-btn {
+  width: 66px; height: 66px; padding: 0; border-radius: 50%; font: inherit; font-size: 19px; font-weight: 600; color: var(--ink);
+  background: rgba(244,239,228,.88); border: 3px solid #2b2620; box-shadow: var(--shadow);
+}
+.touch-btn:active { transform: translateY(2px); box-shadow: none; }
+.touch-btn.active { background: var(--accent); color: var(--accent-ink); }
+.touch-btn.jump { right: calc(22px + var(--right)); bottom: calc(44px + var(--bottom)); }
+.touch-btn.run { right: calc(98px + var(--right)); bottom: calc(38px + var(--bottom)); width: 56px; height: 56px; font-size: 17px; }
+.touch .enter-prompt {
+  bottom: calc(176px + var(--bottom)); min-height: 46px; max-width: calc(100vw - 32px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; touch-action: manipulation;
+}
+.touch .bird .enter-prompt { bottom: calc(44px + var(--bottom)); }
+
+.touch .modal { max-height: 90dvh; }
+.touch .modal-backdrop { padding: calc(10px + var(--top)) 10px calc(10px + var(--bottom)); }
+.touch .bigmap-backdrop { padding: calc(8px + var(--top)) calc(8px + var(--right)) calc(8px + var(--bottom)) calc(8px + var(--left)); }
+.touch .bigmap-head { flex-wrap: nowrap; padding: 8px; }
+.touch .bigmap-head .btn { flex: none; padding: 6px 10px; }
+.touch :is(.bigmap-title, .bigmap-hint, .bigmap-scale, .bigmap-zoom) { display: none; }
+.touch .bigmap-hint-touch { display: inline; font-size: 12px; color: var(--muted); }
+
+/* 横屏手机：高度很小，整体往边上收 */
+@media (orientation: landscape) and (max-height: 480px) {
+  .touch .tour-hud .tool-row.open { grid-template-columns: repeat(3, 1fr); width: 440px; }
+  .touch .minimap { width: 84px; height: 84px; }
+  .touch .enter-prompt { bottom: calc(40px + var(--bottom)); }
+  .touch .toast { top: calc(66px + var(--top)); }
+  .stick-zone { width: 38%; height: 60%; }
+  .stick-base { bottom: 8px; }
+}

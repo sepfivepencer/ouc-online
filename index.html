@@ -49,7 +49,7 @@
 
   <!-- 校园视图里的顶栏 -->
   <header id="topbar" class="topbar hidden">
-    <button id="btn-home" class="btn" title="返回首页">← 首页</button>
+    <button id="btn-home" class="btn" title="返回首页" aria-label="返回首页">←<span class="btn-text"> 首页</span></button>
     <div class="title"><strong id="campus-name"></strong><span id="campus-meta"></span></div>
   </header>
 
@@ -67,7 +67,7 @@
   </div>
   <div id="toast" class="toast hidden" role="alert"></div>
 
-  <footer class="osm-credit">地图数据 <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a> · 地形 <a href="https://registry.opendata.aws/terrain-tiles/" target="_blank" rel="noopener">Terrain Tiles</a> · 天气 <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a></footer>
+  <footer class="osm-credit"><span class="credit-label">地图数据 </span><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a> · <span class="credit-label">地形 </span><a href="https://registry.opendata.aws/terrain-tiles/" target="_blank" rel="noopener">Terrain Tiles</a> · <span class="credit-label">天气 </span><a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a></footer>
 
   <script type="module" src="/src/main.js"></script>
 </body>

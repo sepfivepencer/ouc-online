@@ -1,6 +1,6 @@
 // 游览：第三 / 第一人称角色 + 鸟瞰切换（头顶红色箭头标出自己） + 名称标签 + 小地图 + 校内搜索 + 截图 + 昼夜。
 import * as THREE from 'three';
-import { el, toast } from './ui.js';
+import { el, toast, hideToast } from './ui.js';
 import { createPlayer } from './player.js';
 import { createPlayerMarker } from './playerMarker.js';
 import { createThirdPersonCamera } from './thirdPersonCamera.js';
@@ -16,6 +16,8 @@ import { raycastVoxels } from '../engine/raycast.js';
 import { createInterior } from '../interior/interior.js';
 import { guessKind } from '../engine/scenery.js';
 import { createWeatherPanel } from './weatherPanel.js';
+import { createTouchControls } from './touchControls.js';
+import { isTouch } from './device.js';
 
 /** 找一个适合出生的位置：从 (x, z) 向外螺旋，优先路面和铺装 */
 export function findSpawn(world, x0, z0, maxR = 120) {
@@ -56,6 +58,7 @@ export async function startTour(view, root) {
   const hud = el('div', { class: 'tour-hud' });
   root.append(hud);
   const labels = createLabels(hud, camera);
+  const searchHost = document.getElementById('topbar');
   const minimap = createMinimap(hud, {
     // 大地图双击传送（坐标单位：米）
     onTeleport: (mx, mz) => {
@@ -67,7 +70,7 @@ export async function startTour(view, root) {
       toast('已传送', 1500);
     },
     // 大地图打开时角色不动
-    onOpenChange: (open) => { player.setEnabled(!open && mode === 'walk'); tpc.setEnabled(!open && mode === 'walk'); }
+    onOpenChange: (open) => { if (isTouch()) { searchHost.classList.toggle('hidden', open); hideToast(); } player.setEnabled(!open && mode === 'walk'); tpc.setEnabled(!open && mode === 'walk'); }
   });
   minimap.setCampus(campus, view.config.voxelSize);
 
@@ -78,7 +81,6 @@ export async function startTour(view, root) {
   ];
   labels.setItems(named);
 
-  const searchHost = document.getElementById('topbar');
   const search = createCampusSearch(searchHost, { onPick: (b) => goTo(b) });
   search.setItems(named);
 
@@ -88,6 +90,7 @@ export async function startTour(view, root) {
   const start = lm ? findSpawn(world, lm.anchor.x, lm.box.z1 + 4) : findSpawn(world, (b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2);
   player.teleport(start.x, start.z, Math.PI);
   tpc.state.yaw = 0;
+  view.chunks.updateLod(player.position, Infinity); // 趁加载面板还在，先把出生点周围的近景做完
 
   // ---- 进楼 ----
   const interior = createInterior(view);
@@ -115,19 +118,22 @@ export async function startTour(view, root) {
   }
   function updatePrompt() {
     const cur = interior.current;
-    let text = '';
-    if (mode === 'walk' && !minimap.open && !interior.busy) {
+    const touch = isTouch();
+    let text = '', quiet = false;
+    if (touch && mode !== 'walk') text = '🚶 回到地面';
+    else if (mode === 'walk' && !minimap.open && !interior.busy) {
       if (cur) {
         const p = player.position;
         nearby = null;
-        text = Math.hypot(p.x - cur.entry.x, p.z - cur.entry.z) < 3.5 && p.y < 3 ? '按 E 出门' : `🚪 离开${cur.name ? `「${cur.name}」` : ''}（E）`;
-        prompt.classList.toggle('quiet', !text.startsWith('按'));
+        quiet = !(Math.hypot(p.x - cur.entry.x, p.z - cur.entry.z) < 3.5 && p.y < 3);
+        const leave = `🚪 离开${cur.name ? `「${cur.name}」` : ''}`;
+        text = touch ? leave : quiet ? `${leave}（E）` : '按 E 出门';
       } else {
         nearby = findNearby();
-        prompt.classList.remove('quiet');
-        if (nearby) text = `按 E 进入${nearby.name ? `「${nearby.name}」` : '这栋楼'}`;
+        if (nearby) text = `${touch ? '🚪 ' : '按 E '}进入${nearby.name ? `「${nearby.name}」` : '这栋楼'}`;
       }
     }
+    prompt.classList.toggle('quiet', quiet);
     prompt.textContent = text;
     prompt.classList.toggle('hidden', !text);
   }
@@ -167,8 +173,9 @@ export async function startTour(view, root) {
     if (!wasFirstPerson) setFirstPerson(false);
   }
   function useDoor() {
-    if (interior.busy || mode !== 'walk') return;
-    if (interior.current) exitBuilding();
+    if (interior.busy) return;
+    if (mode !== 'walk') { if (isTouch()) setMode('walk'); }
+    else if (interior.current) exitBuilding();
     else if (nearby) enterBuilding(nearby);
     updatePrompt();
   }
@@ -181,9 +188,11 @@ export async function startTour(view, root) {
     controls.enabled = !walk;
     tpc.setEnabled(walk);
     player.setEnabled(walk);
+    hud.classList.toggle('bird', !walk);
     btnMode.textContent = walk ? '🦅 鸟瞰' : '🚶 漫步';
     player.object.visible = !(walk && tpc.firstPerson);
     marker.setVisible(!walk);
+    touchControls.setVisible(walk);
     if (!walk) {
       const p = player.position;
       controls.target.set(p.x, p.y, p.z);
@@ -229,13 +238,26 @@ export async function startTour(view, root) {
     view.post.setEnabled(!view.post.enabled);
     btnBloom.classList.toggle('active', view.post.enabled);
   });
-  btnBloom.classList.add('active');
+  btnBloom.classList.toggle('active', view.post.enabled);
   const btnLabels = btn('🏷 标签', '显示 / 隐藏建筑名称', () => { labels.setVisible(!labels.visible); btnLabels.classList.toggle('active', labels.visible); });
   btnLabels.classList.add('active');
   const btnAvatar = btn('🧑 形象', '捏脸、换发型和衣服', () => openAvatarEditor({ onChange: (a) => player.setAvatar(a) }));
   const btnShot = btn('📷 截图', '保存截图（P）', () => takeScreenshot(view, campus.name));
+  // 手机上按钮收进右上角菜单
+  const tools = el('div', { class: 'tool-row' }, btnView, btnMode, btnMap, weather.button, btnDay, btnCycle, btnBloom, btnLabels, btnAvatar, btnShot);
+  const btnMenu = el('button', { class: 'btn menu-btn', type: 'button', 'aria-label': '菜单', onclick: () => { const open = !tools.classList.contains('open'); closeSheets(); hideToast(); tools.classList.toggle('open', open); } }, '☰');
+  const closeSheets = () => { tools.classList.remove('open'); weather.close(); };
+  tools.addEventListener('click', () => tools.classList.remove('open'));
+  const onCanvasDown = () => { if (isTouch()) closeSheets(); };
+  renderer.domElement.addEventListener('pointerdown', onCanvasDown);
+  searchHost.append(btnMenu);
+  const touchControls = createTouchControls(hud, {
+    onStick: (x, z) => player.setStick(x, z),
+    onJump: () => player.jump(),
+    onRun: (on) => player.setRun(on)
+  });
   hud.append(
-    el('div', { class: 'tool-row' }, btnView, btnMode, btnMap, weather.button, btnDay, btnCycle, btnBloom, btnLabels, btnAvatar, btnShot),
+    tools,
     el('div', { class: 'help' }, 'WASD 移动 · 按住 Shift 加速跑 · 空格 跳 · E 进出建筑 · 拖动鼠标 转视角 · 滚轮 远近 · V 第一人称 · B 鸟瞰 · M 地图 · F3 开发者模式')
   );
 
@@ -253,6 +275,15 @@ export async function startTour(view, root) {
   };
   window.addEventListener('keydown', onKey);
 
+  if (isTouch()) {
+    // 手机上鸟瞰像看地图一样：单指平移，双指缩放和旋转
+    controls.touches = { ONE: THREE.TOUCH.PAN, TWO: THREE.TOUCH.DOLLY_ROTATE };
+    controls.screenSpacePanning = false;
+    controls.minDistance = 20;
+    controls.maxDistance = 1500;
+    toast('左下角摇杆移动，拖动画面转视角，双指缩放', 6000);
+  }
+
   setMode('walk');
   const off = view.onFrame((dt) => {
     interior.update(player.position);
@@ -261,10 +292,10 @@ export async function startTour(view, root) {
       player.update(dt, tpc.yaw);
       tpc.update(dt, player.position, world, player.sprint);
       controls.target.copy(player.position);
-      labels.update(dt, player.position, 70);
+      labels.update(dt, player.position, 70, isTouch() ? 6 : 14);
     } else {
       player.update(dt, 0);
-      labels.update(dt, controls.target, 220, 24);
+      labels.update(dt, controls.target, 220, isTouch() ? 12 : 24);
     }
     marker.update(dt, player.position, player.yaw, camera);
     minimap.update(mode === 'walk' ? player.position : controls.target, mode === 'walk' ? player.yaw : Math.atan2(controls.target.x - camera.position.x, controls.target.z - camera.position.z));
@@ -276,7 +307,8 @@ export async function startTour(view, root) {
     dispose() {
       off();
       window.removeEventListener('keydown', onKey);
-      interior.dispose(); weather.dispose();
+      renderer.domElement.removeEventListener('pointerdown', onCanvasDown);
+      interior.dispose(); weather.dispose(); touchControls.dispose(); btnMenu.remove();
       player.dispose(); marker.dispose(); tpc.dispose(); labels.dispose(); minimap.dispose(); search.dispose();
       hud.remove();
     }

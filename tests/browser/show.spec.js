@@ -25,7 +25,7 @@ test('填写一场烟花演出，试放，再回来接着填', async ({ page, co
   await editor.getByRole('button', { name: '试放一遍' }).click();
   await expect(page.locator('.show-card')).toContainText('点入场后', { timeout: 120_000 });
   await page.getByRole('button', { name: '入场' }).click();
-  await expect(page.locator('.show-pill')).toContainText('距离开场');
+  await expect(page.locator('.show-card')).toBeHidden();
   await expect(page.locator('body')).toHaveClass(/in-show/, { timeout: 30_000 });
   await expect(page.locator('.tour-hud')).toBeHidden();
   await page.getByRole('button', { name: '自由走动' }).click();

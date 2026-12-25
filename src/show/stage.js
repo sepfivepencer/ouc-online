@@ -252,9 +252,13 @@ export function createStage(view, show) {
       lightUp(t);
 
       setText(count, t < 0 && t >= -10 ? String(Math.ceil(-t)) : '');
-      const hint = performance.now() < heard ? '刚才响了三声，没听到就检查音量和静音开关' : '';
-      setText(pill, t < -10 ? `距离开场 ${countdownText(-t)}${hint && ` · ${hint}`}` : '');
-      pill.classList.toggle('hidden', t >= -10);
+      // 最后 10 秒倒数用大字，这里只留声音的提示
+      const notes = [
+        t < -10 ? `距离开场 ${countdownText(-t)}` : '',
+        performance.now() < heard ? '刚才响了三声，没听到就检查音量和静音开关' : '',
+      ].filter(Boolean);
+      if (notes.length) setText(pill, notes.join(' · '));
+      pill.classList.toggle('hidden', !notes.length);
       const now = timeline.subtitles.find((s) => t >= s.t && t < s.until);
       if (now) setText(line, now.text);
       line.classList.toggle('on', Boolean(now));

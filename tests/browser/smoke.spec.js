@@ -50,6 +50,16 @@ test('打开首页，进入清华大学，再回到首页', async ({ page, baseU
   await expect(page.locator('#campus-name')).toHaveText('清华大学');
   expect(await page.evaluate(countColors), '3D 画面里的颜色数').toBeGreaterThan(50);
 
+  // 自己选了天气：提示只有自己看到，点「回到实时」就恢复
+  await page.getByTitle('天气、季节和此刻的校园').click();
+  const mine = page.getByText('只有你自己看到');
+  await expect(mine).toBeHidden();
+  await page.getByRole('button', { name: '🌨 雪' }).click();
+  await expect(mine).toBeVisible();
+  await page.getByRole('button', { name: '回到实时' }).click();
+  await expect(mine).toBeHidden();
+  await expect(page.getByRole('button', { name: '📡 实时', exact: true })).toHaveClass(/active/);
+
   await page.locator('#btn-home').click();
   await expect(page.locator('#home')).toBeVisible();
   await expect(page.locator('#viewport canvas')).toHaveCount(0);

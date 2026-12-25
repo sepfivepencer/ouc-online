@@ -1041,6 +1041,20 @@ body {
 .live-facts dd {
   margin: 0;
 }
+.weather-mine {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 10px 0 0;
+  padding: 7px 9px;
+  font-size: 13px;
+  line-height: 1.45;
+  background: #fff6dc;
+  border-radius: 4px;
+}
+.weather-mine .chip {
+  flex: none;
+}
 .chips {
   display: flex;
   flex-wrap: wrap;

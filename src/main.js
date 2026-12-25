@@ -12,6 +12,7 @@ import { BUILTIN_SCHOOLS } from './data/builtinSchools.js';
 import { account, takeLoginResult } from './app/account.js';
 import { setupAccountPanel } from './app/accountPanel.js';
 import { setupLoginPopup } from './app/loginPopup.js';
+import { clearShowLink, keepShowLink, readShowLink, restoreShowLink } from './show/link.js';
 
 watchTouch();
 
@@ -22,13 +23,15 @@ const loginPopup = setupLoginPopup({
   // 在校园里点了用 GitHub 登录：回来后接着打开这所学校
   onLeave: () => {
     if (view) rememberSchool(current);
+    if (lab?.show) keepShowLink();
   },
 });
 const loginResult = takeLoginResult();
+if (loginResult) restoreShowLink();
 account.start({ fresh: loginResult === 'ok' }).then(() => {
   if (loginResult === 'failed') loginPopup.retry('登录没有成功，请再试一次');
   // 从分享链接直接进了校园的人先不打扰，回到首页再弹；刚在 GitHub 点了取消的人这次不再弹
-  else if (loginResult !== 'cancelled' && !loading && !view) loginPopup.offer();
+  else if (loginResult !== 'cancelled' && !loading && !view && !lab) loginPopup.offer();
 });
 /** 正在进行的打开流程；× 按钮或 Esc 会 abort 它 */
 let loading = null;
@@ -38,6 +41,17 @@ let tour = null;
 let current = null;
 /** 从分享链接打开的学校里，朋友的角色和站的位置；回到首页就清掉 */
 let shared = null;
+/** 实验入口（?lab=…）：烟花演出，或者它的填写页。见 show/link.js */
+let lab = readShowLink();
+/** 正在演的那一场（link.js 的 Show），以及它的总控（stage.js） */
+let show = null;
+let stage = null;
+
+/** 演出时的画面：收起路人和鸟；让出一盏路灯给烟花，灯的总数不变；电脑也按帧率自动调清晰度 */
+const SHOW_VIEW = {
+  quality: (q) => ({ ...q, people: 0, birds: 0, lamps: q.lamps - 1 }),
+  adaptive: true,
+};
 
 // 进度划分：获取校园数据（缓存 / 内置 / 联网下载）占前 60%，生成校园占后 40%
 const DATA_SHARE = 0.6;
@@ -48,12 +62,18 @@ const DATA_SHARE = 0.6;
  */
 async function loadEngine() {
   try {
-    const [store, campusView, tour] = await Promise.all([
+    const [store, campusView, tour, showStage] = await Promise.all([
       import('./app/schoolStore.js'),
       import('./app/campusView.js'),
       import('./app/tour.js'),
+      show && import('./show/stage.js'),
     ]);
-    return { openSchool: store.openSchool, createCampusView: campusView.createCampusView, startTour: tour.startTour };
+    return {
+      openSchool: store.openSchool,
+      createCampusView: campusView.createCampusView,
+      startTour: tour.startTour,
+      createStage: showStage?.createStage,
+    };
   } catch (cause) {
     throw new Error('3D 引擎没有下载完，请检查网络后刷新页面重试', { cause });
   }
@@ -123,7 +143,7 @@ async function run(title, school, task, { checkVersion = true } = {}) {
     } else if (!(await updated())) {
       console.error(err);
       toast(`打开失败：${err.message}`, 8000);
-      goHome();
+      goHome({ failed: true });
     }
   } finally {
     busy(null);
@@ -136,14 +156,15 @@ async function run(title, school, task, { checkVersion = true } = {}) {
  * @param {{signal?:AbortSignal, onProgress?:(text:string, fraction?:number)=>void, resume?:object}} [opts] resume：换画风前的位置和天气
  */
 async function showCampus(campus, { signal, onProgress = busy, resume } = {}) {
-  const { createCampusView, startTour } = await loadEngine();
+  const { createCampusView, startTour, createStage } = await loadEngine();
   home.hide();
   $('topbar').classList.remove('hidden');
   $('campus-name').textContent = campus.name;
   $('campus-meta').textContent = ` ${campus.buildings.length} 栋建筑 · ${campus.roads.length} 条道路`;
   closeCampus();
-  view = createCampusView($('viewport'), { style: currentStyle() });
+  view = createCampusView($('viewport'), { style: currentStyle(), ...(show && SHOW_VIEW) });
   if (import.meta.env.DEV) window.__view = view;
+  if (show) stage = createStage(view, show);
   onProgress('正在生成校园…', 0);
   await view.load(campus, { onProgress, signal });
   signal?.throwIfAborted();
@@ -153,25 +174,62 @@ async function showCampus(campus, { signal, onProgress = busy, resume } = {}) {
     resume,
     shared,
   });
+  stage?.begin(tour);
   if (import.meta.env.DEV) window.__tour = tour;
 }
 if (import.meta.env.DEV) window.__showCampus = (c) => showCampus(c).finally(() => busy(null));
 
 /** 释放校园视图和游览控制 */
 function closeCampus() {
+  stage?.dispose();
+  stage = null;
   tour?.dispose();
   tour = null;
   view?.dispose();
   view = null;
 }
 
-function goHome() {
+/** @param {{failed?:boolean}} [opts] failed：没打开成功，演出链接留在网址里，刷新就能再试 */
+function goHome({ failed = false } = {}) {
   $('topbar').classList.add('hidden');
   closeCampus();
   shared = null;
   clearShareLink();
   home.show();
+  // 从填写页试放的，回来接着填
+  if (lab && !lab.show) {
+    show = null;
+    openShowEditor();
+    return;
+  }
+  leaveLab({ keepLink: failed });
+}
+
+/** 离开实验入口，变回普通首页 */
+function leaveLab({ keepLink = false } = {}) {
+  lab = show = null;
+  if (!keepLink) clearShowLink();
   loginPopup.offer();
+}
+
+/** 看一场烟花演出 @param {import('./show/link.js').Show} what */
+function openShow(what, opts) {
+  show = what;
+  open(
+    BUILTIN_SCHOOLS.find((s) => s.id === 'tsinghua'),
+    opts,
+  );
+}
+
+async function openShowEditor() {
+  try {
+    const editor = await import('./show/editor.js');
+    editor.openShowEditor({ onTry: openShow, onClose: leaveLab, broken: lab.broken });
+  } catch (err) {
+    console.error(err);
+    if (await isOutdated()) location.reload();
+    else toast('页面没有下载完，请检查网络后刷新重试', 8000);
+  }
 }
 
 $('btn-home').addEventListener('click', () => {
@@ -198,7 +256,9 @@ $('btn-avatar').addEventListener('click', async ({ currentTarget: button }) => {
 
 const pending = takePendingSchool();
 shared = readShareLink();
-if (shared) {
+if (lab?.show) openShow(lab.show, { checkVersion: !pending });
+else if (lab) openShowEditor();
+else if (shared) {
   const id = shared.schoolId;
   open(BUILTIN_SCHOOLS.find((s) => s.id === id) ?? { id }, { checkVersion: !pending });
 } else if (pending) {

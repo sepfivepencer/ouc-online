@@ -16,6 +16,18 @@ const countColors = () =>
     }),
   );
 
+/** 数一数多重采样缓冲解析了几次，其中几次带着模板。带模板的在 Windows 上要搬回 CPU 算，很慢 */
+const countResolves = () => {
+  const proto = WebGL2RenderingContext.prototype,
+    blit = proto.blitFramebuffer;
+  window.resolves = { all: 0, stencil: 0 };
+  proto.blitFramebuffer = function (...args) {
+    window.resolves.all++;
+    if (args[8] & this.STENCIL_BUFFER_BIT) window.resolves.stencil++;
+    return blit.apply(this, args);
+  };
+};
+
 test('打开首页，进入清华大学，再回到首页', async ({ page, baseURL }) => {
   // 断开外部网络：天气、航班等服务出故障时不该影响测试，内置学校本来就能离线打开
   await page.route(
@@ -29,6 +41,7 @@ test('打开首页，进入清华大学，再回到首页', async ({ page, baseU
     if (msg.type() === 'error' && new URL(msg.location().url || baseURL).origin === baseURL) errors.push(msg.text());
   });
 
+  await page.addInitScript(countResolves);
   await page.goto('/');
   await expect(page.locator('#builtin-list')).toContainText('清华大学');
   // 打包时配置了账号服务的话，首页会先弹出登录框
@@ -49,6 +62,9 @@ test('打开首页，进入清华大学，再回到首页', async ({ page, baseU
   await expect(page.locator('#busy')).toBeHidden({ timeout: 30_000 });
   await expect(page.locator('#campus-name')).toHaveText('清华大学');
   expect(await page.evaluate(countColors), '3D 画面里的颜色数').toBeGreaterThan(50);
+  const resolves = await page.evaluate(() => window.resolves);
+  expect(resolves.all, '解析多重采样缓冲的次数').toBeGreaterThan(0);
+  expect(resolves.stencil, '其中带模板的次数').toBe(0);
 
   await page.locator('#btn-home').click();
   await expect(page.locator('#home')).toBeVisible();

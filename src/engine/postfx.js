@@ -69,6 +69,14 @@ export function createPostFX(renderer, scene, camera, { samples = 4, grade = fal
     composer.addPass(new OutputPass());
     if (grade) composer.addPass((grading = new ShaderPass(gradeMaterial())));
   };
+  // 模板和深度只在画场景的那一遍里用，画完只要颜色。Three.js 默认把三样都从多重采样缓冲里解析出来，
+  // 而 Windows 的浏览器（D3D11）不能让显卡解析模板，要搬回 CPU 算，每帧都会卡住显卡。
+  // 0.160 还没有公开的开关，这里用它内部的标记；升级到有 resolveDepthBuffer / resolveStencilBuffer 的版本后，改成在画布上设 false。
+  // 改窗口大小时标记会跟着缓冲区一起清掉，所以每帧都设。
+  const resolveColorOnly = () => {
+    for (const target of [composer.renderTarget1, composer.renderTarget2])
+      renderer.properties.get(target).__ignoreDepthValues = true;
+  };
   let enabled = true;
   return {
     get enabled() {
@@ -95,6 +103,7 @@ export function createPostFX(renderer, scene, camera, { samples = 4, grade = fal
       bloom.strength = 0.18 + night * 0.7;
       bloom.threshold = 0.92 - night * 0.35;
       if (grading) grading.uniforms.uNight.value = night;
+      resolveColorOnly();
       composer.render();
     },
     dispose() {

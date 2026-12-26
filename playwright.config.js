@@ -1,9 +1,6 @@
 // 浏览器冒烟测试：打开打包后的网站（dist/），所以要先 npm run build。
-import os from 'node:os';
 import { defineConfig } from '@playwright/test';
 
-process.env.DEBUG = 'pw:api'; // 临时：打印每一步的时间，合并前删掉
-console.log(os.cpus().length, os.cpus()[0].model);
 const PORT = 4179;
 
 export default defineConfig({

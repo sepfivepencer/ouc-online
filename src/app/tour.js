@@ -531,6 +531,20 @@ export async function startTour(view, root, { onSwitchStyle, onLogin, resume, sh
     live,
     useDoor,
     enterable,
+    /** 站到指定的地方，第三人称。look、pitch：镜头朝哪边看（弧度，0 = 朝北）、仰俯（负数是抬头） */
+    placeAt({ x, y, z, yaw }, { look, pitch }) {
+      if (minimap.open) minimap.toggleBig();
+      exitBuilding(true);
+      setFirstPerson(false);
+      player.teleport(x, z, yaw, y);
+      Object.assign(tpc.state, { yaw: look, pitch });
+    },
+    /** 调到当地的几点（0-24），不流动 */
+    setTime(hours) {
+      if (view.env.cycle) btnCycle.click();
+      view.env.setTime(hours);
+      syncDay();
+    },
     get mode() {
       return mode;
     },

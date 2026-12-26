@@ -34,11 +34,15 @@ import { DESKTOP, MOBILE, LEVELS, createGovernor } from './quality.js';
 /** 开发时才打印，线上不打印 */
 const log = import.meta.env.DEV ? console.info : () => {};
 
-/** @param {{style?:'smooth'|'voxel', time?:number, lodDistance?:number, config?:object}} [opts] style：smooth 细腻，voxel 方块 */
+/**
+ * @param {{style?:'smooth'|'voxel', time?:number, lodDistance?:number, config?:object, quality?:(q:object)=>object, adaptive?:boolean}} [opts]
+ *   style：smooth 细腻，voxel 方块；quality：在这台设备的画质上再改几项；adaptive：电脑上也按帧率自动调清晰度
+ */
 export function createCampusView(container, opts = {}) {
   const smooth = opts.style !== 'voxel';
   const mobile = opts.mobile ?? isMobile();
-  const q = mobile ? MOBILE : DESKTOP;
+  const preset = mobile ? MOBILE : DESKTOP,
+    q = opts.quality?.(preset) ?? preset;
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, q.maxPixelRatio));
   renderer.setSize(container.clientWidth, container.clientHeight);
@@ -129,20 +133,21 @@ export function createCampusView(container, opts = {}) {
     post.setSize(w, h);
   };
 
-  // 手机按实际帧率调清晰度，太慢时最后才关影子
+  // 手机（和要求了 adaptive 的电脑）按实际帧率调清晰度，太慢时最后才关影子
   const usable = LEVELS.filter((l, i) => !i || l.pixelRatio <= window.devicePixelRatio);
-  const governor = mobile
-    ? createGovernor({
-        level: Math.max(...usable.map((l, i) => (l.pixelRatio <= q.maxPixelRatio ? i : 0))),
-        max: usable.length - 1,
-        onChange: (i) => {
-          renderer.setPixelRatio(usable[i].pixelRatio);
-          post.setPixelRatio(usable[i].pixelRatio);
-          env.sun.castShadow = usable[i].shadows;
-          resized = true;
-        },
-      })
-    : null;
+  const governor =
+    mobile || opts.adaptive
+      ? createGovernor({
+          level: Math.max(...usable.map((l, i) => (l.pixelRatio <= q.maxPixelRatio ? i : 0))),
+          max: usable.length - 1,
+          onChange: (i) => {
+            renderer.setPixelRatio(usable[i].pixelRatio);
+            post.setPixelRatio(usable[i].pixelRatio);
+            env.sun.castShadow = usable[i].shadows;
+            resized = true;
+          },
+        })
+      : null;
   renderer.shadowMap.autoUpdate = q.shadowEvery === 1;
   let frameNo = 0;
 
@@ -190,6 +195,7 @@ export function createCampusView(container, opts = {}) {
     chunks,
     materials,
     heightMap,
+    props,
     config: cfg,
     governor,
     style: smooth ? 'smooth' : 'voxel',

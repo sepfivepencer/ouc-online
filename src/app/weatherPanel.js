@@ -32,6 +32,14 @@ export function createWeatherPanel(host, env, campus, { onTime } = {}) {
   );
   const now = el('p', { class: 'weather-now' }, '正在获取当地天气…');
   const list = el('dl', { class: 'live-facts' });
+  // 天气和季节不会发给同校的其他人，自己选了以后要说清楚
+  const mineText = el('span');
+  const mine = el(
+    'p',
+    { class: 'weather-mine hidden' },
+    mineText,
+    el('button', { class: 'chip', type: 'button', onclick: () => backToLive() }, '📡 回到实时'),
+  );
   const pick = (label, isOn, onclick) => {
     const b = el('button', { class: 'chip', type: 'button', onclick }, label);
     b._on = isOn;
@@ -97,6 +105,7 @@ export function createWeatherPanel(host, env, campus, { onTime } = {}) {
     ),
     now,
     list,
+    mine,
     el('h4', {}, '天气'),
     weatherRow,
     el('h4', {}, '季节'),
@@ -113,6 +122,9 @@ export function createWeatherPanel(host, env, campus, { onTime } = {}) {
   function paint() {
     for (const b of [...weatherRow.children, ...seasonRow.children]) b.classList.toggle('active', b._on());
     bell.classList.toggle('active', bellOn());
+    const picked = [mode !== 'live' && '天气', season !== 'live' && '季节'].filter(Boolean).join('和');
+    mine.classList.toggle('hidden', !picked);
+    mineText.textContent = `这是你选的${picked}，只有你自己看到，别人那边不会变。`;
     const icon = mode === 'live' ? (live ? describeCode(live.current.weather_code).icon : '🌤') : PRESETS[mode].icon;
     button.textContent = `${icon} ${mode === 'live' && Number.isFinite(live?.current.temperature_2m) ? `${Math.round(live.current.temperature_2m)}°C` : '天气'}`;
   }
@@ -138,6 +150,10 @@ export function createWeatherPanel(host, env, campus, { onTime } = {}) {
       day: s === 'live' ? dayOfYear(new Date(), utcOffset) : (SEASON_DAY[s] + (campus.origin.lat < 0 ? 182 : 0)) % 365,
     });
     paint();
+  }
+  function backToLive() {
+    setMode('live');
+    setSeason('live');
   }
   function syncTime() {
     env.setTime(localHours(new Date(), utcOffset));

@@ -66,6 +66,16 @@ test('打开首页，进入清华大学，再回到首页', async ({ page, baseU
   expect(resolves.all, '解析多重采样缓冲的次数').toBeGreaterThan(0);
   expect(resolves.stencil, '其中带模板的次数').toBe(0);
 
+  // 自己选了天气：提示只有自己看到，点「回到实时」就恢复
+  await page.getByTitle('天气、季节和此刻的校园').click();
+  const mine = page.getByText('只有你自己看到');
+  await expect(mine).toBeHidden();
+  await page.getByRole('button', { name: '🌨 雪' }).click();
+  await expect(mine).toBeVisible();
+  await page.getByRole('button', { name: '回到实时' }).click();
+  await expect(mine).toBeHidden();
+  await expect(page.getByRole('button', { name: '📡 实时', exact: true })).toHaveClass(/active/);
+
   await page.locator('#btn-home').click();
   await expect(page.locator('#home')).toBeVisible();
   await expect(page.locator('#viewport canvas')).toHaveCount(0);

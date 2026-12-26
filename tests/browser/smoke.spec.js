@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { restBetweenFrames } from './slowGpu.js';
 
 /** 首页最多下载这么多 JS。three.js 有 500 KB，误把它放回首页就会超出 */
 const HOME_JS_LIMIT = 150_000;
@@ -42,6 +43,7 @@ test('打开首页，进入清华大学，再回到首页', async ({ page, baseU
   });
 
   await page.addInitScript(countResolves);
+  await page.addInitScript(restBetweenFrames);
   await page.goto('/');
   await expect(page.locator('#builtin-list')).toContainText('清华大学');
   // 打包时配置了账号服务的话，首页会先弹出登录框

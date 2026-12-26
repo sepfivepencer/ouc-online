@@ -7,6 +7,8 @@ export default defineConfig({
   testDir: 'tests/browser',
   timeout: 180_000, // 没有显卡时由 CPU 画 3D，打开一所学校要二十秒左右
   retries: process.env.CI ? 1 : 0,
+  workers: 1, // 两项同时画 3D 会互相拖慢，GitHub 的机器上会超时
+  reporter: 'list',
   use: {
     baseURL: `http://localhost:${PORT}`,
     viewport: { width: 640, height: 400 },

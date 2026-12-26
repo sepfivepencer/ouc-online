@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { restBetweenFrames } from './slowGpu.js';
 
 test('填写一场烟花演出，试放，再回来接着填', async ({ page, context, baseURL }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
@@ -10,6 +11,7 @@ test('填写一场烟花演出，试放，再回来接着填', async ({ page, co
   const errors = [];
   page.on('pageerror', (err) => errors.push(err.message));
 
+  await page.addInitScript(restBetweenFrames);
   await page.goto('/?lab=fireworks');
   const editor = page.getByRole('dialog', { name: '烟花演出' });
   await editor.getByLabel('夜空里的字，第 1 组').fill('新年快乐');
